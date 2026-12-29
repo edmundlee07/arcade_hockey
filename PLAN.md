@@ -14,7 +14,7 @@ hidden behind an option.
 | Topic | Decision |
 |---|---|
 | Opponents | Computer, or a second player on the same screen |
-| Device | Computer first: keyboard and plug-in controllers |
+| Device | Computer, played entirely on the keyboard |
 | Teams on ice | 3 skaters each, plus a goalie |
 | Look | 16-bit pixel art |
 | Camera | Rink runs up and down, view follows the puck |
@@ -43,10 +43,15 @@ NHL '94 on the Genesis put nearly everything on two buttons, and we do the same.
 |---|---|---|---|
 | Player 1 | W A S D | F | G |
 | Player 2 | Arrow keys | K | L |
-| Controller | Stick or D-pad | A | B or X |
 
-In a solo match, both sets of keys work, so people can use whichever hand
-position they like.
+- **Solo:** both sets of keys work, so people can use whichever hand position
+  they like.
+- **Two players:** both share one keyboard, one on each side.
+- **Menus:** move with W A S D or the arrow keys, Enter to select, Esc to go
+  back. The mouse is never needed.
+- **Pause:** P or Esc. The game also pauses if you switch to another window.
+- **Learning the keys:** each player's keys appear on screen before the opening
+  face-off, so nobody has to look them up.
 
 ### On the ice
 
@@ -95,7 +100,7 @@ title to the first face-off should take under 15 seconds.
 | Part | Choice | Why |
 |---|---|---|
 | Language | TypeScript | Catches mistakes early |
-| Drawing, sound, controllers | Phaser 4 | Mature, free 2D browser game engine |
+| Drawing, sound, keyboard | Phaser 4 | Mature, free 2D browser game engine |
 | Build tool | Vite | Instant reload while tuning the feel |
 | Tests | Vitest | Checks the rules and the computer players |
 | Hosting | GitHub Pages | The game is only static files, so no server is needed |
@@ -113,7 +118,7 @@ fixed steps of 1/60 second. This gives us three things:
 src/
   sim/      rules, skating, puck, hits, fights, goalie, clock (no drawing code)
   ai/       computer teammates and opponents
-  input/    keyboard and controllers turned into "move, button 1, button 2"
+  input/    keyboard turned into "move, button 1, button 2"
   scenes/   title, team select, match, final score
   render/   sprites, camera, scoreboard, effects
   data/     teams, plus every tuning number in one file
@@ -130,10 +135,11 @@ Each stage ends with something you can play. We don't move on until it feels
 right.
 
 1. **Feel.** One skater, a puck, a goalie and a net, using plain shapes.
-   Skating, shooting and scoring. *Done when shooting on an empty rink is fun by
+   Skating, shooting and scoring. Includes a check that two people can press
+   keys at once on a normal keyboard. *Done when shooting on an empty rink is fun by
    itself.*
 2. **A real match.** 3 on 3, passing, one-timers, computer players, face-offs,
-   clock, overtime, second player and controllers. *Done when a full match works
+   clock, overtime, and a second player on the same keyboard. *Done when a full match works
    start to finish for one or two players.*
 3. **Contact.** Body checks, loose pucks, fights and the 3 on 2. *Done when hits
    feel great and fights don't get in the way.*
@@ -148,13 +154,13 @@ right.
 |---|---|
 | It works but isn't fun | Stage 1 is only about feel, before any art exists |
 | Pixel art is the largest single job: skating, shooting, checking, falling and fighting, in several directions | Draw one player set and recolour it for all 8 teams; mirror left and right |
-| Many keyboards miss keys when two people press at once | Test in stage 2; two controllers, or one player on each, is the fallback |
+| Many keyboards miss keys when two people press at once, and both players share one | Test in stage 1, pick the keys that clash least, and let players change their keys |
 | Computer players look dumb or unbeatable | Tune with automated matches plus real play |
 | Too close to NHL '94 legally | Borrow the style of play only; all names, art and music are our own |
 
 ## Not in the first version
 
-Online play, phone controls, cup run, shootout, 5 on 5, manual goalie, real
+Online play, game controllers, phone controls, cup run, shootout, 5 on 5, manual goalie, real
 teams or players, saved stats. After launch, a cup run is the strongest first
 addition, because it gives solo players a reason to come back.
 
