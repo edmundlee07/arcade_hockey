@@ -9,14 +9,14 @@ const spots: [number, number][] = [];
 for (let x = 12; x <= RINK.width - 12; x += 28) for (let y = 12; y <= RINK.height - 12; y += 29) spots.push([x, y]);
 
 describe.each(SCREENS)('camera on a %s screen', (_name, w, h) => {
-  for (const both of [false, true]) {
-    it(`keeps the puck in the picture with ${both ? 'two people' : 'one person'}`, () => {
+  for (const zoom of [1, 1.1]) {
+    it(`keeps the puck in the picture with ${zoom > 1 ? 'two people' : 'one person'}`, () => {
       const cam = new Camera();
       cam.fit(w, h);
       const at: [number, number, number] = [0, 0, 0];
       for (const [x, y] of spots) {
         cam.cut();
-        cam.follow(cam.playing(x, y, both), 1, 1);
+        cam.follow(cam.playing(x, y, zoom), 1, 1);
         cam.project(x, y, 0, at);
         expect(Math.abs(at[0]), `across at ${x},${y}`).toBeLessThan(0.95);
         expect(Math.abs(at[1]), `up at ${x},${y}`).toBeLessThan(0.95);
@@ -31,7 +31,7 @@ describe.each(SCREENS)('camera on a %s screen', (_name, w, h) => {
     const to: [number, number, number] = [0, 0, 0];
     for (const [x, y] of spots) {
       cam.cut();
-      cam.follow(cam.playing(x, y, false), 1, 1);
+      cam.follow(cam.playing(x, y), 1, 1);
       cam.project(x, y, 0, from);
       cam.project(x, y - 10, 0, to);
       expect(to[1]).toBeGreaterThan(from[1]);

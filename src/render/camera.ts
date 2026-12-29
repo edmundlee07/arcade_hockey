@@ -11,12 +11,18 @@ export interface Shot {
   /** How steeply it looks down, and how far it has swung round. */
   pitch: number;
   yaw: number;
+  /** How much fits in the picture, as a share of the close-up lens. */
+  lens: number;
 }
 
 const rad = (degrees: number): number => (degrees * Math.PI) / 180;
 
-/** The usual playing view: low enough to feel close, high enough to read the play. */
-const PITCH = rad(28);
+/**
+ * The usual playing view, like a television camera high up behind the net: a
+ * long lens from far away, so the rink hardly narrows towards the other end.
+ */
+const PITCH = rad(36);
+const LENS = 0.155;
 
 /** Camera direction, in rink coordinates with z up. */
 export class Camera {
@@ -29,19 +35,19 @@ export class Camera {
   spreadX = 1;
   spreadY = 1;
 
-  private readonly now: Shot = { x: CENTER_X, y: CENTER_Y, z: 0, far: 1, pitch: PITCH, yaw: 0 };
+  private readonly now: Shot = { x: CENTER_X, y: CENTER_Y, z: 0, far: 1, pitch: PITCH, yaw: 0, lens: 1 };
   private ready = false;
   private base = 400;
-  private upright = false;
+  private shape = 1;
+  private wideY = 0.36;
 
   /** Call when the window changes shape. */
   fit(width: number, height: number): void {
-    const shape = width / height;
-    this.upright = shape < 1;
-    this.spreadY = this.upright ? 0.5 : 0.36;
-    this.spreadX = this.spreadY * shape;
+    this.shape = width / height;
+    const upright = this.shape < 1;
+    this.wideY = upright ? 0.5 : 0.36;
     // Tall screens are fitted to the width of the ice, wide ones to its length.
-    this.base = this.upright ? Math.min(600, 142 / this.spreadX) : 395;
+    this.base = upright ? Math.min(600, 142 / (this.wideY * this.shape)) : 395;
     this.ready = false;
   }
 
@@ -50,21 +56,30 @@ export class Camera {
     this.ready = false;
   }
 
-  /** The view during play. `ahead` leads the puck a little. */
-  playing(x: number, y: number, wide: boolean): Shot {
-    // Closer and lower the nearer the play gets to the far net.
-    const deep = wide ? 0 : clamp((CENTER_Y - y) / 260, 0, 1);
-    const side = (x - CENTER_X) / CENTER_X;
-    const stop = clamp(y, this.upright ? 150 : 120, RINK.height - (this.upright ? this.base * 0.52 : 165));
-    // Low in the picture less of the ice fits across it, so slide over further.
-    const low = Math.max(0, y - stop) * (this.upright ? 0.32 : 0);
+  /**
+   * The view during play, always straight up the ice. `zoom` is the share of the
+   * usual area shown.
+   */
+  playing(x: number, y: number, zoom = 1): Shot {
+    const upright = this.shape < 1;
+    // Half the height of the picture, in rink units, where the camera points.
+    const tall = Math.max(116, (upright ? 120 : 165) / this.shape) * zoom;
+    const wide = tall * this.shape;
+    // How far up and down the ice the picture reaches from there.
+    const high = (tall / LENS) * Math.sin(PITCH);
+    const reach = (angle: number) => high / Math.tan(angle);
+    const up = reach(PITCH - Math.atan(LENS)) - reach(PITCH);
+    const down = reach(PITCH) - reach(PITCH + Math.atan(LENS));
     return {
-      x: CENTER_X + side * ((this.upright ? 72 : 80) + low),
-      y: stop,
-      z: 8,
-      far: (wide ? 1.12 : 1) - deep * 0.14,
-      pitch: PITCH + (wide ? rad(4) : 0) - deep * rad(4),
-      yaw: side * rad(7),
+      // Less fits across the bottom of the picture, so allow for that.
+      x: CENTER_X + ((x - CENTER_X) / CENTER_X) * Math.max(20, CENTER_X + 14 - wide * 0.82),
+      // Stop with a little of the crowd showing past either end.
+      y: clamp(y, Math.min(CENTER_Y, up - 70), Math.max(CENTER_Y, RINK.height + 34 - down)),
+      z: 0,
+      far: tall / (LENS * this.base),
+      pitch: PITCH,
+      yaw: 0,
+      lens: LENS / this.wideY,
     };
   }
 
@@ -72,13 +87,15 @@ export class Camera {
     const ease = this.ready ? 1 - Math.exp(-speed * dt) : 1;
     this.ready = true;
     const s = this.now;
-    for (const key of ['x', 'y', 'z', 'far', 'pitch', 'yaw'] as const) s[key] += (want[key] - s[key]) * ease;
+    for (const key of ['x', 'y', 'z', 'far', 'pitch', 'yaw', 'lens'] as const) s[key] += (want[key] - s[key]) * ease;
     this.aim(0, 0);
   }
 
   /** Works out the directions. The offset is for shaking. */
   aim(dx: number, dz: number): void {
-    const { x, y, z, far, pitch, yaw } = this.now;
+    const { x, y, z, far, pitch, yaw, lens } = this.now;
+    this.spreadY = this.wideY * lens;
+    this.spreadX = this.spreadY * this.shape;
     const [cp, sp, cy, sy] = [Math.cos(pitch), Math.sin(pitch), Math.cos(yaw), Math.sin(yaw)];
     set(this.right, cy, sy, 0);
     set(this.ahead, sy * cp, -cy * cp, -sp);

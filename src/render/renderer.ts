@@ -289,7 +289,7 @@ export class Renderer {
     // With one person, keep them in mind. With two, the puck is the only fair target.
     const share = both || !people[0] ? 0 : 0.25;
     const lead = clamp(w.puck.vy * 0.22, -50, 50);
-    let want: Shot = cam.playing(puck.x + (me.x - puck.x) * share, puck.y + (me.y - puck.y) * share + lead, both);
+    let want: Shot = cam.playing(puck.x + (me.x - puck.x) * share, puck.y + (me.y - puck.y) * share + lead, both ? 1.1 : 1);
     let speed = 4.5;
     const phase = m?.fight ? 'fight' : w.phase;
     const cut = phase !== this.lastPhase && (phase === 'lineup' || phase === 'fight');
@@ -299,12 +299,12 @@ export class Renderer {
       // Fewer camera moves for people who find them uncomfortable.
     } else if (this.menus || phase === 'over') {
       const swing = Math.sin(this.menuClock * 0.13);
-      want = { x: CENTER_X, y: CENTER_Y + 40 + (puck.y - CENTER_Y) * 0.35, z: 10, far: 0.95, pitch: 0.4, yaw: swing * 0.6 };
+      want = { x: CENTER_X, y: CENTER_Y + 40 + (puck.y - CENTER_Y) * 0.35, z: 10, far: 0.95, pitch: 0.4, yaw: swing * 0.6, lens: 1 };
       speed = 1.2;
     } else if (m?.fight) {
       const at = this.ring(w, m.fight);
       const t = m.fight.time;
-      want = { x: at.x + m.fight.bar * 5, y: at.y, z: 21, far: m.fight.stage === 'intro' ? 0.27 + t * 0.06 : 0.27, pitch: 0.16, yaw: Math.sin(this.clock * 0.9) * 0.12 };
+      want = { x: at.x + m.fight.bar * 5, y: at.y, z: 21, far: m.fight.stage === 'intro' ? 0.27 + t * 0.06 : 0.27, pitch: 0.16, yaw: Math.sin(this.clock * 0.9) * 0.12, lens: 1 };
       speed = 6;
     } else if (phase === 'goal') {
       if (this.hero < 0) this.hero = nearest(w, this.scored, puck);
@@ -312,13 +312,13 @@ export class Renderer {
       const round = this.goalFlash > 0 ? 0.25 : 0.5;
       // Aimed above the scorer's head, so the banner doesn't cover them, and from
       // the middle of the ice, so the boards don't either.
-      want = { x: at.x, y: at.y, z: this.layout.upright ? 46 : 58, far: 0.42, pitch: 0.27, yaw: (at.x < CENTER_X ? -1 : 1) * round };
-      speed = 3.4;
+      want = { x: at.x, y: at.y, z: this.layout.upright ? 46 : 58, far: 0.42, pitch: 0.27, yaw: (at.x < CENTER_X ? -1 : 1) * round, lens: 1 };
+      speed = 4.5;
     } else if (phase === 'lineup' || phase === 'drop') {
-      want = { x: CENTER_X, y: CENTER_Y, z: 14, far: 0.6 + Math.min(1.5, w.phaseTime) * 0.12, pitch: 0.36, yaw: 0 };
+      want = cam.playing(CENTER_X, CENTER_Y, 0.72 + Math.min(1.5, w.phaseTime) * 0.12);
       speed = 3;
     } else if (phase === 'break') {
-      want = { x: CENTER_X, y: CENTER_Y, z: 10, far: 1.05, pitch: 0.42, yaw: Math.sin(this.clock * 0.5) * 0.5 };
+      want = { x: CENTER_X, y: CENTER_Y, z: 10, far: 1.05, pitch: 0.42, yaw: Math.sin(this.clock * 0.5) * 0.5, lens: 1 };
       speed = 1.5;
     }
     if (cut) cam.cut();
@@ -685,7 +685,8 @@ export class Renderer {
     const w = m.world;
     const { g, layout } = this;
     const mid = layout.width / 2;
-    const y = layout.view.y + Math.round(layout.view.h * 0.3);
+    // Below the players lined up for a face-off.
+    const y = layout.view.y + Math.round(layout.view.h * 0.76);
     if (w.phase === 'fight' && m.fight) this.drawFight(m, m.fight, o);
     else if (w.phase === 'goal') {
       const ours = m.people[0] === m.people[1] || m.people[this.scored];

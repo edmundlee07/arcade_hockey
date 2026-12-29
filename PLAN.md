@@ -17,7 +17,7 @@ hidden behind an option.
 | Device | Computer first, played entirely on the keyboard. Phones next, so it is built light from the start |
 | Teams on ice | 3 skaters each, plus a goalie |
 | Look | 16-bit pixel art style, drawn in real 3D |
-| Camera | Automatic: medium-low behind the play, closing in for goals, face-offs and fights |
+| Camera | Automatic: a television view from high behind the net, looking straight up the ice; closes in for goals, face-offs and fights |
 | Contact | Big hits and fights, no penalties |
 | Match | Three 1-minute periods, sudden-death overtime |
 | Modes | Quick match only |
@@ -136,8 +136,8 @@ writing small helpers for drawing, camera and sound ourselves.
 they turn smoothly at any camera angle. Everything is drawn small with flat
 tones, then a last pass adds dark outlines and scales it up with hard pixels.
 That keeps the 16-bit look. The score, menus and thumb controls are a flat layer
-on top. The camera never turns far, so up on the keys is always up the rink, and
-a test checks that it never loses the puck.
+on top. The playing camera never turns, so up on the keys is always up the rink, and a
+test checks that it never loses the puck.
 
 ## Light, smooth and ready for phones
 

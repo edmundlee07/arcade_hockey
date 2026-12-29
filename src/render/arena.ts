@@ -15,6 +15,10 @@ export const NET_HEIGHT = 25;
 const STANDS = 34;
 const ROW_DEEP = 15;
 const ROW_RISE = 11;
+const ROWS = 22;
+
+/** How high the seats are this far past the end of the rink. */
+export const seatsAt = (past: number): number => (past < STANDS ? 0 : 35 + (Math.min(past, STANDS + ROWS * ROW_DEEP) - STANDS) * (ROW_RISE / ROW_DEEP));
 
 /** Same picture every time. */
 function scatter(seed: number) {
@@ -110,17 +114,22 @@ export function paintBoards(kits: readonly [Kit, Kit]): HTMLCanvasElement {
   return canvas;
 }
 
-/** Four different rows of fans. The lower half of the picture has them cheering. */
+/**
+ * Four different rows of fans, painted four times: sitting, cheering, and both
+ * again from behind.
+ */
 export const FAN_ROWS = 4;
 const FAN_TALL = 30;
 export function paintCrowd(kits: readonly [Kit, Kit]): HTMLCanvasElement {
   const each = 13;
-  const [canvas, g] = makeCanvas(each * 42, FAN_TALL * FAN_ROWS * 2);
+  const [canvas, g] = makeCanvas(each * 42, FAN_TALL * FAN_ROWS * 4);
   const shirts = [...CROWD, ...CROWD, plate(kits[0]), plate(kits[0]), plate(kits[0]), plate(kits[1])];
-  for (const up of [0, 1]) {
+  for (const block of [0, 1, 2, 3]) {
+    const up = block % 2;
+    const behind = block > 1;
     const rnd = scatter(99);
     for (let row = 0; row < FAN_ROWS; row++) {
-      const base = (up * FAN_ROWS + row + 1) * FAN_TALL;
+      const base = (block * FAN_ROWS + row + 1) * FAN_TALL;
       for (let i = 0; i < 42; i++) {
         const shirt = shirts[Math.floor(rnd() * shirts.length)]!;
         const skin = ['#d9a87c', '#a87449', '#7a4e33', '#e8bd95'][Math.floor(rnd() * 4)]!;
@@ -136,7 +145,7 @@ export function paintCrowd(kits: readonly [Kit, Kit]): HTMLCanvasElement {
         box(0, 11, 12, 11 + lift, shirt);
         box(0, 11, 2, 11 + lift, 'rgba(0, 0, 0, 0.25)');
         box(3, 18, 6, 7, skin);
-        box(2, 20, 8, 4, hair);
+        box(2, behind ? 17 : 20, 8, behind ? 8 : 4, hair);
         if (up && keen) {
           box(0, 20, 2, 10, skin);
           box(10, 20, 2, 10, skin);
@@ -256,11 +265,15 @@ export interface ArenaMeshes {
   /** See-through pieces, drawn last. */
   glass: Mesh;
   nearBoards: Mesh;
+  /** The seats below the camera, left out when it comes down low. */
+  nearSteps: Mesh;
+  nearFans: Mesh;
 }
 
 export function buildArena(): ArenaMeshes {
   const all: ArenaMeshes = {
     ice: new Mesh(), under: new Mesh(), solid: new Mesh(), boards: new Mesh(), fans: new Mesh(), mesh: new Mesh(), glass: new Mesh(), nearBoards: new Mesh(),
+    nearSteps: new Mesh(), nearFans: new Mesh(),
   };
   const none = [0, 0, 0, 0] as const;
   const white: Color = [1, 1, 1, 1];
@@ -281,15 +294,17 @@ export function buildArena(): ArenaMeshes {
     const [oa, ob] = [outer[i]!, outer[i + 1]!];
     const near = isNear(a) && isNear(b);
     const light = 0.86 + 0.14 * Math.max(0, -b.ny);
-    const c: Color = [light, light, light, near ? 0.36 : 1];
+    const c: Color = [light, light, light, near ? 0.3 : 1];
     const target = near ? all.nearBoards : all.boards;
     target.quad([a.x, a.y, 0], [b.x, b.y, 0], [b.x, b.y, BOARD], [a.x, a.y, BOARD], near ? [-a.along / span, 0, -b.along / span, 1] : [a.along / span, 0, b.along / span, 1], c);
-    const cap = near ? all.glass : all.solid;
-    cap.quad([a.x, a.y, BOARD], [b.x, b.y, BOARD], [ob.x, ob.y, BOARD], [oa.x, oa.y, BOARD], none, tint('#dfe9ee', 1, near ? 0.5 : 1));
+    // Near ones can be seen through, so the puck never disappears behind them.
+    (near ? all.glass : all.solid).quad([a.x, a.y, BOARD], [b.x, b.y, BOARD], [ob.x, ob.y, BOARD], [oa.x, oa.y, BOARD], none, tint(C.red, 1, near ? 0.85 : 1));
+    // The outside of the boards, which only shows at the near end.
+    if (near) all.glass.quad([oa.x, oa.y, 0], [ob.x, ob.y, 0], [ob.x, ob.y, BOARD], [oa.x, oa.y, BOARD], none, tint('#51626a', 1, 0.5));
     const pane = tint('#cfeaf5', 1, near ? 0.05 : 0.13);
     all.glass.quad([oa.x, oa.y, BOARD], [ob.x, ob.y, BOARD], [ob.x, ob.y, GLASS], [oa.x, oa.y, GLASS], none, pane, tint('#ffffff', 1, near ? 0.08 : 0.22));
     all.glass.quad([oa.x, oa.y, GLASS], [ob.x, ob.y, GLASS], [ob.x, ob.y, GLASS + 1.4], [oa.x, oa.y, GLASS + 1.4], none, tint('#ffffff', 1, near ? 0.2 : 0.55));
-    if (i % 2 === 0 && !near) {
+    if (i % 2 === 0) {
       all.solid.box(oa.x - 0.7, oa.y - 0.7, BOARD, oa.x + 0.7, oa.y + 0.7, GLASS, '#a9c0c9');
     }
   });
@@ -302,33 +317,31 @@ export function buildArena(): ArenaMeshes {
     const a = floor[i]!;
     all.solid.quad([a.x, a.y, 0], [b.x, b.y, 0], [b.x + b.nx * 1500, b.y + b.ny * 1500, 0], [a.x + a.nx * 1500, a.y + a.ny * 1500, 0], none, tint('#0d272d', 1));
   });
-  const rows = 22;
-  for (let k = 0; k < rows; k++) {
+  // Two extra rows fill the space where the benches aren't, at the near end.
+  for (let k = -2; k < ROWS; k++) {
     const deep = STANDS + k * ROW_DEEP;
-    const z = 7 + k * ROW_RISE;
-    // The sides carry on straight past the near corners, beside the camera.
-    const loop = edge(-deep, 40).filter((s) => !isNear(s));
-    const split = loop.findLastIndex((s) => s.nx < 0 && s.ny === 0 && s.along > 1000);
-    const path = split < 0 ? loop : loop.slice(0, split);
-    const first = path[0]!;
-    const last = path.at(-1)!;
-    path.unshift({ ...first, y: RINK.height + 420, along: first.along - (RINK.height + 420 - first.y) });
-    path.push({ ...last, y: RINK.height + 420, along: last.along + (RINK.height + 420 - last.y) });
+    const z = k < 0 ? k * 5 : 7 + k * ROW_RISE;
+    const path = edge(-deep, 40);
     // Bright by the glass, fading into the dark at the top.
-    const light = 0.66 * (1 - k / rows) ** 1.3 + 0.1;
+    const light = 0.66 * (1 - Math.max(0, k) / ROWS) ** 1.3 + 0.1;
     const shade: Color = [light, light, light * 1.05, 1];
-    const slide = (k * 0.37) % 1;
-    const v0 = (k % FAN_ROWS) / (FAN_ROWS * 2);
-    const v1 = v0 + 1 / (FAN_ROWS * 2);
+    const slide = ((k + 2) * 0.37) % 1;
+    const v0 = ((k + 4) % FAN_ROWS) / (FAN_ROWS * 4);
+    const v1 = v0 + 1 / (FAN_ROWS * 4);
     for (let i = 0; i + 1 < path.length; i++) {
       const [a, b] = [path[i]!, path[i + 1]!];
+      const near = isNear(a) || isNear(b);
+      if (k < 0 && !near) continue;
+      const steps = near ? all.nearSteps : all.solid;
+      const fans = near ? all.nearFans : all.fans;
+      const turned = near ? 0.5 : 0;
       const back = (s: Step, d: number) => [s.x + s.nx * d, s.y + s.ny * d] as const;
       const step = tint(k % 2 ? '#1a444c' : '#1f4d56', light);
-      all.solid.quad([a.x, a.y, z - ROW_RISE], [b.x, b.y, z - ROW_RISE], [b.x, b.y, z], [a.x, a.y, z], none, step);
-      all.solid.quad([a.x, a.y, z], [b.x, b.y, z], [...back(b, ROW_DEEP + 1), z], [...back(a, ROW_DEEP + 1), z], none, tint('#0f2c33', light));
+      steps.quad([a.x, a.y, z - ROW_RISE], [b.x, b.y, z - ROW_RISE], [b.x, b.y, z], [a.x, a.y, z], none, step);
+      steps.quad([a.x, a.y, z], [b.x, b.y, z], [...back(b, ROW_DEEP + 1), z], [...back(a, ROW_DEEP + 1), z], none, tint('#0f2c33', light));
       const [fa, fb] = [back(a, 5), back(b, 5)];
       const u = (s: Step) => s.along / 546 + slide;
-      all.fans.quad([...fa, z], [...fb, z], [...fb, z + 28], [...fa, z + 28], [u(a), v0, u(b), v1], shade);
+      fans.quad([...fa, z], [...fb, z], [...fb, z + 28], [...fa, z + 28], [u(a), v0 + turned, u(b), v1 + turned], shade);
     }
   }
 

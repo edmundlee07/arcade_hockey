@@ -1,6 +1,7 @@
 import type { Kit } from '../data/teams';
 import { CENTER_Y } from '../sim/rink';
-import { buildArena, CORNER, FAN_ROWS, paintBoards, paintCrowd, paintIce, paintMesh } from './arena';
+import { RINK } from '../data/tuning';
+import { buildArena, CORNER, paintBoards, paintCrowd, paintIce, paintMesh, seatsAt } from './arena';
 import type { ArenaMeshes } from './arena';
 import type { Camera } from './camera';
 import { Figures, MATERIALS, paletteOf } from './figure';
@@ -463,9 +464,13 @@ export class Stage {
     gl.blendFuncSeparate(gl.SRC_ALPHA, gl.ONE_MINUS_SRC_ALPHA, gl.ZERO, gl.ZERO);
     this.drawMesh(cam, meshes.solid, {});
     this.drawMesh(cam, meshes.boards, { image: pictures.boards });
-    this.drawMesh(cam, meshes.fans, {
-      image: pictures.fans, cut: 0.5, hop: cheer * 5, time, shift: cheer > 0.3 && Math.floor(time * 6) % 2 === 0 ? FAN_ROWS / (FAN_ROWS * 2) : 0,
-    });
+    const fans = { image: pictures.fans, cut: 0.5, hop: cheer * 5, time, shift: cheer > 0.3 && Math.floor(time * 6) % 2 === 0 ? 0.25 : 0 };
+    this.drawMesh(cam, meshes.fans, fans);
+    // Leave out the seats at the near end if the camera has come down among them.
+    if (cam.at[2] > seatsAt(cam.at[1] - RINK.height) + 30) {
+      this.drawMesh(cam, meshes.nearSteps, {});
+      this.drawMesh(cam, meshes.nearFans, fans);
+    }
     gl.blendColor(0, 0, 0, this.fancy ? 0.87 : 1);
     gl.blendFuncSeparate(gl.CONSTANT_ALPHA, gl.ONE_MINUS_CONSTANT_ALPHA, gl.ZERO, gl.ZERO);
     this.drawMesh(cam, meshes.ice, { image: pictures.ice });
