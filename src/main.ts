@@ -211,7 +211,7 @@ function onKeysScreen(code: string): void {
 
 // ------------------------------------------------------------------ playing
 
-function start(next: Mode): void {
+function start(next: Mode, stay = false): void {
   mode = next;
   const demo = next === 'demo';
   const first = demo ? anyTeam() : picks[0];
@@ -220,12 +220,12 @@ function start(next: Mode): void {
     : createMatch([!demo, next === 'two'], demo ? 'normal' : level, seed(), demo ? 'normal' : level, teams);
   world = match ? match.world : createWorld([0], seed());
   learned = [{ puck: false, chase: false }, { puck: false, chase: false }];
-  sound.hush();
+  if (!stay) sound.hush();
   renderer.setTeams(teams);
   renderer.reset();
   renderer.remember(world);
   behind = 0;
-  go(demo ? 'title' : 'play');
+  if (!stay) go(demo ? 'title' : 'play');
 }
 
 function onKey(code: string): void {
@@ -360,7 +360,8 @@ function tick(): void {
     if (overlay.touch && e.type in BUZZ) navigator.vibrate?.(BUZZ[e.type]!);
   }
   if (mode === 'demo') {
-    if (world.phase === 'over') start('demo');
+    // The background match starts over without disturbing any menu in front of it.
+    if (world.phase === 'over') start('demo', true);
     return;
   }
   if (world.phase !== before) stoppage(before);
@@ -448,10 +449,11 @@ function measure(now: number, ms: number): void {
 }
 
 // Lets the game open without a connection once it is on a home screen.
-if (import.meta.env.PROD && location.protocol === 'https:') {
-  navigator.serviceWorker?.register('./sw.js').catch(() => {
-    // Not hosted on its own site: it just won't work offline.
-  });
+// Embedded pages may refuse even to be asked, and then it just won't work offline.
+if (import.meta.env.PROD && location.protocol !== 'file:') {
+  try {
+    navigator.serviceWorker?.register('./sw.js').catch(() => {});
+  } catch { /* not allowed here */ }
 }
 
 renderer.remember(world);

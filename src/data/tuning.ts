@@ -175,7 +175,8 @@ export const FIGHT = {
 export type Level = 'easy' | 'normal' | 'hard';
 
 /** How good the computer's team is. */
-export const LEVELS: Record<Level, {
+/** 'mate' is how a person's computer teammates play, whatever the difficulty. */
+export const LEVELS: Record<Level | 'mate', {
   speed: number; pokeRate: number; shootRate: number; passRate: number;
   oneTimer: number; aim: number; drop: number; goalie: number;
   /** Quickness of the goalie on a person's team. */
@@ -183,7 +184,8 @@ export const LEVELS: Record<Level, {
   /** Punches a second in a fight. */
   punch: number;
 }> = {
+  mate: { speed: 1, pokeRate: 0.8, shootRate: 2.2, passRate: 0.9, oneTimer: 0.4, aim: 0.4, drop: 0.36, goalie: 1, yourGoalie: 1, punch: 4.4 },
   easy: { speed: 0.78, pokeRate: 0.35, shootRate: 1.2, passRate: 0.5, oneTimer: 0.1, aim: 0.1, drop: 0.5, goalie: 0.6, yourGoalie: 1.5, punch: 3 },
-  normal: { speed: 0.88, pokeRate: 0.8, shootRate: 2.2, passRate: 0.9, oneTimer: 0.4, aim: 0.4, drop: 0.36, goalie: 0.9, yourGoalie: 1.35, punch: 4.4 },
-  hard: { speed: 0.98, pokeRate: 1.6, shootRate: 3.6, passRate: 1.4, oneTimer: 0.8, aim: 0.75, drop: 0.2, goalie: 1.05, yourGoalie: 1.15, punch: 5.8 },
+  normal: { speed: 0.84, pokeRate: 0.55, shootRate: 1.9, passRate: 0.8, oneTimer: 0.3, aim: 0.3, drop: 0.38, goalie: 0.82, yourGoalie: 1.5, punch: 4.2 },
+  hard: { speed: 0.9, pokeRate: 1, shootRate: 2.6, passRate: 1.2, oneTimer: 0.55, aim: 0.5, drop: 0.24, goalie: 0.92, yourGoalie: 1.5, punch: 5.5 },
 };

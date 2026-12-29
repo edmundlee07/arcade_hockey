@@ -119,8 +119,9 @@ fixed steps of 1/60 second. This gives us three things:
 src/
   sim/      rules, skating, puck, hits, fights, goalie, clock (no drawing code)
   ai/       computer teammates and opponents
-  input/    keyboard turned into "move, button 1, button 2"
-  scenes/   title, team select, match, final score
+  audio/    sound effects and organ tunes
+  input/    keyboard and thumbs turned into "move, button 1, button 2"
+  main.ts   screens and menus: title, team select, match, final score
   render/   sprites, camera, scoreboard, effects
   data/     teams, plus every tuning number in one file
 tests/
@@ -185,16 +186,17 @@ right.
    Skating, shooting and scoring. Includes a check that two people can press
    keys at once on a normal keyboard. *Done when shooting on an empty rink is fun by
    itself.*
-2. **A real match.** *(Built, waiting on your verdict.)* 3 on 3, passing, one-timers, computer players, face-offs,
+2. **A real match.** *(Done.)* 3 on 3, passing, one-timers, computer players, face-offs,
    clock, overtime, and a second player on the same keyboard. *Done when a full match works
    start to finish for one or two players.*
-3. **Contact.** Body checks, loose pucks, fights and the 3 on 2. *Done when hits
+3. **Contact.** *(Built.)* Body checks, loose pucks, fights and the 3 on 2. *Done when hits
    feel great and fights don't get in the way.*
-4. **Look and sound.** *(Players, goalies and arena were done early, in stage 2.)* The other 6 teams, team select, organ, horn, menus.
+4. **Look and sound.** *(Built.)* The other 6 teams, team select, organ, horn, menus.
    *Done when no placeholder is left.*
-5. **Tune and launch.** Balance, difficulty levels, newcomer tests, publish.
+5. **Tune and launch.** *(Balanced with simulated players. Still needs real first-time
+   players, and publishing.)* Balance, difficulty levels, newcomer tests, publish.
    *Done when 4 of 5 first-time players score in their first match.*
-6. **Phones.** Thumb controls, upright layout, home-screen install, testing on
+6. **Phones.** *(Built. Still needs testing on a real iPhone and Android.)* Thumb controls, upright layout, home-screen install, testing on
    iPhone and Android. *Done when stage 5's newcomer test also passes on a
    phone.*
 
@@ -204,7 +206,7 @@ right.
 |---|---|
 | It works but isn't fun | Stage 1 is only about feel, before any art exists |
 | Pixel art is the largest single job: skating, shooting, checking, falling and fighting, in several directions | Solved in stage 2: players are posed 3D figures turned into sprites by code, then recoloured for each team |
-| Many keyboards miss keys when two people press at once, and both players share one | Test in stage 1, pick the keys that clash least, and let players change their keys |
+| Many keyboards miss keys when two people press at once, and both players share one | Test in stage 1, a keyboard test and changeable keys are on the title screen |
 | Computer players look dumb or unbeatable | Tune with automated matches plus real play |
 | Thumbs on glass are less precise than keys | Passes and shots aim themselves a little on phones; tune in stage 6 |
 | Too close to NHL '94 legally | Borrow the style of play only; all names, art and music are our own |
@@ -212,7 +214,7 @@ right.
 ## Not in the first version
 
 Online play, game controllers, cup run, shootout, 5 on 5, manual goalie, real
-teams or players, saved stats. Phone controls follow in stage 6. After phones, a cup run is the strongest
+teams or players, saved stats. A cup run is the strongest
 addition, because it gives solo players a reason to come back.
 
 ## Still to decide

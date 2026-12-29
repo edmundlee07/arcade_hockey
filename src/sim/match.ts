@@ -30,7 +30,7 @@ export interface Match {
   clock: number;
   /** Which sides are played by a person. */
   people: readonly [boolean, boolean];
-  levels: readonly [Level, Level];
+  levels: readonly [Level | 'mate', Level | 'mate'];
   teams: readonly [TeamId, TeamId];
   /** The skater each side is controlling, or -1 for the computer. */
   control: [number, number];
@@ -64,7 +64,7 @@ export function createMatch(
 ): Match {
   const world = createWorld([0, 0, 0, 1, 1, 1], seed);
   // A person's teammates are always decent, whatever the difficulty.
-  const levels = [people[0] ? 'normal' : against, people[1] ? 'normal' : level] as const;
+  const levels = [people[0] ? 'mate' : against, people[1] ? 'mate' : level] as const;
   const m: Match = {
     world, period: 1, clock: MATCH.periodTime, people, levels, teams,
     control: [-1, -1], switchWait: [0, 0], early: [0, 0], react: [0, 0], oneTimers: [0, 0], hits: [0, 0],

@@ -11,7 +11,7 @@ import { active, laneGap, random } from '../sim/world';
  * `human[side]` is the index of the skater a person is controlling, or -1.
  */
 export function thinkAll(
-  w: World, human: readonly [number, number], levels: readonly [Level, Level], out: Input[],
+  w: World, human: readonly [number, number], levels: readonly [keyof typeof LEVELS, keyof typeof LEVELS], out: Input[],
 ): void {
   for (const side of [0, 1] as const) {
     const team: number[] = [];

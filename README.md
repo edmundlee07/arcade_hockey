@@ -1,21 +1,40 @@
 # Arcade Hockey
 
-A light, fast, 16-bit style hockey game for the browser. See [PLAN.md](PLAN.md)
-for where it is going. Right now you can play full 3-on-3 matches against the
-computer or a friend on the same keyboard.
+A light, fast, 16-bit style hockey game for the browser, on a computer or a
+phone. Three skaters and a goalie a side, three one-minute periods, big hits and
+the odd fight. See [PLAN.md](PLAN.md) for the thinking behind it.
 
 ## Controls
 
 | | Skate | With the puck | Without the puck |
 |---|---|---|---|
-| Player 1 | W A S D | G shoot (hold for power), F pass | G speed burst, F switch player or poke |
-| Player 2 | Arrow keys | L shoot (hold for power), K pass | L speed burst, K switch player or poke |
+| Player 1 | W A S D | G shoot (hold for power), F pass | G hit, F switch player or poke |
+| Player 2 | Arrow keys | L shoot (hold for power), K pass | L hit, K switch player or poke |
+| Phone | Left thumb | Red shoot (hold for power), blue pass | Red hit, blue swap player or poke |
 
-Playing alone, either set works. Press shoot while a pass is on its way for a
-one-timer. At a face-off, press pass as soon as the puck drops.
+- Playing alone on a keyboard, either set of keys works.
+- Hold left or right while you shoot to pick a corner.
+- Press shoot while a pass is on its way for a one-timer, the best shot there is.
+- At a face-off, press pass as soon as the puck drops.
+- In a fight, press either button as fast as you can. The loser sits out for ten
+  seconds.
+- P pauses, M changes the sound and I shows the frame rate. Keys can be changed
+  from the title screen.
 
-Hold left or right while you shoot to pick a corner. P pauses, M mutes and I
-shows the frame rate.
+## Teams
+
+Every team has 12 points to spend, so pick the style you like.
+
+| Team | Speed | Shot | Hits | Goalie |
+|---|---|---|---|---|
+| Saltport Foghorns | 3 | 3 | 3 | 3 |
+| Neon Bay Volts | 5 | 3 | 1 | 3 |
+| Ironvale Hammers | 2 | 3 | 5 | 2 |
+| Pinecrest Axes | 2 | 5 | 3 | 2 |
+| Coldwater Pike | 3 | 2 | 2 | 5 |
+| Junction City Express | 4 | 2 | 4 | 2 |
+| Summit Rams | 3 | 4 | 4 | 1 |
+| Dusty Gulch Vultures | 4 | 4 | 2 | 2 |
 
 ## Working on it
 
@@ -27,9 +46,17 @@ npm install
 npm run dev
 ```
 
-- `npm test` checks the rules and the goalie.
-- `npm run chart` prints how often shots score from around the net.
+- `npm test` checks the rules, the goalie, the tunes and the thumb controls.
+- `npm run build` makes the game in `dist`. `index.html` alone is the whole game;
+  the other files are for home-screen install and playing offline.
+- `npm run newcomer` plays as a beginner and as an average player at each level.
+- `npm run teams` plays every team against every other.
 - `npm run season` plays computer matches and prints average scores.
-- `npm run newcomer` checks how a clumsy beginner does at each level.
-- `npm run build` makes the whole game as one file, `dist/index.html`.
+- `npm run chart` prints how often shots score from around the net.
 - Every number that affects the feel is in `src/data/tuning.ts`.
+
+## Publishing
+
+Every change to `main` is checked and then published to GitHub Pages. This needs
+switching on once: in the repository's Settings, open Pages and set the source to
+GitHub Actions.
