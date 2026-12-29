@@ -361,7 +361,7 @@ export function paintCrowd(kits: readonly [Kit, Kit]): HTMLCanvasElement {
   }
   // Bed-sheet banners.
   const top = CROWD_TALL - FLAG_TALL;
-  [kits[0].name, `GO ${kits[0].short} GO`, kits[1].name, `${kits[1].short}!`].forEach((text, i) => {
+  [kits[0].name, `GO ${kits[0].short}!`, kits[1].name, `${kits[1].short}!`].forEach((text, i) => {
     const kit = kits[i < 2 ? 0 : 1]!;
     const x = i * FLAG_WIDE;
     const [cloth, edge] = i % 2 ? ['#f0f0f4', plate(kit)] : [plate(kit), kit.trim];
@@ -369,7 +369,7 @@ export function paintCrowd(kits: readonly [Kit, Kit]): HTMLCanvasElement {
     g.fillRect(x, top + 3, FLAG_WIDE - 2, 24);
     g.fillStyle = cloth;
     g.fillRect(x + 2, top + 5, FLAG_WIDE - 6, 20);
-    drawText(g, text, x + FLAG_WIDE / 2 - 1, top + 8, i % 2 ? plate(kit) : '#ffffff', { size: text.length > 8 ? 1 : 2, align: 0.5, shadow: i % 2 ? '' : '#101018' });
+    drawText(g, text, x + FLAG_WIDE / 2 - 1, top + 8, i % 2 ? plate(kit) : '#ffffff', { size: 2, align: 0.5, shadow: i % 2 ? '' : '#101018' });
     // Folds in the cloth.
     g.fillStyle = 'rgba(0, 0, 0, 0.2)';
     for (const fold of [14, 41, 67, 88]) g.fillRect(x + fold, top + 3, 2, 24);
@@ -617,12 +617,12 @@ export function buildArena(): ArenaMeshes {
   }
 
   // Banners held up in the far end.
-  [[0, 1, 1], [-112, 3, 0], [0, 7, 2], [112, 9, 3]].forEach(([dx, k, n]) => {
+  [[0, 1, 1], [-128, 3, 0], [0, 7, 2], [112, 9, 3]].forEach(([dx, k, n]) => {
     const [y, z] = [-(STANDS + k! * ROW_DEEP) - 2, 7 + k! * ROW_RISE];
     const x = CENTER_X + dx!;
     const v = (CROWD_TALL - FLAG_TALL) / CROWD_TALL;
     const light = 1 - k! * 0.035;
-    all.flags.quad([x - 40, y + 4, z], [x + 40, y + 4, z], [x + 40, y - 12, z + 18], [x - 40, y - 12, z + 18],
+    all.flags.quad([x - 52, y + 6, z], [x + 52, y + 6, z], [x + 52, y - 14, z + 22], [x - 52, y - 14, z + 22],
       [(n! * FLAG_WIDE) / CROWD_WIDE, v, ((n! + 1) * FLAG_WIDE - 2) / CROWD_WIDE, 1], [light, light, light, 1]);
   });
   buildTunnel(all);

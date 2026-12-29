@@ -93,7 +93,7 @@ suggestions and easy to change.
 ### Screens
 
 Title → 1 or 2 players (Easy, Normal or Hard against the computer) → pick teams
-→ match → final score with **Rematch** already selected. From the
+→ match → the winners celebrating beside a table of numbers, with **Rematch** already selected. From the
 title to the first face-off should take under 15 seconds.
 
 ## How it's built
