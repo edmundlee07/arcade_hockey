@@ -3,117 +3,40 @@ import type { Kit } from '../data/teams';
 import { makeCanvas } from './text';
 
 /**
- * Draws hockey players as small sprites in the style of 16-bit consoles.
- *
- * Each pose is a rough 3D figure built from balls, seen from a high camera and
- * shaded in three flat tones. That is done once, storing which material each
- * pixel is. A team's sprites are then just that picture with colours filled in.
+ * Hockey players as rough 3D figures built from balls, in the proportions of
+ * 16-bit console sprites. The rink draws them in real 3D (see stage.ts), with
+ * flat tones and dark outlines. The team cards use a small software version.
  */
-export const DIRECTIONS = 16;
-export const CELL = 60;
-/** Where the feet are inside a cell. */
-export const FOOT_X = 30;
-export const FOOT_Y = 43;
-
-export const SKATER_POSES = 15;
 export const Pose = { Stride: 0, Glide: 6, Windup: 7, Shoot: 8, Follow: 9, Burst: 10, Cheer: 11, Tumble: 12, Flat: 13, Kneel: 14 } as const;
-export const GOALIE_POSES = 6;
-/** Close-up fighters: three times the size, bare-headed and bare-handed. */
-export const BIG = 168;
+/** Close-up fighters: bare-headed and bare-handed. */
 export const Brawl = { Guard: 0, Left: 1, Right: 2, Hurt: 3, Beaten: 4, Win: 5 } as const;
-const BRAWL_POSES = 6;
 export const Save = { Ready: 0, Shuffle: 1, Butterfly: 2, Left: 3, Right: 4, Hold: 5 } as const;
 
 enum M { None, Jersey, Trim, Pants, Helmet, Skin, Glove, Wood, Skate, Steel, Pad, Tape, Hair }
-const MATERIALS = 13;
-/** Tones: shadow, plain, lit, outline. */
-const TONES = 4;
+export const MATERIALS = 13;
 
 type P3 = readonly [f: number, r: number, up: number];
 
-const SIN = 0.6;
-const COS = 0.8;
-const LIGHT = [-0.42, -0.62, 0.66] as const;
-
-class Sculptor {
-  readonly tone: Uint8Array;
-  private readonly depth: Float32Array;
-  private cos = 1;
-  private sin = 0;
-
-  constructor(
-    private readonly cell = CELL, private readonly footX = FOOT_X, private readonly footY = FOOT_Y,
-    private readonly scale = 1,
-  ) {
-    this.tone = new Uint8Array(cell * cell);
-    this.depth = new Float32Array(cell * cell);
-  }
-
-  begin(angle: number): void {
-    this.tone.fill(0);
-    this.depth.fill(-1e9);
-    this.cos = Math.cos(angle);
-    this.sin = Math.sin(angle);
-  }
+/** Collects the balls of one pose: forward, right, up, radius and material. */
+class Mold {
+  readonly balls: number[] = [];
+  /** Gap between the balls of a limb. Smaller is smoother, for close-ups. */
+  step = 0.45;
 
   ball(at: P3, size: number, m: M): void {
-    const k = this.scale;
-    const [f, r, up] = [at[0] * k, at[1] * k, at[2] * k];
-    const radius = size * k;
-    const cell = this.cell;
-    const x = f * this.cos - r * this.sin;
-    const y = f * this.sin + r * this.cos;
-    const sx = this.footX + x;
-    const sy = this.footY + y * SIN - up * COS;
-    const near = y * COS + up * SIN;
-    const x0 = Math.max(1, Math.ceil(sx - radius - 0.5));
-    const x1 = Math.min(cell - 2, Math.floor(sx + radius - 0.5));
-    const y0 = Math.max(1, Math.ceil(sy - radius - 0.5));
-    const y1 = Math.min(cell - 2, Math.floor(sy + radius - 0.5));
-    for (let py = y0; py <= y1; py++) {
-      for (let px = x0; px <= x1; px++) {
-        const dx = px + 0.5 - sx;
-        const dy = py + 0.5 - sy;
-        const h2 = radius * radius - dx * dx - dy * dy;
-        if (h2 < 0) continue;
-        const h = Math.sqrt(h2);
-        const i = py * cell + px;
-        if (near + h <= this.depth[i]!) continue;
-        this.depth[i] = near + h;
-        const lit = (dx * LIGHT[0] + dy * LIGHT[1] + h * LIGHT[2]) / radius;
-        this.tone[i] = m * TONES + (lit > 0.72 ? 2 : lit > 0.18 ? 1 : 0);
-      }
-    }
+    this.balls.push(at[0], at[1], at[2], size, m);
   }
 
   /** A row of balls from a to b. `bands` paints parts of it another material. */
   limb(a: P3, b: P3, ra: number, rb: number, m: M, band?: readonly [number, number, M]): void {
-    const n = Math.max(2, Math.ceil(Math.hypot(b[0] - a[0], b[1] - a[1], b[2] - a[2]) / 0.8 * Math.min(1.6, this.scale)));
+    // Fat limbs look smooth with fewer balls than thin ones.
+    const gap = Math.max(this.step * 1.55, Math.min(ra, rb) * this.step);
+    const n = Math.max(2, Math.ceil(Math.hypot(b[0] - a[0], b[1] - a[1], b[2] - a[2]) / gap));
     for (let i = 0; i <= n; i++) {
       const t = i / n;
       const stripe = band && t >= band[0] && t <= band[1];
       this.ball(mix(a, b, t), ra + (rb - ra) * t + (stripe ? 0.15 : 0), stripe ? band[2] : m);
     }
-  }
-
-  /** Darkens where one part passes behind another, then adds the outline. */
-  finish(): void {
-    const { tone, depth, cell } = this;
-    const gap = 4.2 * this.scale;
-    const edge: number[] = [];
-    for (let y = 1; y < cell - 1; y++) {
-      for (let x = 1; x < cell - 1; x++) {
-        const i = y * cell + x;
-        const around = [i - 1, i + 1, i - cell, i + cell];
-        if (tone[i]) {
-          if (around.some((j) => tone[j] && depth[j]! > depth[i]! + gap)) edge.push(i, (tone[i]! & ~3) | 3);
-        } else {
-          const j = around.find((k) => tone[k]);
-          if (j !== undefined) edge.push(i, (tone[j]! & ~3) | 3);
-        }
-      }
-    }
-    for (let k = 0; k < edge.length; k += 2) tone[edge[k]!] = edge[k + 1]!;
   }
 }
 
@@ -121,7 +44,7 @@ const mix = (a: P3, b: P3, t: number): P3 =>
   [a[0] + (b[0] - a[0]) * t, a[1] + (b[1] - a[1]) * t, a[2] + (b[2] - a[2]) * t];
 const add = (a: P3, f: number, r: number, up: number): P3 => [a[0] + f, a[1] + r, a[2] + up];
 
-function arm(s: Sculptor, shoulder: P3, hand: P3): void {
+function arm(s: Mold, shoulder: P3, hand: P3): void {
   const mid = mix(shoulder, hand, 0.5);
   const elbow = add(mid, -1.5, Math.sign(shoulder[1]) * 2.2, -1.5);
   s.limb(shoulder, elbow, 3, 2.6, M.Jersey);
@@ -129,13 +52,13 @@ function arm(s: Sculptor, shoulder: P3, hand: P3): void {
   s.ball(hand, 2.7, M.Glove);
 }
 
-function stick(s: Sculptor, top: P3, low: P3, blade: P3, sweep: number): void {
+function stick(s: Mold, top: P3, low: P3, blade: P3, sweep: number): void {
   s.limb(top, low, 0.8, 0.8, M.Wood);
   s.limb(low, blade, 0.8, 0.8, M.Wood);
   s.limb(blade, add(blade, 1.5, sweep, 0.3), 1, 1, M.Tape);
 }
 
-function drawSkater(s: Sculptor, pose: number, angle: number): void {
+function drawSkater(s: Mold, pose: number): void {
   if (pose >= Pose.Tumble) return drawFallen(s, pose, true);
   const striding = pose < 6;
   const phase = striding ? (pose / 6) * Math.PI * 2 : 0;
@@ -182,7 +105,7 @@ function drawSkater(s: Sculptor, pose: number, angle: number): void {
   const reach = STICK.reach - 1;
   let top: P3 = [6 + lean, -4.5 + sway, 19 - low];
   let grip: P3 = [9.5 + lean, 0.5 + sway, 12.5 - low];
-  let blade: P3 = flat(reach, 0.5, 0.8, angle);
+  let blade: P3 = [reach, 0.5, 0.8];
   let sweep = -3.6;
   if (pose === Pose.Windup) {
     top = [6, 1.5, 21];
@@ -192,7 +115,7 @@ function drawSkater(s: Sculptor, pose: number, angle: number): void {
   } else if (pose === Pose.Shoot) {
     top = [7.5, -4, 19];
     grip = [10, 1, 13];
-    blade = flat(14, 1.5, 1, angle);
+    blade = [14, 1.5, 1];
   } else if (pose === Pose.Follow) {
     top = [8, -4, 20];
     grip = [12.5, -5.5, 20];
@@ -221,7 +144,7 @@ function drawSkater(s: Sculptor, pose: number, angle: number): void {
 }
 
 /** Knocked backwards, flat out, then up on one knee. */
-function drawFallen(s: Sculptor, pose: number, dressed: boolean): void {
+function drawFallen(s: Mold, pose: number, dressed: boolean): void {
   const air = pose === Pose.Tumble;
   if (pose === Pose.Kneel) {
     const hip: P3 = [-3, 0, 9];
@@ -253,7 +176,7 @@ function drawFallen(s: Sculptor, pose: number, dressed: boolean): void {
   noggin(s, add(chest, -7, 0, air ? 3.5 : 0.4), dressed);
 }
 
-function torso(s: Sculptor, hip: P3, chest: P3): void {
+function torso(s: Mold, hip: P3, chest: P3): void {
   for (let r = -3; r <= 3; r += 1.5) s.ball(add(hip, 0, r, 0), 4.1, M.Pants);
   for (let t = 0.15; t <= 1.001; t += 0.1) {
     const half = 2.8 + t * 2.4;
@@ -265,14 +188,14 @@ function torso(s: Sculptor, hip: P3, chest: P3): void {
   s.ball(add(chest, 0, 6.6, 0.6), 3.5, M.Jersey);
 }
 
-function noggin(s: Sculptor, head: P3, helmet: boolean): void {
+function noggin(s: Mold, head: P3, helmet: boolean): void {
   s.ball(add(head, 1.6, 0, -1.4), 3.3, M.Skin);
   s.ball(add(head, 0, 0, 0.6), 4, helmet ? M.Helmet : M.Hair);
   s.ball(add(head, -1.5, 0, -0.2), 3.8, helmet ? M.Helmet : M.Hair);
 }
 
 /** Gloves off, sleeves up. */
-function drawFighter(s: Sculptor, pose: number): void {
+function drawFighter(s: Mold, pose: number): void {
   if (pose === Brawl.Beaten) return drawFallen(s, Pose.Flat, false);
   const back = pose === Brawl.Hurt ? -4 : pose === Brawl.Left || pose === Brawl.Right ? 2.5 : 0;
   const hip: P3 = [-1, 0, 16.5];
@@ -313,16 +236,7 @@ function drawFighter(s: Sculptor, pose: number): void {
   s.ball(add(head, -2, 0, 0), 3.4, M.Hair);
 }
 
-/** A point on the ice that lands on the same pixel the game would draw it. */
-function flat(f: number, r: number, up: number, angle: number): P3 {
-  const cos = Math.cos(angle);
-  const sin = Math.sin(angle);
-  const x = f * cos - r * sin;
-  const y = (f * sin + r * cos) / SIN;
-  return [x * cos + y * sin, y * cos - x * sin, up];
-}
-
-function drawGoalie(s: Sculptor, pose: number): void {
+function drawGoalie(s: Mold, pose: number): void {
   const down = pose === Save.Butterfly ? 6 : pose === Save.Left || pose === Save.Right ? 4 : pose === Save.Hold ? 5 : 0;
   const reach = pose === Save.Left ? -1 : pose === Save.Right ? 1 : 0;
   const step = pose === Save.Shuffle ? 1.5 : 0;
@@ -388,66 +302,152 @@ function drawGoalie(s: Sculptor, pose: number): void {
 
 export interface Sheet { tones: Uint8Array; width: number; height: number }
 
-/** One row of close-ups: every pose facing right, then facing left. */
-export function sculptFighters(): Sheet {
-  const width = BIG * BRAWL_POSES;
-  const tones = new Uint8Array(width * 2 * BIG);
-  const s = new Sculptor(BIG, BIG / 2, BIG - 26, 3);
-  for (const row of [0, 1]) {
-    for (let pose = 0; pose < BRAWL_POSES; pose++) {
-      s.begin(row === 0 ? 0.35 : Math.PI - 0.35);
-      drawFighter(s, pose);
-      s.finish();
-      for (let y = 0; y < BIG; y++) {
-        tones.set(s.tone.subarray(y * BIG, (y + 1) * BIG), (row * BIG + y) * width + pose * BIG);
-      }
+/** Seven players waiting for a shift, facing forward along the bench. */
+function drawBench(s: Mold): void {
+  for (let i = 0; i < 7; i++) {
+    const r = (i - 3) * 16;
+    const lean = [0, 1.5, 0.5, 2, 0, 1, 2][i]!;
+    s.limb([0, r, 9], [lean, r, 18], 5, 5.6, M.Jersey, [0, 0.25, M.Trim]);
+    for (const side of [-1, 1]) {
+      s.ball([lean, r + side * 5, 19], 3.4, M.Jersey);
+      s.limb([1, r + side * 3, 8], [8, r + side * 3, 8], 3.4, 3, M.Pants);
+      s.limb([lean, r + side * 6, 17], [8, r + side * 3, 11], 2.6, 2.4, M.Jersey);
+      s.ball([8.5, r + side * 2.5, 11], 2.7, M.Glove);
     }
+    s.ball([lean + 2.6, r, 24.5], 3.3, M.Skin);
+    s.ball([lean + 1, r, 26.5], 4, M.Helmet);
   }
-  return { tones, width, height: BIG * 2 };
 }
 
-function sculpt(poses: number, draw: (s: Sculptor, pose: number, angle: number) => void): Sheet {
-  const width = DIRECTIONS * CELL;
-  const tones = new Uint8Array(width * poses * CELL);
-  const s = new Sculptor();
-  for (let pose = 0; pose < poses; pose++) {
-    for (let d = 0; d < DIRECTIONS; d++) {
-      const angle = (d / DIRECTIONS) * Math.PI * 2;
-      s.begin(angle);
-      draw(s, pose, angle);
-      s.finish();
-      for (let y = 0; y < CELL; y++) {
-        tones.set(s.tone.subarray(y * CELL, (y + 1) * CELL), (pose * CELL + y) * width + d * CELL);
-      }
-    }
+function drawPuck(s: Mold): void {
+  for (let i = 0; i < 8; i++) {
+    const a = (i / 8) * Math.PI * 2;
+    s.ball([Math.cos(a) * 1.9, Math.sin(a) * 1.9, 1.2], 1.25, M.Tape);
   }
-  return { tones, width, height: poses * CELL };
+  s.ball([0, 0, 1.2], 1.4, M.Tape);
 }
 
-export const sculptSkaters = (): Sheet => sculpt(SKATER_POSES, drawSkater);
-export const sculptGoalies = (): Sheet => sculpt(GOALIE_POSES, drawGoalie);
+/** Steps in one full stride. */
+const STRIDES = 24;
+
+/** Which part of the ball list a pose is. */
+export interface Shape { first: number; count: number }
+
+/** Every pose in one list, five numbers per ball, ready for the graphics card. */
+export class Figures {
+  readonly data: Float32Array;
+  readonly bench: Shape;
+  readonly puck: Shape;
+  private readonly strides: Shape[] = [];
+  private readonly skaters: Shape[] = [];
+  private readonly goalies: Shape[] = [];
+  private readonly fighters: Shape[] = [];
+
+  constructor() {
+    const s = new Mold();
+    const add = (draw: () => void): Shape => {
+      const first = s.balls.length / 5;
+      draw();
+      return { first, count: s.balls.length / 5 - first };
+    };
+    for (let i = 0; i < STRIDES; i++) this.strides.push(add(() => drawSkater(s, (i / STRIDES) * 6)));
+    for (let pose = Pose.Glide; pose <= Pose.Kneel; pose++) this.skaters[pose] = add(() => drawSkater(s, pose));
+    for (let pose = 0; pose < 6; pose++) this.goalies.push(add(() => drawGoalie(s, pose)));
+    s.step = 0.2;
+    for (let pose = 0; pose < 6; pose++) this.fighters.push(add(() => drawFighter(s, pose)));
+    s.step = 0.45;
+    this.bench = add(() => drawBench(s));
+    this.puck = add(() => drawPuck(s));
+    this.data = new Float32Array(s.balls);
+  }
+
+  /** Below 6 is a point in the stride, and can be a fraction. */
+  skater(pose: number): Shape {
+    return pose < 6 ? this.strides[Math.floor((pose / 6) * STRIDES) % STRIDES]! : this.skaters[pose]!;
+  }
+
+  goalie(pose: number): Shape {
+    return this.goalies[pose]!;
+  }
+
+  fighter(pose: number): Shape {
+    return this.fighters[pose]!;
+  }
+}
 
 const INK = [14, 20, 38];
-const rgb = (hex: string): number[] => [1, 3, 5].map((i) => parseInt(hex.slice(i, i + 2), 16));
+export const rgb = (hex: string): number[] => [1, 3, 5].map((i) => parseInt(hex.slice(i, i + 2), 16));
 const blend = (a: number[], b: number[], t: number): number[] => a.map((v, i) => Math.round(v + (b[i]! - v) * t));
 
-/** Fills a sheet with one team's colours. */
-export function colorSheet(sheet: Sheet, kit: Kit): HTMLCanvasElement {
-  const base: Record<number, string> = {
+function colorsOf(kit: Kit): Record<number, string> {
+  return {
     [M.Jersey]: kit.jersey, [M.Trim]: kit.trim, [M.Pants]: kit.pants, [M.Helmet]: kit.helmet,
     [M.Skin]: '#eab083', [M.Glove]: kit.gloves, [M.Wood]: '#b87a3d', [M.Skate]: '#20242e',
     [M.Steel]: '#b9c6d2', [M.Pad]: '#efe7d2', [M.Tape]: '#20242e', [M.Hair]: '#6b3f22',
   };
-  const lut = new Uint32Array(MATERIALS * TONES);
+}
+
+/** One colour per material, 0 to 1, for the graphics card. */
+export function paletteOf(kit: Kit): Float32Array {
+  const out = new Float32Array(MATERIALS * 3);
+  for (const [m, hex] of Object.entries(colorsOf(kit))) out.set(rgb(hex).map((v) => v / 255), Number(m) * 3);
+  return out;
+}
+
+/** Size of a team card picture, and where the feet are in it. */
+export const CARD = 128;
+export const CARD_FOOT = 96;
+const SIN = 0.42;
+const COS = 0.907;
+const LIGHT = [-0.42, -0.62, 0.66] as const;
+
+/** A skater on a team card, drawn without the graphics card. */
+export function portrait(kit: Kit, pose: number, angle: number): HTMLCanvasElement {
+  const scale = 2.1;
+  const mold = new Mold();
+  drawSkater(mold, pose);
+  const mat = new Uint8Array(CARD * CARD);
+  const tone = new Uint8Array(CARD * CARD);
+  const depth = new Float32Array(CARD * CARD).fill(-1e9);
+  const cos = Math.cos(angle) * scale;
+  const sin = Math.sin(angle) * scale;
+  for (let b = 0; b < mold.balls.length; b += 5) {
+    const [f, r, up, size, m] = mold.balls.slice(b, b + 5) as [number, number, number, number, number];
+    const y = f * sin + r * cos;
+    const sx = CARD / 2 + f * cos - r * sin;
+    const sy = CARD_FOOT + y * SIN - up * scale * COS;
+    const near = y * COS + up * scale * SIN;
+    const radius = size * scale;
+    for (let py = Math.max(1, Math.ceil(sy - radius - 0.5)); py <= Math.min(CARD - 2, sy + radius - 0.5); py++) {
+      for (let px = Math.max(1, Math.ceil(sx - radius - 0.5)); px <= Math.min(CARD - 2, sx + radius - 0.5); px++) {
+        const dx = px + 0.5 - sx;
+        const dy = py + 0.5 - sy;
+        const h = Math.sqrt(Math.max(0, radius * radius - dx * dx - dy * dy));
+        const i = py * CARD + px;
+        if (h === 0 || near + h <= depth[i]!) continue;
+        depth[i] = near + h;
+        mat[i] = m;
+        const lit = (dx * LIGHT[0] + dy * LIGHT[1] + h * LIGHT[2]) / radius;
+        tone[i] = lit > 0.72 ? 2 : lit > 0.18 ? 1 : 0;
+      }
+    }
+  }
+  const base = colorsOf(kit);
+  const lut: number[][][] = [];
   for (let m = 1; m < MATERIALS; m++) {
     const c = rgb(base[m]!);
-    const tones = [blend(c, INK, 0.38), c, blend(c, [255, 255, 255], 0.28), blend(c, INK, 0.8)];
-    tones.forEach((t, i) => (lut[m * TONES + i] = (255 << 24) | (t[2]! << 16) | (t[1]! << 8) | t[0]!));
+    lut[m] = [blend(c, INK, 0.38), c, blend(c, [255, 255, 255], 0.28), blend(c, INK, 0.8)];
   }
-  const [canvas, g] = makeCanvas(sheet.width, sheet.height);
-  const img = g.createImageData(sheet.width, sheet.height);
-  const out = new Uint32Array(img.data.buffer);
-  for (let i = 0; i < out.length; i++) out[i] = lut[sheet.tones[i]!]!;
+  const [canvas, g] = makeCanvas(CARD, CARD);
+  const img = g.createImageData(CARD, CARD);
+  for (let y = 1; y < CARD - 1; y++) {
+    for (let x = 1; x < CARD - 1; x++) {
+      const i = y * CARD + x;
+      const cover = [i - 1, i + 1, i - CARD, i + CARD].find((j) => mat[j] && (!mat[i] || depth[j]! > depth[i]! + 9));
+      const color = cover !== undefined ? lut[mat[mat[i] ? i : cover]!]![3]! : mat[i] ? lut[mat[i]!]![tone[i]!]! : null;
+      if (color) img.data.set([...color, 255], i * 4);
+    }
+  }
   g.putImageData(img, 0, 0);
   return canvas;
 }

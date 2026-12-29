@@ -4,7 +4,6 @@ export const C = {
   ink: '#0b2329',
   ice: '#eaf6fb',
   scratch: '#dceff6',
-  boards: '#ffffff',
   gold: '#f7c531',
   red: '#df3049',
   blue: '#2b6de0',

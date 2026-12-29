@@ -1,7 +1,7 @@
 # Arcade Hockey
 
-A light, fast, 16-bit style hockey game for the browser, on a computer or a
-phone. Three skaters and a goalie a side, three one-minute periods, big hits and
+A light, fast hockey game for the browser, on a computer or a phone: 16-bit
+style, drawn in 3D. Three skaters and a goalie a side, three one-minute periods, big hits and
 the odd fight. See [PLAN.md](PLAN.md) for the thinking behind it.
 
 ## Controls
@@ -46,7 +46,8 @@ npm install
 npm run dev
 ```
 
-- `npm test` checks the rules, the goalie, the tunes and the thumb controls.
+- `npm test` checks the rules, the goalie, the tunes, the thumb controls and the
+  camera.
 - `npm run build` makes the game in `dist`. `index.html` alone is the whole game;
   the other files are for home-screen install and playing offline.
 - `npm run newcomer` plays as a beginner and as an average player at each level.

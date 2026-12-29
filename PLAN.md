@@ -16,8 +16,8 @@ hidden behind an option.
 | Opponents | Computer, or a second player on the same screen |
 | Device | Computer first, played entirely on the keyboard. Phones next, so it is built light from the start |
 | Teams on ice | 3 skaters each, plus a goalie |
-| Look | 16-bit pixel art |
-| Camera | Rink runs up and down, view follows the puck |
+| Look | 16-bit pixel art style, drawn in real 3D |
+| Camera | Automatic: medium-low behind the play, closing in for goals, face-offs and fights |
 | Contact | Big hits and fights, no penalties |
 | Match | Three 1-minute periods, sudden-death overtime |
 | Modes | Quick match only |
@@ -101,7 +101,7 @@ title to the first face-off should take under 15 seconds.
 | Part | Choice | Why |
 |---|---|---|
 | Language | TypeScript | Catches mistakes early |
-| Drawing and sound | The browser's own 2D canvas and audio, no game engine | Lightest option; see below |
+| Drawing and sound | The browser's own 3D (WebGL2), 2D canvas and audio, no game engine | Lightest option; see below |
 | Build tool | Vite | Instant reload while tuning the feel |
 | Tests | Vitest | Checks the rules and the computer players |
 | Hosting | GitHub Pages | The game is only static files, so no server is needed |
@@ -122,7 +122,7 @@ src/
   audio/    sound effects and organ tunes
   input/    keyboard and thumbs turned into "move, button 1, button 2"
   main.ts   screens and menus: title, team select, match, final score
-  render/   sprites, camera, scoreboard, effects
+  render/   3D rink and players, camera, scoreboard, effects
   data/     teams, plus every tuning number in one file
 tests/
 ```
@@ -130,12 +130,14 @@ tests/
 **Why no game engine:** an empty Phaser 4 project is about 430 KB compressed and
 PixiJS about 190 KB, before any of our own code. We need roughly ten players and
 a puck on a mostly still rink, which browsers draw well unaided. The cost is
-writing small helpers for sprites, camera and sound ourselves. Because drawing is
-kept separate, we can add PixiJS later if we want heavier effects.
+writing small helpers for drawing, camera and sound ourselves.
 
-**Screen:** about 480 game pixels tall, scaled up. The rink is 360 × 720, so
-about two thirds of its length is visible at once. The space on
-either side holds the score, clock and crowd.
+**How the 3D works:** players are built from a few hundred shaded balls each, so
+they turn smoothly at any camera angle. Everything is drawn small with flat
+tones, then a last pass adds dark outlines and scales it up with hard pixels.
+That keeps the 16-bit look. The score, menus and thumb controls are a flat layer
+on top. The camera never turns far, so up on the keys is always up the rink, and
+a test checks that it never loses the puck.
 
 ## Light, smooth and ready for phones
 
@@ -153,13 +155,12 @@ How we get good graphics cheaply:
 
 - Draw at a small size and let the browser scale it up. This is what gives the
   crisp retro look, and it means far fewer pixels to draw.
-- Draw the rink once and reuse it, so only players, puck and effects are redrawn
-  as new.
-- Pack all sprites into one or two images, and recolour one player set for all
-  teams.
+- Build the rink, stands and every player pose once, and leave them on the
+  graphics card. Each frame only says where things are.
+- Recolour one player set for all teams.
 - Reuse effects such as ice spray instead of creating new ones mid-play, which
   avoids stutter.
-- If a device can't keep up, drop effects first. Game speed never changes.
+- If a device can't keep up, drop effects and reflections first. Game speed never changes.
 
 ### How it will play on a phone
 
@@ -205,7 +206,7 @@ right.
 | Risk | What we do about it |
 |---|---|
 | It works but isn't fun | Stage 1 is only about feel, before any art exists |
-| Pixel art is the largest single job: skating, shooting, checking, falling and fighting, in several directions | Solved in stage 2: players are posed 3D figures turned into sprites by code, then recoloured for each team |
+| Pixel art is the largest single job: skating, shooting, checking, falling and fighting, in several directions | Solved in stage 2: players are 3D figures posed by code, then recoloured for each team |
 | Many keyboards miss keys when two people press at once, and both players share one | Test in stage 1, a keyboard test and changeable keys are on the title screen |
 | Computer players look dumb or unbeatable | Tune with automated matches plus real play |
 | Thumbs on glass are less precise than keys | Passes and shots aim themselves a little on phones; tune in stage 6 |

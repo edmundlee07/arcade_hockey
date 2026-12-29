@@ -44,7 +44,7 @@ const players: [Input, Input] = [blank(), blank()];
 const practiceInputs = [players[0]];
 
 const canvas = document.querySelector<HTMLCanvasElement>('#game')!;
-const renderer = new Renderer(canvas, match!.teams);
+const renderer = new Renderer(canvas, document.querySelector<HTMLCanvasElement>('#rink')!, match!.teams);
 const touch = new Touch();
 
 /** Tips already acted on, so each is only shown until it has been used. */
@@ -442,7 +442,7 @@ function measure(now: number, ms: number): void {
   const fps = Math.round((frames * 1000) / (now - since));
   // Struggling for three seconds running: drop the extras, keep the speed.
   slowSeconds = fps < 45 && !document.hidden ? slowSeconds + 1 : 0;
-  if (slowSeconds >= 3) renderer.effects.enabled = false;
+  if (slowSeconds >= 3) renderer.simplify();
   if (overlay.stats) overlay.stats = { fps, ms: busy / frames };
   frames = busy = 0;
   since = now;

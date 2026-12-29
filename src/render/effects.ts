@@ -1,67 +1,76 @@
 import { C, CONFETTI } from './palette';
+import { rgb } from './figure';
+import type { Quads } from './stage';
 
 /** Small bits of ice, confetti and puck trail. A fixed pool, reused forever. */
-const MAX = 260;
+const MAX = 300;
+const colors = new Map<string, number[]>();
+const colorOf = (hex: string): number[] => {
+  let c = colors.get(hex);
+  if (!c) colors.set(hex, (c = rgb(hex).map((v) => v / 255)));
+  return c;
+};
 
 export class Effects {
   /** Turned off if the device can't keep up. */
   enabled = true;
-  private readonly x = new Float32Array(MAX);
-  private readonly y = new Float32Array(MAX);
-  private readonly vx = new Float32Array(MAX);
-  private readonly vy = new Float32Array(MAX);
-  private readonly life = new Float32Array(MAX);
-  private readonly size = new Uint8Array(MAX);
-  private readonly color: string[] = new Array<string>(MAX).fill(C.spray);
+  /** Position, speed, seconds left, size. */
+  private readonly bits = Array.from({ length: MAX }, () => ({
+    x: 0, y: 0, z: 0, vx: 0, vy: 0, vz: 0, life: 0, size: 0, drop: 0, color: colorOf(C.spray),
+  }));
   private next = 0;
 
-  add(x: number, y: number, vx: number, vy: number, life: number, size: number, color: string): void {
+  /** `drop` is how fast it falls. */
+  add(x: number, y: number, z: number, vx: number, vy: number, vz: number, life: number, size: number, color: string, drop = 0): void {
     if (!this.enabled) return;
-    const i = this.next;
-    this.next = (i + 1) % MAX;
-    this.x[i] = x;
-    this.y[i] = y;
-    this.vx[i] = vx;
-    this.vy[i] = vy;
-    this.life[i] = life;
-    this.size[i] = size;
-    this.color[i] = color;
+    const bit = this.bits[this.next]!;
+    this.next = (this.next + 1) % MAX;
+    bit.x = x;
+    bit.y = y;
+    bit.z = z;
+    bit.vx = vx;
+    bit.vy = vy;
+    bit.vz = vz;
+    bit.life = life;
+    bit.size = size;
+    bit.drop = drop;
+    bit.color = colorOf(color);
   }
 
+  /** Snow kicked up off the ice. */
   spray(x: number, y: number, vx: number, vy: number, count: number): void {
     for (let i = 0; i < count; i++) {
-      this.add(x + rnd(4), y + rnd(3), vx * 0.5 + rnd(45), vy * 0.5 + rnd(45),
-        0.18 + Math.random() * 0.25, Math.random() < 0.3 ? 2 : 1, Math.random() < 0.4 ? C.crease : C.spray);
+      this.add(x + rnd(4), y + rnd(4), 1, vx * 0.5 + rnd(45), vy * 0.5 + rnd(45), 20 + Math.random() * 70,
+        0.25 + Math.random() * 0.3, 1 + Math.random() * 1.4, Math.random() < 0.4 ? C.crease : C.spray, 260);
     }
   }
 
   confetti(x: number, y: number): void {
-    for (let i = 0; i < 110; i++) {
+    for (let i = 0; i < 130; i++) {
       const a = Math.random() * Math.PI * 2;
-      const v = 40 + Math.random() * 230;
-      this.add(x, y, Math.cos(a) * v, Math.sin(a) * v, 0.6 + Math.random() * 0.9, 2,
-        CONFETTI[i % CONFETTI.length]!);
+      const v = 20 + Math.random() * 130;
+      this.add(x, y, 14, Math.cos(a) * v, Math.sin(a) * v, 90 + Math.random() * 150, 1.2 + Math.random() * 1.2,
+        1.5, CONFETTI[i % CONFETTI.length]!, 150);
     }
   }
 
   update(dt: number): void {
-    const keep = Math.exp(-3.2 * dt);
-    for (let i = 0; i < MAX; i++) {
-      if (this.life[i]! <= 0) continue;
-      this.life[i]! -= dt;
-      this.x[i]! += this.vx[i]! * dt;
-      this.y[i]! += this.vy[i]! * dt;
-      this.vx[i]! *= keep;
-      this.vy[i]! *= keep;
+    const keep = Math.exp(-2.4 * dt);
+    for (const b of this.bits) {
+      if (b.life <= 0) continue;
+      b.life -= dt;
+      b.vz -= b.drop * dt;
+      b.x += b.vx * dt;
+      b.y += b.vy * dt;
+      b.z = Math.max(0.5, b.z + b.vz * dt);
+      b.vx *= keep;
+      b.vy *= keep;
     }
   }
 
-  draw(g: CanvasRenderingContext2D): void {
-    for (let i = 0; i < MAX; i++) {
-      if (this.life[i]! <= 0) continue;
-      g.fillStyle = this.color[i]!;
-      const s = this.size[i]!;
-      g.fillRect(this.x[i]! | 0, this.y[i]! | 0, s, s);
+  draw(out: Quads): void {
+    for (const b of this.bits) {
+      if (b.life > 0) out.dot(b.x, b.y, b.z, b.size, b.color, 1);
     }
   }
 }
