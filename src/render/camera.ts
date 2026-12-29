@@ -69,7 +69,7 @@ export class Camera {
     const slide = Math.max(0, CENTER_X + 30 - tall * shape * 0.86);
     const tx = CENTER_X + ((x - CENTER_X) / CENTER_X) * slide;
     // Stop with a little of the crowd showing past either end.
-    const ty = clamp(y, Math.min(CENTER_Y, up - 84), Math.max(CENTER_Y, RINK.height + 56 - down));
+    const ty = clamp(y, Math.min(CENTER_Y, up - 118), Math.max(CENTER_Y, RINK.height + 56 - down));
     const ease = this.ready ? 1 - Math.exp(-speed * dt) : 1;
     this.ready = true;
     this.x += (tx - this.x) * ease;

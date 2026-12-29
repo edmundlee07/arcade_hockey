@@ -136,7 +136,9 @@ writing small helpers for drawing, camera and sound ourselves.
 they turn smoothly at any camera angle. Everything is drawn small with flat
 tones and checkered patterns, then scaled up with hard square pixels. The playing
 view looks through a long lens from high behind the net, so the rink narrows gently
-into the distance. Players sit on whole pixels, so they don't flicker as they skate. The score, menus and thumb controls are a flat layer
+into the distance. Small shaders add roof lights mirrored in the ice, glints on the
+boards and glass, red light from the goal lamp, and skate marks that build up until the
+ice is cleaned between periods. Players sit on whole pixels, so they don't flicker as they skate. The score, menus and thumb controls are a flat layer
 on top. The playing camera never turns, so up on the keys is always up the rink, and a
 test checks that it never loses the puck.
 
@@ -161,7 +163,7 @@ How we get good graphics cheaply:
 - Recolour one player set for all teams.
 - Reuse effects such as ice spray instead of creating new ones mid-play, which
   avoids stutter.
-- If a device can't keep up, drop effects, shaped shadows and the small close-ups first. Game speed never changes.
+- If a device can't keep up, drop effects, shaped shadows, reflections, skate marks and the small close-ups first. Game speed never changes.
 
 ### How it will play on a phone
 

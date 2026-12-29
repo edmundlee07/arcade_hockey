@@ -8,7 +8,7 @@ import type { Fight, Match } from '../sim/match';
 import { CENTER_X, CENTER_Y, clamp, goalLineY, outward } from '../sim/rink';
 import { active } from '../sim/world';
 import type { GameEvent, Goalie, Input, Side, Skater, World } from '../sim/types';
-import { lampY, LAMP } from './arena';
+import { anySeat, lampY, LAMP } from './arena';
 import { Camera, dotsFor } from './camera';
 import { Effects } from './effects';
 import { BODY, Brawl, CARD, CARD_FOOT, Pose, portrait, rgb, Save } from './figure';
@@ -197,6 +197,7 @@ export class Renderer {
     this.goalFlash = this.cheer = this.shake = 0;
     this.lastPhase = '';
     this.leans.length = 0;
+    this.stage.resurface();
     this.cam.cut();
   }
 
@@ -248,6 +249,14 @@ export class Renderer {
       }
       const { x, y } = inputs[i]!;
       const speed = Math.hypot(s.vx, s.vy);
+      const from = this.prevSkaters[i];
+      if (from && speed > 25 && Math.hypot(s.x - from.x, s.y - from.y) < 12) {
+        // Two blades, pushing in turn, so each cut comes and goes.
+        const foot = Math.sin((this.strides[i] ?? 0) * 1.05) > 0 ? 3 : -3;
+        const [dx, dy] = [(-s.vy / speed) * foot, (s.vx / speed) * foot];
+        const hard = s.vx * x + s.vy * y < 0 || s.burst > 0;
+        this.stage.cut(from.x + dx, from.y + dy, s.x + dx, s.y + dy, hard ? 1 : 0.5);
+      }
       if (speed > 80 && s.vx * x + s.vy * y < -30) this.effects.spray(s.x, s.y + 2, s.vx, s.vy, 2);
       if (s.burst > 0) this.effects.spray(s.x - s.vx * 0.04, s.y - s.vy * 0.04, -s.vx * 0.3, -s.vy * 0.3, 2);
     });
@@ -307,7 +316,11 @@ export class Renderer {
     const { cam } = this;
     const people = m ? m.people : [true, false];
     const phase = m?.fight ? 'fight' : w.phase;
-    if (phase === 'lineup' && phase !== this.lastPhase) cam.cut();
+    if (phase === 'lineup' && phase !== this.lastPhase) {
+      cam.cut();
+      // The ice is cleaned between periods.
+      if (this.lastPhase === 'break') this.stage.resurface();
+    }
     this.lastPhase = phase;
     const rattle = this.calm.matches || o.screen === 'paused' ? 0 : this.shake * (m?.fight ? 0.25 : 0.5);
     const [dx, dy] = [(Math.random() * 2 - 1) * rattle, (Math.random() * 2 - 1) * rattle];
@@ -391,10 +404,21 @@ export class Renderer {
     });
     if (f && at) this.addFight(f, at);
     else if (w.puck.z < 60) stage.add(figures.puck, 0, puck.x, puck.y, w.puck.z, 0, 0, 0, 1.05);
+    const lamp = stage.lamp;
+    lamp[3] = 0;
+    if (dt > 0 && !this.calm.matches && Math.random() < (this.cheer > 0 ? 0.5 : w.phase === 'lineup' || w.phase === 'drop' ? 0.2 : 0.02)) {
+      // Camera flashes in the crowd.
+      this.effects.add(...anySeat(), 0, 0, 0, 0.09, 2.2, C.white);
+    }
     if (this.cheer > 0 && o.screen !== 'paused') {
       // The goal lamp behind the net that was scored on.
       const y = lampY(this.scored === 0 ? 1 : 0);
       const lit = this.calm.matches || Math.floor(this.clock * 6) % 2 === 0;
+      lamp[0] = CENTER_X;
+      lamp[1] = y;
+      lamp[2] = LAMP;
+      // A slow, gentle swell: fast red flashes over a wide area can harm some people.
+      lamp[3] = this.calm.matches ? 0.5 : 0.5 + 0.2 * Math.sin(this.clock * 6);
       if (lit) bits.glow(CENTER_X, y, LAMP, 26, RED, 1);
       bits.dot(CENTER_X, y, LAMP, 4, RED, 1);
     }

@@ -1,7 +1,7 @@
 import type { Kit } from '../data/teams';
 import { RINK } from '../data/tuning';
 import { CENTER_Y } from '../sim/rink';
-import { buildArena, CORNER, paintBoards, paintCrowd, paintIce, seatsAt } from './arena';
+import { buildArena, CHEER_SHIFT, CORNER, ICE_ROWS, paintBoards, paintCrowd, paintIce, paintStuff, seatsAt } from './arena';
 import type { ArenaMeshes } from './arena';
 import type { Camera } from './camera';
 import { Figures, MATERIALS, paletteOf } from './figure';
@@ -47,6 +47,7 @@ layout(location=1) in vec2 aUv;
 layout(location=2) in vec4 aColor;
 uniform float uHop, uTime;
 uniform vec2 uShift;
+out vec3 vAt;
 out vec2 vUv;
 out vec4 vColor;
 ${PLACE}
@@ -54,27 +55,88 @@ void main() {
   vec3 p = aAt;
   // Fans bob up and down in little groups.
   p.z += floor(uHop * abs(sin(uTime * 8.0 + floor(aAt.x * 0.05) * 1.7 + floor(aAt.y * 0.05) * 2.3)));
+  vAt = aAt;
   vUv = aUv + uShift;
   vColor = aColor;
   gl_Position = show(see(p));
 }`;
 
+/** What a mesh is, for the shader below. */
+const Kind = { Solid: 0, Picture: 1, Ice: 2, Screen: 3, Boards: 4 } as const;
+
 const MESH_FS = `#version 300 es
 precision highp float;
-uniform sampler2D uImage;
-uniform float uPlain, uCheck;
+precision highp sampler2DArray;
+uniform sampler2D uImage, uWear;
+uniform sampler2DArray uStuff;
+uniform int uKind;
+uniform bool uFancy;
 uniform vec2 uPuck;
+uniform vec3 uAt;
+uniform vec4 uLamp;
+in vec3 vAt;
 in vec2 vUv;
 in vec4 vColor;
 out vec4 color;
 ${PATTERN}
+/** Slanted streaks of light that slide along as the camera moves. */
+float glint(float wide) {
+  float along = fract((vAt.x + vAt.y + vAt.z * 1.6 - (uAt.x + uAt.y) * 0.55) / 170.0);
+  return step(along, wide) + step(abs(along - wide - 0.05), 0.012);
+}
 void main() {
-  // Glass and netting thin out around the puck, so it can always be found.
-  if (uCheck > 0.5 && pattern() > (distance(gl_FragCoord.xy, uPuck) < 15.0 ? 0.2 : 0.5)) discard;
-  vec4 c = uPlain > 0.5 ? vec4(1.0) : texture(uImage, vUv);
+  float dither = pattern();
+  if (uKind == ${Kind.Screen}) {
+    // Glass and netting thin out around the puck, so it can always be found.
+    bool clear = distance(gl_FragCoord.xy, uPuck) < 15.0;
+    float shine = uFancy && !clear && abs(vAt.x - ${(RINK.width / 2).toFixed(1)}) + abs(vAt.y - ${CENTER_Y.toFixed(1)}) * 0.6 > 300.0 ? glint(0.09) : 0.0;
+    if (dither > (clear ? 0.2 : shine > 0.5 ? 0.7 : 0.5)) discard;
+    color = vec4(shine > 0.5 ? mix(vColor.rgb, vec3(0.94, 0.97, 1.0), 0.6) : vColor.rgb, 0.0);
+    return;
+  }
+  vec4 c = vec4(1.0);
+  if (uKind != ${Kind.Solid}) c = texture(uImage, vUv);
+  else if (vColor.a > 1.5) c = texture(uStuff, vec3(vUv, floor(vColor.a - 1.5)));
   if (c.a < 0.5) discard;
-  color = vec4(c.rgb * vColor.rgb, 0.0);
+  c.rgb *= vColor.rgb;
+  if (uFancy) {
+    if (uKind == ${Kind.Ice}) {
+      // Fresh cuts from tonight's skating.
+      c.rgb = mix(c.rgb, vec3(0.97, 0.99, 1.0), min(1.0, texture(uWear, vUv).r * 1.3) * 0.85);
+      // The rows of roof lights, mirrored in the ice.
+      vec3 look = normalize(vAt - uAt);
+      vec2 roof = vAt.xy + look.xy / max(0.2, -look.z) * 560.0;
+      vec2 cell = abs(fract(roof / vec2(172.0, 236.0)) - 0.5) * vec2(172.0, 236.0);
+      float glare = (1.0 - smoothstep(16.0, 44.0, cell.x)) * (1.0 - smoothstep(44.0, 92.0, cell.y));
+      glare *= smoothstep(0.25, 0.6, -look.z);
+      if (glare * 1.1 > dither) c.rgb = mix(c.rgb, vec3(0.95, 0.98, 1.0), 0.24);
+    } else if (uKind == ${Kind.Boards} && vUv.y > 0.16 && vUv.y < 0.62 && glint(0.08) > dither) {
+      c.rgb = mix(c.rgb, vec3(1.0), 0.5);
+    }
+    // The goal lamp turns everything near it red.
+    vec3 off = vAt - uLamp.xyz;
+    float glow = uLamp.w / (1.0 + dot(off, off) / 14000.0);
+    glow = floor(glow * 5.0 + dither) / 5.0;
+    c.rgb = mix(c.rgb, c.rgb * vec3(1.0, 0.42, 0.45) + vec3(0.2, 0.0, 0.01), min(glow, 0.8));
+  }
+  color = vec4(c.rgb, 0.0);
 }`;
+
+/** Skate cuts, added to a picture the size of the ice. */
+const WEAR_VS = `#version 300 es
+layout(location=0) in vec3 aCut;
+out float vDeep;
+void main() {
+  vDeep = aCut.z;
+  gl_Position = vec4(aCut.xy / vec2(${RINK.width}.0, ${RINK.height}.0) * 2.0 - 1.0, 0.0, 1.0);
+}`;
+const WEAR_FS = `#version 300 es
+precision mediump float;
+in float vDeep;
+out vec4 color;
+void main() { color = vec4(vDeep, 0.0, 0.0, 1.0); }`;
+/** Most corners of new cuts kept between two pictures. */
+const CUTS = 512;
 
 /** Each ball is a flat square facing the camera, shaded to look round. */
 const BALL_VS = `#version 300 es
@@ -286,7 +348,7 @@ interface Program { id: WebGLProgram; at: (name: string) => WebGLUniformLocation
 interface Shapes { vao: WebGLVertexArrayObject; count: number }
 
 export class Stage {
-  /** Turned off if the device can't keep up: shaped shadows. */
+  /** Turned off if the device can't keep up: shaped shadows, reflections, skate marks and coloured light. */
   fancy = true;
   readonly figures = new Figures();
   /** Marks on the ice, drawn under the players, and loose bits drawn over them. */
@@ -296,13 +358,21 @@ export class Stage {
   private used = 0;
   private gl!: WebGL2RenderingContext;
   private meshes!: Record<keyof ArenaMeshes, Shapes>;
-  private programs!: Record<'mesh' | 'ball' | 'quad' | 'final', Program>;
-  private pictures!: Record<'ice' | 'boards' | 'fans', WebGLTexture>;
+  private programs!: Record<'mesh' | 'ball' | 'quad' | 'final' | 'wear', Program>;
+  private pictures!: Record<'ice' | 'boards' | 'fans' | 'stuff' | 'wear', WebGLTexture>;
   private balls!: WebGLVertexArrayObject;
   private ballData!: WebGLBuffer;
   private quadVao!: WebGLVertexArrayObject;
   private quadData!: WebGLBuffer;
   private cornerVao!: WebGLVertexArrayObject;
+  private wearTarget!: WebGLFramebuffer;
+  private wearVao!: WebGLVertexArrayObject;
+  private wearData!: WebGLBuffer;
+  /** New cuts in the ice: x, y and depth for each end. */
+  private readonly cuts = new Float32Array(CUTS * 3);
+  private cutCount = 0;
+  /** The lit goal lamp: where, and how bright. */
+  readonly lamp: [number, number, number, number] = [0, 0, 0, 0];
   private target!: WebGLFramebuffer;
   private image!: WebGLTexture;
   private depth!: WebGLTexture;
@@ -339,6 +409,7 @@ export class Stage {
     this.programs = {
       mesh: this.program(MESH_VS, MESH_FS), ball: this.program(BALL_VS, BALL_FS),
       quad: this.program(QUAD_VS, QUAD_FS), final: this.program(FINAL_VS, FINAL_FS),
+      wear: this.program(WEAR_VS, WEAR_FS),
     };
     const arena = buildArena();
     this.meshes = Object.fromEntries(Object.entries(arena).map(([name, mesh]) => {
@@ -383,7 +454,8 @@ export class Stage {
       gl.vertexAttribDivisor(i + 1, 1);
     });
 
-    this.pictures = { ice: this.picture(paintIce(), undefined, true), boards: this.picture(paintBoards(), undefined, true), fans: gl.createTexture()! };
+    this.pictures = { ice: this.picture(paintIce(), undefined, true), boards: this.picture(paintBoards(), undefined, true), fans: gl.createTexture()!, stuff: this.stuff(), wear: gl.createTexture()! };
+    this.buildWear();
     this.target = gl.createFramebuffer()!;
     this.image = gl.createTexture()!;
     this.depth = gl.createTexture()!;
@@ -411,6 +483,75 @@ export class Stage {
         return places.get(name)!;
       },
     };
+  }
+
+  /** Concrete, wood and the rest, stacked in one texture. */
+  private stuff(): WebGLTexture {
+    const { gl } = this;
+    const texture = gl.createTexture()!;
+    const layers = paintStuff();
+    const size = layers[0]!.width;
+    gl.bindTexture(gl.TEXTURE_2D_ARRAY, texture);
+    gl.texImage3D(gl.TEXTURE_2D_ARRAY, 0, gl.RGBA8, size, size, layers.length, 0, gl.RGBA, gl.UNSIGNED_BYTE, null);
+    layers.forEach((canvas, i) => gl.texSubImage3D(gl.TEXTURE_2D_ARRAY, 0, 0, 0, i, size, size, 1, gl.RGBA, gl.UNSIGNED_BYTE, canvas));
+    gl.generateMipmap(gl.TEXTURE_2D_ARRAY);
+    gl.texParameteri(gl.TEXTURE_2D_ARRAY, gl.TEXTURE_MIN_FILTER, gl.LINEAR_MIPMAP_LINEAR);
+    gl.texParameteri(gl.TEXTURE_2D_ARRAY, gl.TEXTURE_MAG_FILTER, gl.NEAREST);
+    return texture;
+  }
+
+  /** A blank picture of the ice, for skates to cut into. */
+  private buildWear(): void {
+    const { gl } = this;
+    gl.bindTexture(gl.TEXTURE_2D, this.pictures.wear);
+    gl.texImage2D(gl.TEXTURE_2D, 0, gl.R8, RINK.width, ICE_ROWS, 0, gl.RED, gl.UNSIGNED_BYTE, null);
+    for (const p of [gl.TEXTURE_MIN_FILTER, gl.TEXTURE_MAG_FILTER]) gl.texParameteri(gl.TEXTURE_2D, p, gl.LINEAR);
+    for (const p of [gl.TEXTURE_WRAP_S, gl.TEXTURE_WRAP_T]) gl.texParameteri(gl.TEXTURE_2D, p, gl.CLAMP_TO_EDGE);
+    this.wearTarget = gl.createFramebuffer()!;
+    gl.bindFramebuffer(gl.FRAMEBUFFER, this.wearTarget);
+    gl.framebufferTexture2D(gl.FRAMEBUFFER, gl.COLOR_ATTACHMENT0, gl.TEXTURE_2D, this.pictures.wear, 0);
+    this.wearVao = gl.createVertexArray()!;
+    this.wearData = gl.createBuffer()!;
+    gl.bindVertexArray(this.wearVao);
+    gl.bindBuffer(gl.ARRAY_BUFFER, this.wearData);
+    gl.bufferData(gl.ARRAY_BUFFER, this.cuts.byteLength, gl.DYNAMIC_DRAW);
+    gl.enableVertexAttribArray(0);
+    gl.vertexAttribPointer(0, 3, gl.FLOAT, false, 0, 0);
+    this.resurface();
+  }
+
+  /** Clean ice again. */
+  resurface(): void {
+    this.cutCount = 0;
+    if (!this.works) return;
+    const { gl } = this;
+    gl.bindFramebuffer(gl.FRAMEBUFFER, this.wearTarget);
+    gl.clearColor(0, 0, 0, 0);
+    gl.clear(gl.COLOR_BUFFER_BIT);
+  }
+
+  /** A skate blade slid from one place to another. */
+  cut(x0: number, y0: number, x1: number, y1: number, depth: number): void {
+    if (!this.fancy || this.cutCount + 2 > CUTS) return;
+    this.cuts.set([x0, y0, depth, x1, y1, depth], this.cutCount * 3);
+    this.cutCount += 2;
+  }
+
+  private drawCuts(): void {
+    const { gl } = this;
+    if (!this.cutCount) return;
+    gl.bindFramebuffer(gl.FRAMEBUFFER, this.wearTarget);
+    gl.viewport(0, 0, RINK.width, ICE_ROWS);
+    gl.disable(gl.DEPTH_TEST);
+    gl.enable(gl.BLEND);
+    gl.blendFunc(gl.ONE, gl.ONE);
+    gl.useProgram(this.programs.wear.id);
+    gl.bindVertexArray(this.wearVao);
+    gl.bindBuffer(gl.ARRAY_BUFFER, this.wearData);
+    gl.bufferSubData(gl.ARRAY_BUFFER, 0, this.cuts, 0, this.cutCount * 3);
+    gl.drawArrays(gl.LINES, 0, this.cutCount);
+    gl.disable(gl.BLEND);
+    this.cutCount = 0;
   }
 
   /** `smooth` pictures don't flicker as the camera slides over them. */
@@ -486,6 +627,7 @@ export class Stage {
   render(cam: Camera, time: number, cheer: number, box: readonly [number, number, number, number]): void {
     if (!this.works || !this.alive) return;
     const { gl, meshes, pictures } = this;
+    this.drawCuts();
     gl.bindFramebuffer(gl.FRAMEBUFFER, this.target);
     gl.viewport(0, 0, cam.width, cam.height);
     gl.clearColor(0.03, 0.03, 0.05, 0);
@@ -498,20 +640,21 @@ export class Stage {
     this.puck[1] = ((this.puck[1] + 1) / 2) * cam.height;
 
     // Nothing is blended. Alpha marks which dots belong to players.
-    this.drawMesh(cam, meshes.solid, {});
-    this.drawMesh(cam, meshes.boards, { image: pictures.boards });
-    const fans = { image: pictures.fans, hop: cheer * 5, time, shift: cheer > 0.3 && Math.floor(time * 6) % 2 === 0 ? 0.25 : 0 };
-    this.drawMesh(cam, meshes.fans, fans);
+    this.drawMesh(cam, meshes.solid, Kind.Solid);
+    this.drawMesh(cam, meshes.boards, Kind.Boards, { image: pictures.boards });
+    const fans = { image: pictures.fans, hop: cheer * 5, time, shift: cheer > 0.3 && Math.floor(time * 6) % 2 === 0 ? CHEER_SHIFT : 0 };
+    this.drawMesh(cam, meshes.fans, Kind.Picture, fans);
+    this.drawMesh(cam, meshes.flags, Kind.Picture, { image: pictures.fans, hop: cheer * 3, time });
     // Leave out the seats at the near end if the camera has come down among them.
     if (cam.playing || cam.at[2] > seatsAt(cam.at[1] - RINK.height) + 30) {
-      this.drawMesh(cam, meshes.nearSteps, {});
-      this.drawMesh(cam, meshes.nearFans, fans);
+      this.drawMesh(cam, meshes.nearSteps, Kind.Solid);
+      this.drawMesh(cam, meshes.nearFans, Kind.Picture, fans);
     }
-    this.drawMesh(cam, meshes.ice, { image: pictures.ice });
+    this.drawMesh(cam, meshes.ice, Kind.Ice, { image: pictures.ice });
     if (this.fancy) this.drawBalls(cam, true);
     this.drawQuads(cam, this.marks);
     this.drawBalls(cam, false);
-    this.drawMesh(cam, meshes.screens, { check: true });
+    this.drawMesh(cam, meshes.screens, Kind.Screen);
     this.drawQuads(cam, this.bits);
 
     // Shaded edges, and up to full size.
@@ -546,17 +689,26 @@ export class Stage {
     gl.uniform2f(p.at('uGrid'), cam.grid[0], cam.grid[1]);
   }
 
-  private drawMesh(cam: Camera, shapes: Shapes, o: { image?: WebGLTexture; check?: boolean; hop?: number; time?: number; shift?: number }): void {
+  private drawMesh(cam: Camera, shapes: Shapes, kind: number, o: { image?: WebGLTexture; hop?: number; time?: number; shift?: number } = {}): void {
     const { gl } = this;
     const p = this.programs.mesh;
     this.use(p, cam);
-    gl.uniform1f(p.at('uPlain'), o.image ? 0 : 1);
-    gl.uniform1f(p.at('uCheck'), o.check ? 1 : 0);
+    gl.uniform1i(p.at('uKind'), kind);
+    gl.uniform1i(p.at('uFancy'), this.fancy ? 1 : 0);
+    gl.uniform4fv(p.at('uLamp'), this.lamp);
     gl.uniform1f(p.at('uHop'), o.hop ?? 0);
     gl.uniform1f(p.at('uTime'), o.time ?? 0);
     gl.uniform2f(p.at('uPuck'), this.puck[0], this.puck[1]);
     gl.uniform2f(p.at('uShift'), 0, o.shift ?? 0);
+    // Each kind of sampler needs its own place, used or not.
     gl.uniform1i(p.at('uImage'), 0);
+    gl.uniform1i(p.at('uWear'), 1);
+    gl.uniform1i(p.at('uStuff'), 2);
+    gl.activeTexture(gl.TEXTURE2);
+    gl.bindTexture(gl.TEXTURE_2D_ARRAY, this.pictures.stuff);
+    gl.activeTexture(gl.TEXTURE1);
+    gl.bindTexture(gl.TEXTURE_2D, this.pictures.wear);
+    gl.activeTexture(gl.TEXTURE0);
     gl.bindTexture(gl.TEXTURE_2D, o.image ?? null);
     gl.bindVertexArray(shapes.vao);
     gl.drawArrays(gl.TRIANGLES, 0, shapes.count);
