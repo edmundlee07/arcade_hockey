@@ -15,13 +15,17 @@ export const CELL = 60;
 export const FOOT_X = 30;
 export const FOOT_Y = 43;
 
-export const SKATER_POSES = 12;
-export const Pose = { Stride: 0, Glide: 6, Windup: 7, Shoot: 8, Follow: 9, Burst: 10, Cheer: 11 } as const;
+export const SKATER_POSES = 15;
+export const Pose = { Stride: 0, Glide: 6, Windup: 7, Shoot: 8, Follow: 9, Burst: 10, Cheer: 11, Tumble: 12, Flat: 13, Kneel: 14 } as const;
 export const GOALIE_POSES = 6;
+/** Close-up fighters: three times the size, bare-headed and bare-handed. */
+export const BIG = 168;
+export const Brawl = { Guard: 0, Left: 1, Right: 2, Hurt: 3, Beaten: 4, Win: 5 } as const;
+const BRAWL_POSES = 6;
 export const Save = { Ready: 0, Shuffle: 1, Butterfly: 2, Left: 3, Right: 4, Hold: 5 } as const;
 
-enum M { None, Jersey, Trim, Pants, Helmet, Skin, Glove, Wood, Skate, Steel, Pad, Tape }
-const MATERIALS = 12;
+enum M { None, Jersey, Trim, Pants, Helmet, Skin, Glove, Wood, Skate, Steel, Pad, Tape, Hair }
+const MATERIALS = 13;
 /** Tones: shadow, plain, lit, outline. */
 const TONES = 4;
 
@@ -32,10 +36,18 @@ const COS = 0.8;
 const LIGHT = [-0.42, -0.62, 0.66] as const;
 
 class Sculptor {
-  readonly tone = new Uint8Array(CELL * CELL);
-  private readonly depth = new Float32Array(CELL * CELL);
+  readonly tone: Uint8Array;
+  private readonly depth: Float32Array;
   private cos = 1;
   private sin = 0;
+
+  constructor(
+    private readonly cell = CELL, private readonly footX = FOOT_X, private readonly footY = FOOT_Y,
+    private readonly scale = 1,
+  ) {
+    this.tone = new Uint8Array(cell * cell);
+    this.depth = new Float32Array(cell * cell);
+  }
 
   begin(angle: number): void {
     this.tone.fill(0);
@@ -44,16 +56,20 @@ class Sculptor {
     this.sin = Math.sin(angle);
   }
 
-  ball([f, r, up]: P3, radius: number, m: M): void {
+  ball(at: P3, size: number, m: M): void {
+    const k = this.scale;
+    const [f, r, up] = [at[0] * k, at[1] * k, at[2] * k];
+    const radius = size * k;
+    const cell = this.cell;
     const x = f * this.cos - r * this.sin;
     const y = f * this.sin + r * this.cos;
-    const sx = FOOT_X + x;
-    const sy = FOOT_Y + y * SIN - up * COS;
+    const sx = this.footX + x;
+    const sy = this.footY + y * SIN - up * COS;
     const near = y * COS + up * SIN;
     const x0 = Math.max(1, Math.ceil(sx - radius - 0.5));
-    const x1 = Math.min(CELL - 2, Math.floor(sx + radius - 0.5));
+    const x1 = Math.min(cell - 2, Math.floor(sx + radius - 0.5));
     const y0 = Math.max(1, Math.ceil(sy - radius - 0.5));
-    const y1 = Math.min(CELL - 2, Math.floor(sy + radius - 0.5));
+    const y1 = Math.min(cell - 2, Math.floor(sy + radius - 0.5));
     for (let py = y0; py <= y1; py++) {
       for (let px = x0; px <= x1; px++) {
         const dx = px + 0.5 - sx;
@@ -61,7 +77,7 @@ class Sculptor {
         const h2 = radius * radius - dx * dx - dy * dy;
         if (h2 < 0) continue;
         const h = Math.sqrt(h2);
-        const i = py * CELL + px;
+        const i = py * cell + px;
         if (near + h <= this.depth[i]!) continue;
         this.depth[i] = near + h;
         const lit = (dx * LIGHT[0] + dy * LIGHT[1] + h * LIGHT[2]) / radius;
@@ -72,7 +88,7 @@ class Sculptor {
 
   /** A row of balls from a to b. `bands` paints parts of it another material. */
   limb(a: P3, b: P3, ra: number, rb: number, m: M, band?: readonly [number, number, M]): void {
-    const n = Math.max(2, Math.ceil(Math.hypot(b[0] - a[0], b[1] - a[1], b[2] - a[2]) / 0.8));
+    const n = Math.max(2, Math.ceil(Math.hypot(b[0] - a[0], b[1] - a[1], b[2] - a[2]) / 0.8 * Math.min(1.6, this.scale)));
     for (let i = 0; i <= n; i++) {
       const t = i / n;
       const stripe = band && t >= band[0] && t <= band[1];
@@ -82,14 +98,15 @@ class Sculptor {
 
   /** Darkens where one part passes behind another, then adds the outline. */
   finish(): void {
-    const { tone, depth } = this;
+    const { tone, depth, cell } = this;
+    const gap = 4.2 * this.scale;
     const edge: number[] = [];
-    for (let y = 1; y < CELL - 1; y++) {
-      for (let x = 1; x < CELL - 1; x++) {
-        const i = y * CELL + x;
-        const around = [i - 1, i + 1, i - CELL, i + CELL];
+    for (let y = 1; y < cell - 1; y++) {
+      for (let x = 1; x < cell - 1; x++) {
+        const i = y * cell + x;
+        const around = [i - 1, i + 1, i - cell, i + cell];
         if (tone[i]) {
-          if (around.some((j) => tone[j] && depth[j]! > depth[i]! + 4.2)) edge.push(i, (tone[i]! & ~3) | 3);
+          if (around.some((j) => tone[j] && depth[j]! > depth[i]! + gap)) edge.push(i, (tone[i]! & ~3) | 3);
         } else {
           const j = around.find((k) => tone[k]);
           if (j !== undefined) edge.push(i, (tone[j]! & ~3) | 3);
@@ -119,6 +136,7 @@ function stick(s: Sculptor, top: P3, low: P3, blade: P3, sweep: number): void {
 }
 
 function drawSkater(s: Sculptor, pose: number, angle: number): void {
+  if (pose >= Pose.Tumble) return drawFallen(s, pose, true);
   const striding = pose < 6;
   const phase = striding ? (pose / 6) * Math.PI * 2 : 0;
   const push = striding ? Math.sin(phase) : pose === Pose.Burst ? 1.15 : 0;
@@ -202,6 +220,99 @@ function drawSkater(s: Sculptor, pose: number, angle: number): void {
   s.ball(add(head, -1.5, 0, -0.2), 3.8, M.Helmet);
 }
 
+/** Knocked backwards, flat out, then up on one knee. */
+function drawFallen(s: Sculptor, pose: number, dressed: boolean): void {
+  const air = pose === Pose.Tumble;
+  if (pose === Pose.Kneel) {
+    const hip: P3 = [-3, 0, 9];
+    const chest: P3 = [1, 0, 17];
+    s.limb(add(hip, 0, -3, 0), [4, -4.5, 8], 3.9, 3.4, M.Pants);
+    s.limb([4, -4.5, 8], [3, -4.5, 3], 2.9, 2.4, M.Jersey, [0.35, 0.7, M.Trim]);
+    s.limb([1, -4.5, 2], [6, -4.5, 1.6], 2.1, 1.9, M.Skate);
+    s.limb(add(hip, 0, 3, 0), [2, 4.5, 3], 3.9, 3.3, M.Pants);
+    s.limb([2, 4.5, 3], [-7, 5, 2.4], 2.8, 2.3, M.Jersey, [0.35, 0.7, M.Trim]);
+    torso(s, hip, chest);
+    arm(s, add(chest, 0, -6.8, 1.2), [8, -6, 5]);
+    arm(s, add(chest, 0, 6.8, 1.2), [8, 6, 5]);
+    noggin(s, add(chest, 3.5, 0, 7), dressed);
+    return;
+  }
+  // On the back, head away from the direction they were facing.
+  const hip: P3 = air ? [-2, 0, 13] : [0, 0, 4.4];
+  const chest: P3 = air ? [-9.5, 0, 17] : [-9.5, 0, 4.8];
+  for (const side of [-1, 1]) {
+    const knee: P3 = air ? [6, side * 4.5, 17 + side * 2] : [7, side * 4.8, side > 0 ? 8.5 : 4.5];
+    const foot: P3 = air ? [13, side * 6, 14 + side * 4] : [side > 0 ? 11 : 15, side * 6.5, 3];
+    s.limb(add(hip, 0, side * 3, 0), mix(hip, knee, 0.85), 3.9, 3.5, M.Pants);
+    s.limb(knee, foot, 2.9, 2.3, M.Jersey, [0.35, 0.7, M.Trim]);
+    s.limb(foot, add(foot, 1.5, 0, 3.5), 2.1, 1.9, M.Skate);
+  }
+  torso(s, hip, chest);
+  arm(s, add(chest, 0, -6.4, 0), air ? [-9, -15, 22] : [-13, -15, 2.8]);
+  arm(s, add(chest, 0, 6.4, 0), air ? [-5, 14, 25] : [-6, 16, 2.8]);
+  noggin(s, add(chest, -7, 0, air ? 3.5 : 0.4), dressed);
+}
+
+function torso(s: Sculptor, hip: P3, chest: P3): void {
+  for (let r = -3; r <= 3; r += 1.5) s.ball(add(hip, 0, r, 0), 4.1, M.Pants);
+  for (let t = 0.15; t <= 1.001; t += 0.1) {
+    const half = 2.8 + t * 2.4;
+    for (let r = -half; r <= half; r += 1.2) {
+      s.ball(add(mix(hip, chest, t), 0, r, 0.4), 4 + t * 0.3, t < 0.32 ? M.Trim : M.Jersey);
+    }
+  }
+  s.ball(add(chest, 0, -6.6, 0.6), 3.5, M.Jersey);
+  s.ball(add(chest, 0, 6.6, 0.6), 3.5, M.Jersey);
+}
+
+function noggin(s: Sculptor, head: P3, helmet: boolean): void {
+  s.ball(add(head, 1.6, 0, -1.4), 3.3, M.Skin);
+  s.ball(add(head, 0, 0, 0.6), 4, helmet ? M.Helmet : M.Hair);
+  s.ball(add(head, -1.5, 0, -0.2), 3.8, helmet ? M.Helmet : M.Hair);
+}
+
+/** Gloves off, sleeves up. */
+function drawFighter(s: Sculptor, pose: number): void {
+  if (pose === Brawl.Beaten) return drawFallen(s, Pose.Flat, false);
+  const back = pose === Brawl.Hurt ? -4 : pose === Brawl.Left || pose === Brawl.Right ? 2.5 : 0;
+  const hip: P3 = [-1, 0, 16.5];
+  const chest: P3 = [0.5 + back, 0, 26];
+  const head: P3 = [1.5 + back * 1.7, 0, 34.5];
+  for (const side of [-1, 1]) {
+    const foot: P3 = [side * 5, side * 4.5, 2.2];
+    const knee: P3 = [side * 3 + 2.5, side * 4.2, 9.6];
+    s.limb(add(hip, 0, side * 3.2, -1), mix(add(hip, 0, side * 3.2, -1), knee, 0.8), 3.9, 3.5, M.Pants);
+    s.limb(knee, add(foot, -0.5, 0, 1.6), 2.9, 2.3, M.Jersey, [0.35, 0.7, M.Trim]);
+    s.limb(add(foot, -2.4, 0, 0), add(foot, 2.8, 0, -0.4), 2.2, 1.9, M.Skate);
+    s.limb(add(foot, -3.2, 0, -2), add(foot, 3.8, 0, -2), 0.6, 0.6, M.Steel);
+  }
+  torso(s, hip, chest);
+  const fists: readonly [P3, P3] = pose === Brawl.Left ? [[18, -2, 32], [6, 6, 27]]
+    : pose === Brawl.Right ? [[7, -6, 27], [18, 2, 32]]
+      : pose === Brawl.Hurt ? [[3, -11, 22], [2, 11, 24]]
+        : pose === Brawl.Win ? [[1, -9, 45], [1, 9, 45]] : [[9, -5, 30], [7, 5, 28]];
+  for (const i of [0, 1] as const) {
+    const side = i === 0 ? -1 : 1;
+    const shoulder = add(chest, 0, side * 6.8, 0.8);
+    const fist = fists[i];
+    const elbow = add(mix(shoulder, fist, 0.5), -1, side * 2.4, pose === Brawl.Win ? 0 : -2.4);
+    s.limb(shoulder, elbow, 3.1, 2.7, M.Jersey);
+    s.limb(elbow, mix(elbow, fist, 0.45), 2.7, 2.6, M.Trim);
+    s.limb(mix(elbow, fist, 0.45), fist, 1.9, 1.8, M.Skin);
+    s.ball(fist, 2.6, M.Skin);
+  }
+  s.limb(chest, head, 2.2, 2.2, M.Skin);
+  s.ball(head, 3.9, M.Skin);
+  s.ball(add(head, 3.7, 0, -0.6), 1.1, M.Skin);
+  s.ball(add(head, 0.4, -4, 0), 1.2, M.Skin);
+  s.ball(add(head, 0.4, 4, 0), 1.2, M.Skin);
+  s.ball(add(head, 2.9, -1.7, 0.6), 0.8, M.Tape);
+  s.ball(add(head, 2.9, 1.7, 0.6), 0.8, M.Tape);
+  if (pose === Brawl.Hurt) s.ball(add(head, 3, 0, -2.4), 1, M.Tape);
+  s.ball(add(head, -0.9, 0, 2), 3.7, M.Hair);
+  s.ball(add(head, -2, 0, 0), 3.4, M.Hair);
+}
+
 /** A point on the ice that lands on the same pixel the game would draw it. */
 function flat(f: number, r: number, up: number, angle: number): P3 {
   const cos = Math.cos(angle);
@@ -277,6 +388,24 @@ function drawGoalie(s: Sculptor, pose: number): void {
 
 export interface Sheet { tones: Uint8Array; width: number; height: number }
 
+/** One row of close-ups: every pose facing right, then facing left. */
+export function sculptFighters(): Sheet {
+  const width = BIG * BRAWL_POSES;
+  const tones = new Uint8Array(width * 2 * BIG);
+  const s = new Sculptor(BIG, BIG / 2, BIG - 26, 3);
+  for (const row of [0, 1]) {
+    for (let pose = 0; pose < BRAWL_POSES; pose++) {
+      s.begin(row === 0 ? 0.35 : Math.PI - 0.35);
+      drawFighter(s, pose);
+      s.finish();
+      for (let y = 0; y < BIG; y++) {
+        tones.set(s.tone.subarray(y * BIG, (y + 1) * BIG), (row * BIG + y) * width + pose * BIG);
+      }
+    }
+  }
+  return { tones, width, height: BIG * 2 };
+}
+
 function sculpt(poses: number, draw: (s: Sculptor, pose: number, angle: number) => void): Sheet {
   const width = DIRECTIONS * CELL;
   const tones = new Uint8Array(width * poses * CELL);
@@ -307,7 +436,7 @@ export function colorSheet(sheet: Sheet, kit: Kit): HTMLCanvasElement {
   const base: Record<number, string> = {
     [M.Jersey]: kit.jersey, [M.Trim]: kit.trim, [M.Pants]: kit.pants, [M.Helmet]: kit.helmet,
     [M.Skin]: '#eab083', [M.Glove]: kit.gloves, [M.Wood]: '#b87a3d', [M.Skate]: '#20242e',
-    [M.Steel]: '#b9c6d2', [M.Pad]: '#efe7d2', [M.Tape]: '#20242e',
+    [M.Steel]: '#b9c6d2', [M.Pad]: '#efe7d2', [M.Tape]: '#20242e', [M.Hair]: '#6b3f22',
   };
   const lut = new Uint32Array(MATERIALS * TONES);
   for (let m = 1; m < MATERIALS; m++) {

@@ -214,10 +214,53 @@ describe('a match', () => {
     const rnd = () => (n = (n * 16807) % 2147483647) / 2147483647;
     const mash = () => input(Math.round(rnd() * 2 - 1), Math.round(rnd() * 2 - 1), rnd() < 0.2, rnd() < 0.3);
     until(m, () => {
-      for (const b of [m.world.puck, ...m.world.skaters]) {
+      for (const b of [m.world.puck, ...m.world.skaters.filter((s) => s.out <= 0)]) {
         if (!(b.x > 0 && b.x < RINK.width && b.y > 0 && b.y < RINK.height)) throw new Error('lost');
       }
       return m.world.phase === 'over';
     }, mash, mash);
+  });
+
+  it('flattens the puck carrier with a check, and the puck comes loose', () => {
+    const w = createWorld([0, 1], 4);
+    const [a, b] = w.skaters as [typeof w.skaters[0], typeof w.skaters[0]];
+    Object.assign(a, { x: 180, y: 420, vx: 0, vy: -140, facing: -Math.PI / 2 });
+    Object.assign(b, { x: 180, y: 380, facing: -Math.PI / 2 });
+    Object.assign(w.puck, { owner: 1, z: 0 });
+    let hit = false;
+    for (let i = 0; i < 40 && !hit; i++) {
+      step(w, [input(0, -1, false, true), none]);
+      hit = w.events.some((e) => e.type === 'hit' && e.by === 0 && e.on === 1);
+    }
+    expect(hit).toBe(true);
+    expect(b.down).toBeGreaterThan(0.5);
+    expect(w.puck.owner).toBe(-1);
+    for (let i = 0; i < 120; i++) step(w, [none, none]);
+    expect(b.down).toBe(0);
+  });
+
+  it('sits the loser of a fight out for ten seconds, then lets them back', () => {
+    const m = createMatch([true, true], 'normal', 21);
+    until(m, () => m.world.phase === 'play');
+    m.fight = {
+      who: [1, 4], bar: 0, stage: 'go', time: 5, punch: [0, 0], arm: [0, 0], next: [0, 0],
+      held: [false, false], winner: 0,
+    };
+    m.world.phase = 'fight';
+    const clock = m.clock;
+    let n = 0;
+    // Player 1 mashes, player 2 just holds the button down.
+    until(m, () => m.world.phase === 'lineup', () => input(0, 0, false, n++ % 8 < 4), () => input(0, 0, true));
+    expect(m.clock).toBe(clock);
+    const loser = m.world.skaters[4]!;
+    expect(loser.out).toBeGreaterThan(9.9);
+    expect(m.world.skaters[1]!.out).toBe(0);
+    let lost = clock;
+    until(m, () => {
+      if (loser.out > 0) lost = m.clock;
+      return loser.out <= 0;
+    });
+    expect(clock - lost).toBeCloseTo(10, 0);
+    expect(loser.x).toBeLessThan(RINK.width);
   });
 });

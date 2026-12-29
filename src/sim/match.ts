@@ -1,9 +1,24 @@
 import { thinkAll } from '../ai/players';
-import { LEVELS, MATCH, STEP } from '../data/tuning';
+import { FIGHT, LEVELS, MATCH, RINK, STEP } from '../data/tuning';
 import type { Level } from '../data/tuning';
 import { CENTER_X, CENTER_Y } from './rink';
 import type { Input, Side, World } from './types';
-import { createWorld, emit, random, resetPositions, step } from './world';
+import { active, createWorld, emit, random, resetPositions, step } from './world';
+
+export interface Fight {
+  /** The fighters, one from each side, and who is ahead: -1 (side 0) to 1 (side 1). */
+  who: [number, number];
+  bar: number;
+  stage: 'intro' | 'go' | 'done';
+  time: number;
+  /** Seconds left on each fighter's latest punch, and which arm threw it. */
+  punch: [number, number];
+  arm: [number, number];
+  /** Seconds until the computer's next punch. */
+  next: [number, number];
+  held: [boolean, boolean];
+  winner: Side;
+}
 
 export interface Match {
   world: World;
@@ -25,9 +40,18 @@ export interface Match {
   inputs: Input[];
   /** Goals and one-timer counts for the final screen. */
   oneTimers: [number, number];
+  hits: [number, number];
+  /** The skater taking each face-off. */
+  centre: [number, number];
+  fight: Fight | null;
+  fightsLeft: number;
+  /** A big hit that is about to turn into a fight. */
+  brewing: { wait: number; who: [number, number] } | null;
 }
 
 const SIDES = [0, 1] as const;
+/** Just outside the boards on the right. */
+const PENALTY_BOX_X = RINK.width + 13;
 /** Centre, then two wings, as offsets from the dot for the bottom team. */
 const LINEUP = [[0, 23], [-66, 42], [66, 42]] as const;
 
@@ -39,7 +63,8 @@ export function createMatch(
   const levels = [people[0] ? 'normal' : against, people[1] ? 'normal' : level] as const;
   const m: Match = {
     world, period: 1, clock: MATCH.periodTime, people, levels,
-    control: [-1, -1], switchWait: [0, 0], early: [0, 0], react: [0, 0], oneTimers: [0, 0],
+    control: [-1, -1], switchWait: [0, 0], early: [0, 0], react: [0, 0], oneTimers: [0, 0], hits: [0, 0],
+    centre: [0, 3], fight: null, fightsLeft: FIGHT.perPeriod, brewing: null,
     inputs: world.skaters.map(() => ({ x: 0, y: 0, b1: false, b2: false })),
   };
   for (const s of world.skaters) s.speed = people[s.side] ? 1 : LEVELS[levels[s.side]].speed;
@@ -53,20 +78,27 @@ export const isOvertime = (m: Match): boolean => m.period > MATCH.periods;
 function lineUp(m: Match, wait: number = MATCH.lineup): void {
   const w = m.world;
   resetPositions(w);
-  w.skaters.forEach((s, i) => {
-    const [x, y] = LINEUP[i % 3]!;
-    s.x = CENTER_X + x;
-    s.y = CENTER_Y + (s.side === 0 ? y : -y);
-    s.lane = 0;
-    s.hold = 0;
-  });
+  m.brewing = null;
+  for (const side of SIDES) {
+    // Whoever is available takes the draw, so a short-handed team can line up.
+    const ready = [0, 1, 2].map((i) => side * 3 + i).filter((i) => w.skaters[i]!.out <= 0);
+    m.centre[side] = ready[0]!;
+    ready.forEach((i, slot) => {
+      const s = w.skaters[i]!;
+      const [x, y] = LINEUP[slot]!;
+      s.x = CENTER_X + x;
+      s.y = CENTER_Y + (side === 0 ? y : -y);
+      s.lane = 0;
+      s.hold = 0;
+    });
+  }
   w.phase = 'lineup';
   w.phaseTime = wait;
   w.puck.z = 26;
   w.events.length = 0;
   m.early = [0, 0];
   for (const side of SIDES) {
-    if (m.people[side]) m.control[side] = side * 3;
+    if (m.people[side]) m.control[side] = m.centre[side];
     m.react[side] = LEVELS[m.levels[side]].drop * (0.6 + random(w) * 0.8);
   }
 }
@@ -79,11 +111,15 @@ export function stepMatch(m: Match, players: readonly [Input, Input]): void {
     case 'drop':
       faceoff(m, players);
       return;
+    case 'fight':
+      brawl(m, players);
+      return;
     case 'break':
       w.events.length = 0;
       w.phaseTime -= STEP;
       if (w.phaseTime <= 0) {
         m.period++;
+        m.fightsLeft = FIGHT.perPeriod;
         m.clock = isOvertime(m) ? 0 : MATCH.periodTime;
         lineUp(m);
       }
@@ -105,7 +141,7 @@ function faceoff(m: Match, players: readonly [Input, Input]): void {
   const pressed: [boolean, boolean] = [false, false];
   for (const side of SIDES) {
     m.early[side] = Math.max(0, m.early[side] - STEP);
-    const centre = w.skaters[side * 3]!;
+    const centre = w.skaters[m.centre[side]]!;
     if (m.people[side]) {
       pressed[side] = players[side].b1 && !centre.prevB1;
       centre.prevB1 = players[side].b1;
@@ -132,14 +168,15 @@ function faceoff(m: Match, players: readonly [Input, Input]): void {
   const winner: Side = ready.length === 1 ? ready[0]! : random(w) < 0.5 ? 0 : 1;
   // Draw it back to the wing being pointed at, or either one.
   const x = m.people[winner] ? players[winner].x : 0;
-  const wing = x < 0 ? 1 : x > 0 ? 2 : random(w) < 0.5 ? 1 : 2;
-  const to = w.skaters[winner * 3 + wing]!;
+  const mates = [1, 2].map((i) => winner * 3 + i).filter((i) => i !== m.centre[winner] && w.skaters[i]!.out <= 0);
+  const target = mates.length < 2 ? mates[0]! : x < 0 ? mates[0]! : x > 0 ? mates[1]! : mates[random(w) < 0.5 ? 0 : 1]!;
+  const to = w.skaters[target]!;
   const angle = Math.atan2(to.y - p.y, to.x - p.x);
   p.vx = Math.cos(angle) * 170;
   p.vy = Math.sin(angle) * 170;
-  p.passTo = winner * 3 + wing;
+  p.passTo = target;
   for (const side of SIDES) {
-    const centre = w.skaters[side * 3]!;
+    const centre = w.skaters[m.centre[side]]!;
     centre.swing = 0.2;
     centre.lock = side === winner ? 0.3 : 0.5;
   }
@@ -170,6 +207,8 @@ function play(m: Match, players: readonly [Input, Input]): void {
     }
     return;
   }
+  stirUp(m);
+  if (w.phase !== 'play') return;
   m.clock += isOvertime(m) ? STEP : -STEP;
   // A shot already on its way still counts.
   if (!isOvertime(m) && m.clock <= 0) {
@@ -178,8 +217,79 @@ function play(m: Match, players: readonly [Input, Input]): void {
   }
 }
 
+/** Counts hits, and lets a big one boil over into a fight. */
+function stirUp(m: Match): void {
+  const w = m.world;
+  for (const e of w.events) {
+    if (e.type !== 'hit' || e.by === undefined || e.on === undefined) continue;
+    const by = w.skaters[e.by]!;
+    m.hits[by.side]++;
+    const even = w.skaters.every((s) => s.out <= 0);
+    if (m.brewing || m.fightsLeft <= 0 || !even || m.clock < 4 || isOvertime(m)) continue;
+    if (random(w) < FIGHT.chance) {
+      m.brewing = { wait: FIGHT.delay, who: by.side === 0 ? [e.by, e.on] : [e.on, e.by] };
+    }
+  }
+  if (!m.brewing || w.puck.shot) return;
+  m.brewing.wait -= STEP;
+  if (m.brewing.wait > 0) return;
+  m.fight = {
+    who: m.brewing.who, bar: 0, stage: 'intro', time: FIGHT.intro, punch: [0, 0], arm: [0, 0],
+    next: [0.2, 0.2], held: [true, true], winner: 0,
+  };
+  m.brewing = null;
+  m.fightsLeft--;
+  w.phase = 'fight';
+  emit(w, 'gloves', CENTER_X, CENTER_Y, 1);
+}
+
+/** Both sides mash either button. The bar, or time running out, decides it. */
+function brawl(m: Match, players: readonly [Input, Input]): void {
+  const w = m.world;
+  const f = m.fight!;
+  w.events.length = 0;
+  w.time += STEP;
+  f.time -= STEP;
+  for (const side of SIDES) {
+    f.punch[side] = Math.max(0, f.punch[side] - STEP);
+    const down = players[side].b1 || players[side].b2;
+    let swing = m.people[side] && down && !f.held[side];
+    f.held[side] = down;
+    if (!m.people[side] && f.stage === 'go') {
+      f.next[side] -= STEP;
+      if (f.next[side] <= 0) {
+        swing = true;
+        f.next[side] = (0.6 + random(w) * 0.8) / LEVELS[m.levels[side]].punch;
+      }
+    }
+    if (!swing || f.stage !== 'go') continue;
+    f.punch[side] = 0.16;
+    f.arm[side] = 1 - f.arm[side];
+    f.bar += (side === 0 ? -1 : 1) * FIGHT.push * w.skaters[f.who[side]]!.might;
+    emit(w, 'punch', side === 0 ? -1 : 1, 0, 0.6, side);
+  }
+  if (f.stage === 'intro' && f.time <= 0) {
+    f.stage = 'go';
+    f.time = FIGHT.length;
+  } else if (f.stage === 'go' && (f.time <= 0 || Math.abs(f.bar) >= 1)) {
+    f.winner = f.bar < 0 ? 0 : f.bar > 0 ? 1 : random(w) < 0.5 ? 0 : 1;
+    f.stage = 'done';
+    f.time = FIGHT.result;
+    emit(w, 'hit', CENTER_X, CENTER_Y, 1, f.winner);
+  } else if (f.stage === 'done' && f.time <= 0) {
+    const loser = w.skaters[f.who[f.winner === 0 ? 1 : 0]]!;
+    loser.out = FIGHT.sitOut;
+    m.fight = null;
+    lineUp(m);
+    loser.x = PENALTY_BOX_X;
+    loser.y = CENTER_Y + (loser.side === 0 ? 37 : -37);
+    loser.facing = Math.PI;
+  }
+}
+
 function endPeriod(m: Match): void {
   const w = m.world;
+  m.brewing = null;
   emit(w, 'horn', CENTER_X, CENTER_Y, 1);
   if (m.period >= MATCH.periods && w.score[0] !== w.score[1]) {
     finish(m);
@@ -211,13 +321,13 @@ function chooseControl(m: Match, players: readonly [Input, Input]): void {
       continue;
     }
     const me = w.skaters[now]!;
-    const distance = (i: number) => Math.hypot(w.skaters[i]!.x - p.x - p.vx * 0.2, w.skaters[i]!.y - p.y - p.vy * 0.2);
+    const distance = (i: number) => (active(w.skaters[i]!) ? 0 : 1000) + Math.hypot(w.skaters[i]!.x - p.x - p.vx * 0.2, w.skaters[i]!.y - p.y - p.vy * 0.2);
     let nearest = now;
     for (let i = side * 3; i < side * 3 + 3; i++) if (distance(i) < distance(nearest)) nearest = i;
     if (nearest === now) continue;
     // Button 1 switches, unless you're close enough to poke at the puck.
     const asked = input.b1 && !me.prevB1 && distance(now) > 34;
-    const obvious = m.switchWait[side] === 0 && distance(now) - distance(nearest) > MATCH.autoSwitch;
+    const obvious = (m.switchWait[side] === 0 || !active(me)) && distance(now) - distance(nearest) > MATCH.autoSwitch;
     if (asked || obvious) take(m, side, nearest, input);
   }
 }

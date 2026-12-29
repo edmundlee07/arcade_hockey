@@ -2,7 +2,7 @@ import { LEVELS, RINK, SHOT, STEP } from '../data/tuning';
 import type { Level } from '../data/tuning';
 import { CENTER_X, clamp, goalLineY, outward } from '../sim/rink';
 import type { Input, Side, Skater, World } from '../sim/types';
-import { laneGap, random } from '../sim/world';
+import { active, laneGap, random } from '../sim/world';
 
 /**
  * Decides what every computer-run skater wants to do this step. It fills in
@@ -16,7 +16,7 @@ export function thinkAll(
   for (const side of [0, 1] as const) {
     const team: number[] = [];
     w.skaters.forEach((s, i) => {
-      if (s.side === side) team.push(i);
+      if (s.side === side && active(s)) team.push(i);
     });
     // Nearest to the puck first. People get a head start, so computer
     // teammates don't race them for every loose puck.
@@ -64,7 +64,7 @@ function nearestFoe(w: World, x: number, y: number, side: Side): { foe: Skater |
   let foe: Skater | null = null;
   let d = Infinity;
   for (const s of w.skaters) {
-    if (s.side === side) continue;
+    if (s.side === side || !active(s)) continue;
     const e = Math.hypot(s.x - x, s.y - y);
     if (e < d) {
       foe = s;
@@ -128,10 +128,10 @@ function carry(w: World, index: number, me: Skater, level: Skill, input: Input):
   let best = -1;
   let bestGain = 0;
   w.skaters.forEach((mate, i) => {
-    if (i === index || mate.side !== me.side) return;
+    if (i === index || mate.side !== me.side || !active(mate)) return;
     const gap = nearestFoe(w, mate.x, mate.y, me.side).d;
     let lane = 60;
-    for (const s of w.skaters) if (s.side !== me.side) lane = Math.min(lane, laneGap(me.x, me.y, mate.x, mate.y, s.x, s.y));
+    for (const s of w.skaters) if (s.side !== me.side && active(s)) lane = Math.min(lane, laneGap(me.x, me.y, mate.x, mate.y, s.x, s.y));
     if (lane < 16 || gap < 24) return;
     const mateDepth = (mate.y - line) * out;
     if (mateDepth < 14) return;
@@ -225,7 +225,7 @@ function defend(w: World, me: Skater, rank: number, theirs: boolean, helper: boo
     let mark: Skater | null = null;
     let danger = Infinity;
     w.skaters.forEach((s, i) => {
-      if (s.side === me.side || i === p.owner) return;
+      if (s.side === me.side || i === p.owner || !active(s)) return;
       const d = Math.hypot(s.x - CENTER_X, s.y - line);
       if (d < danger) {
         mark = s;

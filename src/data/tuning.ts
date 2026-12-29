@@ -40,8 +40,11 @@ export const SKATER = {
   burstTime: 0.32,
   burstCooldown: 0.55,
   boardBounce: 0.25,
-  /** Bumping into someone this hard while bursting knocks the puck loose. */
-  knockSpeed: 95,
+  /** Bursting into someone this hard sends them sprawling. */
+  checkSpeed: 105,
+  /** Seconds spent on the ice after a hit, and safe from another once up. */
+  downTime: 1.15,
+  upGuard: 0.9,
   bumpBounce: 0.35,
 };
 
@@ -151,6 +154,21 @@ export const MATCH = {
   autoSwitchWait: 0.7,
 };
 
+export const FIGHT = {
+  /** Chance that a big hit starts one, and how many are allowed a period. */
+  chance: 0.16,
+  perPeriod: 1,
+  /** Time from the hit to the gloves coming off, then each part of the fight. */
+  delay: 0.75,
+  intro: 1.5,
+  length: 5,
+  result: 2,
+  /** How far one press moves the bar, which runs from -1 to 1. */
+  push: 0.075,
+  /** The loser sits out for this much game time. */
+  sitOut: 10,
+};
+
 export type Level = 'easy' | 'normal' | 'hard';
 
 /** How good the computer's team is. */
@@ -159,8 +177,10 @@ export const LEVELS: Record<Level, {
   oneTimer: number; aim: number; drop: number; goalie: number;
   /** Quickness of the goalie on a person's team. */
   yourGoalie: number;
+  /** Punches a second in a fight. */
+  punch: number;
 }> = {
-  easy: { speed: 0.78, pokeRate: 0.35, shootRate: 1.2, passRate: 0.5, oneTimer: 0.1, aim: 0.1, drop: 0.5, goalie: 0.6, yourGoalie: 1.5 },
-  normal: { speed: 0.88, pokeRate: 0.8, shootRate: 2.2, passRate: 0.9, oneTimer: 0.4, aim: 0.4, drop: 0.36, goalie: 0.9, yourGoalie: 1.35 },
-  hard: { speed: 0.98, pokeRate: 1.6, shootRate: 3.6, passRate: 1.4, oneTimer: 0.8, aim: 0.75, drop: 0.2, goalie: 1.05, yourGoalie: 1.15 },
+  easy: { speed: 0.78, pokeRate: 0.35, shootRate: 1.2, passRate: 0.5, oneTimer: 0.1, aim: 0.1, drop: 0.5, goalie: 0.6, yourGoalie: 1.5, punch: 3 },
+  normal: { speed: 0.88, pokeRate: 0.8, shootRate: 2.2, passRate: 0.9, oneTimer: 0.4, aim: 0.4, drop: 0.36, goalie: 0.9, yourGoalie: 1.35, punch: 4.4 },
+  hard: { speed: 0.98, pokeRate: 1.6, shootRate: 3.6, passRate: 1.4, oneTimer: 0.8, aim: 0.75, drop: 0.2, goalie: 1.05, yourGoalie: 1.15, punch: 5.8 },
 };

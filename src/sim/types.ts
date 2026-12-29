@@ -35,10 +35,18 @@ export interface Skater {
   safe: number;
   /** Seconds a one-timer stays ready, or 0. */
   ready: number;
+  /** Seconds left lying on the ice, and then safe from another hit. */
+  down: number;
+  guard: number;
+  /** Seconds left sitting out after losing a fight. */
+  out: number;
   /** Multiplies skating power. */
   speed: number;
   /** True for a person's skater: contact alone can steal the puck. */
   eager: boolean;
+  /** Multiplies shot speed, and how hard this player hits. */
+  shot: number;
+  might: number;
   /** Used by computer players: which lane they like, and a held shot. */
   lane: number;
   hold: number;
@@ -95,6 +103,10 @@ export type EventType =
   | 'goal'
   | 'faceoff'
   | 'bump'
+  | 'hit'
+  | 'punch'
+  | 'gloves'
+  | 'return'
   | 'steal'
   | 'drop'
   | 'horn';
@@ -108,15 +120,18 @@ export interface GameEvent {
   power: number;
   /** For goals, the side that scored. */
   side?: Side;
+  /** For hits: who threw it and who took it. */
+  by?: number;
+  on?: number;
 }
 
 export interface World {
   time: number;
   /**
    * lineup: waiting for the drop. drop: both centres going for it.
-   * break: between periods. over: final score.
+   * fight: gloves off, clock stopped. break: between periods. over: final score.
    */
-  phase: 'lineup' | 'drop' | 'play' | 'goal' | 'break' | 'over';
+  phase: 'lineup' | 'drop' | 'play' | 'goal' | 'fight' | 'break' | 'over';
   /** Seconds left in the current phase, where it has a limit. */
   phaseTime: number;
   score: [number, number];

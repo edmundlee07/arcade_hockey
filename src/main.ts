@@ -215,7 +215,7 @@ function teach(): void {
       if (has && input.b2) known.puck = true;
       if (!has && match && input.b1) known.chase = true;
       if (has && !known.puck) tip = match ? `${b2} SHOOT   ${b1} PASS` : `${b2} SHOOT - HOLD FOR POWER`;
-      else if (!has && match && !known.chase) tip = `${b1} SWITCH PLAYER   ${b2} BURST`;
+      else if (!has && match && !known.chase) tip = `${b1} SWITCH PLAYER   ${b2} HIT`;
     }
     overlay.hints = overlay.hints.with(side, tip) as [string | null, string | null];
   }

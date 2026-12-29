@@ -99,6 +99,23 @@ export class Sound {
         this.tone('sine', 105, 48, 0.12, 0.3 + p * 0.5);
         this.hiss(0.05, 420, 0.2 + p * 0.3);
         break;
+      case 'hit':
+        this.tone('sine', 130, 34, 0.24, 1);
+        this.hiss(0.11, 340, 0.8);
+        this.hiss(0.05, 1500, 0.35);
+        this.swell(0.16, 0.7);
+        break;
+      case 'punch':
+        this.tone('sine', 190, 70, 0.07, 0.55);
+        this.hiss(0.05, 900, 0.5);
+        break;
+      case 'gloves':
+        this.tone('square', 988, 988, 0.16, 0.07);
+        this.swell(0.26, 6);
+        break;
+      case 'return':
+        this.tone('triangle', 520, 780, 0.12, 0.2);
+        break;
       case 'steal':
         this.tone('triangle', 420, 180, 0.06, 0.4);
         this.hiss(0.04, 2200, 0.25);

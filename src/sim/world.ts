@@ -11,12 +11,15 @@ const TRAIL_LENGTH = Math.round(GOALIE.reaction / STEP);
 /** The puck moves in smaller steps so a hard shot can't skip past a post. */
 const PUCK_SUBSTEPS = 6;
 
+/** On the ice and on their feet. */
+export const active = (s: Skater): boolean => s.out <= 0 && s.down <= 0;
+
 const other = (s: Side): Side => (s === 0 ? 1 : 0);
 
 function makeSkater(side: Side): Skater {
   return {
     side, x: CENTER_X, y: CENTER_Y, vx: 0, vy: 0, facing: side === 0 ? -Math.PI / 2 : Math.PI / 2,
-    burst: 0, burstWait: 0, charge: -1, poke: 0, lock: 0, swing: 0, safe: 0, ready: 0, speed: 1, eager: false, lane: 0, hold: 0, prevB1: false, prevB2: false,
+    burst: 0, burstWait: 0, charge: -1, poke: 0, lock: 0, swing: 0, safe: 0, ready: 0, down: 0, guard: 0, out: 0, speed: 1, eager: false, shot: 1, might: 1, lane: 0, hold: 0, prevB1: false, prevB2: false,
   };
 }
 
@@ -42,7 +45,7 @@ export function resetPositions(w: World): void {
   w.phase = 'play';
   w.phaseTime = 0;
   for (const s of w.skaters) {
-    const held = { prevB1: s.prevB1, prevB2: s.prevB2, speed: s.speed, eager: s.eager, lane: s.lane };
+    const held = { prevB1: s.prevB1, prevB2: s.prevB2, speed: s.speed, eager: s.eager, lane: s.lane, out: s.out, shot: s.shot, might: s.might };
     Object.assign(s, makeSkater(s.side), held);
     s.y = CENTER_Y + (s.side === 0 ? 34 : -34);
   }
@@ -61,8 +64,10 @@ export function random(w: World): number {
   return ((t ^ (t >>> 14)) >>> 0) / 4294967296;
 }
 
-export function emit(w: World, type: EventType, x: number, y: number, power: number, side?: Side): void {
-  w.events.push({ type, x, y, power: clamp(power, 0, 1), side });
+export function emit(
+  w: World, type: EventType, x: number, y: number, power: number, side?: Side, by?: number, on?: number,
+): void {
+  w.events.push({ type, x, y, power: clamp(power, 0, 1), side, by, on });
 }
 
 export const angleBetween = (a: number, b: number): number => {
@@ -96,6 +101,26 @@ export function step(w: World, inputs: readonly Input[]): void {
 
 function stepSkater(w: World, index: number, input: Input): void {
   const s = w.skaters[index]!;
+  if (s.out > 0) {
+    s.out -= STEP;
+    if (s.out > 0) return;
+    // Out of the penalty box and straight back into play.
+    s.out = 0;
+    s.x = RINK.width - RINK.boards - SKATER.radius - 2;
+    s.y = CENTER_Y + (s.side === 0 ? 37 : -37);
+    s.vx = s.vy = 0;
+    s.facing = Math.PI;
+    emit(w, 'return', s.x, s.y, 0.5, s.side);
+  }
+  s.guard = Math.max(0, s.guard - STEP);
+  if (s.down > 0) {
+    s.down -= STEP;
+    if (s.down <= 0) {
+      s.down = 0;
+      s.guard = SKATER.upGuard;
+    }
+    input = NO_INPUT;
+  }
   const puck = w.puck;
   const has = puck.owner === index;
   const press1 = input.b1 && !s.prevB1;
@@ -151,6 +176,7 @@ function stepSkater(w: World, index: number, input: Input): void {
   }
 
   let push = SKATER.accel * s.speed;
+  if (s.down > 0) push = 0;
   if (puck.owner === index) push *= SKATER.withPuck;
   if (s.charge > SHOT.tapTime || s.ready > 0) push *= SKATER.charging;
   if (s.burst > 0) push *= SKATER.burstSpeed;
@@ -199,7 +225,7 @@ function pass(w: World, index: number, direction: number): void {
   let best = -1;
   let bestCost = Infinity;
   w.skaters.forEach((mate, i) => {
-    if (i === index || mate.side !== s.side) return;
+    if (i === index || mate.side !== s.side || !active(mate)) return;
     const off = Math.abs(angleBetween(direction, Math.atan2(mate.y - s.y, mate.x - s.x)));
     const cost = off + Math.hypot(mate.x - s.x, mate.y - s.y) / 500;
     if (cost < bestCost) {
@@ -259,6 +285,7 @@ function bumpSkaters(w: World): void {
     for (let j = i + 1; j < n; j++) {
       const a = w.skaters[i]!;
       const b = w.skaters[j]!;
+      if (!active(a) || !active(b)) continue;
       const dx = b.x - a.x;
       const dy = b.y - a.y;
       const d = Math.hypot(dx, dy) || 0.01;
@@ -278,21 +305,48 @@ function bumpSkaters(w: World): void {
       b.vx += nx * push;
       b.vy += ny * push;
       if (a.side === b.side || w.phase !== 'play') continue;
-      if (closing > 60) emit(w, 'bump', (a.x + b.x) / 2, (a.y + b.y) / 2, closing / 260);
-      const owner = w.puck.owner;
-      const hitter = owner === i ? b : owner === j ? a : null;
-      if (hitter && hitter.burst > 0 && closing > SKATER.knockSpeed) {
-        const carrier = w.skaters[owner]!;
-        knockLoose(w, carrier, Math.atan2(carrier.y - hitter.y, carrier.x - hitter.x) + (random(w) - 0.5) * 1.6, 120);
+      // Whoever is bursting throws the check. If both are, the faster one does.
+      const aHits = a.burst > 0 && (b.burst <= 0 || Math.hypot(a.vx, a.vy) >= Math.hypot(b.vx, b.vy));
+      const by = aHits ? i : b.burst > 0 ? j : -1;
+      if (by >= 0) {
+        const on = by === i ? j : i;
+        const hitter = w.skaters[by]!;
+        const victim = w.skaters[on]!;
+        const force = (closing * hitter.might) / victim.might;
+        if (force > SKATER.checkSpeed && victim.guard <= 0) {
+          flatten(w, by, on, by === i ? nx : -nx, by === i ? ny : -ny, force);
+          continue;
+        }
       }
+      if (closing > 60) emit(w, 'bump', (a.x + b.x) / 2, (a.y + b.y) / 2, closing / 260);
     }
   }
+}
+
+/** A big hit: the victim slides off on their back and the puck comes free. */
+function flatten(w: World, by: number, on: number, nx: number, ny: number, force: number): void {
+  const hitter = w.skaters[by]!;
+  const victim = w.skaters[on]!;
+  if (w.puck.owner === on) {
+    knockLoose(w, victim, Math.atan2(ny, nx) + (random(w) - 0.5) * 1.8, 130);
+  }
+  victim.down = SKATER.downTime * clamp(force / 170, 0.8, 1.3);
+  victim.burst = 0;
+  victim.ready = 0;
+  victim.charge = -1;
+  victim.hold = 0;
+  victim.vx += nx * force * 0.75;
+  victim.vy += ny * force * 0.75;
+  hitter.burst = 0;
+  hitter.vx *= 0.45;
+  hitter.vy *= 0.45;
+  emit(w, 'hit', (hitter.x + victim.x) / 2, (hitter.y + victim.y) / 2, force / 260, hitter.side, by, on);
 }
 
 function shoot(w: World, s: Skater, input: Input, oneTimer: boolean): void {
   const p = w.puck;
   const power = clamp((s.charge - SHOT.tapTime) / (SHOT.chargeTime - SHOT.tapTime), 0, 1);
-  const speed = oneTimer ? SHOT.oneTimerSpeed : SHOT.quickSpeed + (SHOT.slapSpeed - SHOT.quickSpeed) * power;
+  const speed = s.shot * (oneTimer ? SHOT.oneTimerSpeed : SHOT.quickSpeed + (SHOT.slapSpeed - SHOT.quickSpeed) * power);
   s.charge = -1;
 
   let angle = s.facing;
@@ -312,7 +366,8 @@ function shoot(w: World, s: Skater, input: Input, oneTimer: boolean): void {
     const side = -Math.sin(angle) * carryX + Math.cos(angle) * carryY;
     angle -= Math.asin(clamp(side / speed, -1, 1));
   }
-  const spread = SHOT.quickSpread + (SHOT.slapSpread - SHOT.quickSpread) * power;
+  // Better shooters are more accurate as well as harder.
+  const spread = (SHOT.quickSpread + (SHOT.slapSpread - SHOT.quickSpread) * power) / s.shot ** 2;
   angle += (random(w) + random(w) - 1) * spread;
   release(w, s, angle, speed);
   p.shot = true;
@@ -330,12 +385,12 @@ function clearToMate(w: World, g: Goalie): boolean {
   let best = -1;
   let bestRoom = 0;
   w.skaters.forEach((mate, i) => {
-    if (mate.side !== g.side) return;
+    if (mate.side !== g.side || !active(mate)) return;
     const d = Math.hypot(mate.x - g.x, mate.y - g.y);
     if (d < 30 || d > 330) return;
     let room = 90;
     for (const foe of w.skaters) {
-      if (foe.side === g.side) continue;
+      if (foe.side === g.side || !active(foe)) continue;
       room = Math.min(room, Math.hypot(foe.x - mate.x, foe.y - mate.y),
         laneGap(g.x, g.y, mate.x, mate.y, foe.x, foe.y) * 2);
     }
@@ -570,7 +625,7 @@ function pickup(w: World): void {
   let bestD = Infinity;
   for (let i = 0; i < w.skaters.length; i++) {
     const s = w.skaters[i]!;
-    if (s.lock > 0) continue;
+    if (s.lock > 0 || !active(s)) continue;
     const sx = s.x + Math.cos(s.facing) * STICK.reach * 0.7;
     const sy = s.y + Math.sin(s.facing) * STICK.reach * 0.7;
     const meant = p.passTo === i;
