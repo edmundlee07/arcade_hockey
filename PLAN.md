@@ -1,0 +1,165 @@
+# Arcade Hockey: project plan
+
+A browser hockey game you can learn in a minute and finish in five. It has the
+speed and feel of 16-bit console hockey, with nothing to install.
+
+## The test for every decision
+
+**A person who has never seen the game should score a goal in their first match
+without reading instructions.** If a feature makes that harder, it is cut or
+hidden behind an option.
+
+## What you chose
+
+| Topic | Decision |
+|---|---|
+| Opponents | Computer, or a second player on the same screen |
+| Device | Computer first: keyboard and plug-in controllers |
+| Teams on ice | 3 skaters each, plus a goalie |
+| Look | 16-bit pixel art |
+| Camera | Rink runs up and down, view follows the puck |
+| Contact | Big hits and fights, no penalties |
+| Match | Three 1-minute periods, sudden-death overtime |
+| Modes | Quick match only |
+| Teams | 8 invented city teams |
+| Fight result | Loser sits out 10 seconds, winner plays 3 on 2 |
+| Goalie | Automatic |
+
+The clock stops for goals, face-offs and fights, so expect a match to take
+4 to 5 minutes in real time.
+
+## How it plays
+
+### Controls: move plus two buttons
+
+NHL '94 on the Genesis put nearly everything on two buttons, and we do the same.
+
+| | You have the puck | You don't have the puck |
+|---|---|---|
+| **Button 1** | Pass to the teammate you're facing | Switch to the skater nearest the puck, and poke at it if close |
+| **Button 2** | Tap for a quick shot, hold for a slap shot | Burst of speed that becomes a body check on contact |
+
+| | Move | Button 1 | Button 2 |
+|---|---|---|---|
+| Player 1 | W A S D | F | G |
+| Player 2 | Arrow keys | K | L |
+| Controller | Stick or D-pad | A | B or X |
+
+In a solo match, both sets of keys work, so people can use whichever hand
+position they like.
+
+### On the ice
+
+- **Skating:** quick to start, with a slight glide when turning. Carrying the
+  puck makes you a little slower, so chasers can catch up.
+- **One-timers:** press shoot while a pass is on its way to you. This is the
+  best shot in the game and the main skill to master.
+- **Goalies:** good against straight shots, beatable by one-timers, by cutting
+  across the net, and by rebounds.
+- **Hits:** a check at speed sends the other player sprawling and frees the
+  puck.
+- **No stoppages:** no offside, icing or penalties.
+- **Target score:** 6 to 10 goals a match between both teams.
+
+### Fights
+
+- A big hit sometimes starts one. At most one per period, so it stays a treat.
+- The clock stops, and both players mash Button 2 for about 5 seconds.
+- The loser sits out for 10 seconds of game time. Play restarts with a face-off.
+- Cartoon style: flying gloves and dust clouds, no blood.
+
+### The 8 teams
+
+Every team has 12 points to spend, so none is simply the best. Names are
+suggestions and easy to change.
+
+| Team | Speed | Shot | Hitting | Goalie | Plays like |
+|---|---|---|---|---|---|
+| Saltport Foghorns | 3 | 3 | 3 | 3 | Balanced, the default pick |
+| Neon Bay Volts | 5 | 3 | 1 | 3 | Fast and fragile |
+| Ironvale Hammers | 2 | 3 | 5 | 2 | Bruisers |
+| Pinecrest Axes | 2 | 5 | 3 | 2 | Snipers |
+| Coldwater Pike | 3 | 2 | 2 | 5 | A wall in net |
+| Junction City Express | 4 | 2 | 4 | 2 | Fast and mean |
+| Summit Rams | 3 | 4 | 4 | 1 | All attack |
+| Dusty Gulch Vultures | 4 | 4 | 2 | 2 | Counter-attack |
+
+### Screens
+
+Title → 1 or 2 players → pick teams (and Easy, Normal or Hard against the
+computer) → match → final score with **Rematch** already selected. From the
+title to the first face-off should take under 15 seconds.
+
+## How it's built
+
+| Part | Choice | Why |
+|---|---|---|
+| Language | TypeScript | Catches mistakes early |
+| Drawing, sound, controllers | Phaser 4 | Mature, free 2D browser game engine |
+| Build tool | Vite | Instant reload while tuning the feel |
+| Tests | Vitest | Checks the rules and the computer players |
+| Hosting | GitHub Pages | The game is only static files, so no server is needed |
+
+**The key design choice:** the hockey itself (skating, puck, hits, goalie,
+computer players, clock) is kept separate from the drawing, and advances in
+fixed steps of 1/60 second. This gives us three things:
+
+1. The game plays the same on every computer, fast or slow.
+2. Hundreds of computer-against-computer matches can run without a screen, to
+   check scores and team balance with numbers.
+3. Online play stays possible later without a rewrite.
+
+```
+src/
+  sim/      rules, skating, puck, hits, fights, goalie, clock (no drawing code)
+  ai/       computer teammates and opponents
+  input/    keyboard and controllers turned into "move, button 1, button 2"
+  scenes/   title, team select, match, final score
+  render/   sprites, camera, scoreboard, effects
+  data/     teams, plus every tuning number in one file
+tests/
+```
+
+**Screen:** drawn at 640 × 360 and scaled up with crisp pixels. The rink is
+about 360 × 720, so roughly half its length is visible at once. The space on
+either side holds the score, clock and crowd.
+
+## Build order
+
+Each stage ends with something you can play. We don't move on until it feels
+right.
+
+1. **Feel.** One skater, a puck, a goalie and a net, using plain shapes.
+   Skating, shooting and scoring. *Done when shooting on an empty rink is fun by
+   itself.*
+2. **A real match.** 3 on 3, passing, one-timers, computer players, face-offs,
+   clock, overtime, second player and controllers. *Done when a full match works
+   start to finish for one or two players.*
+3. **Contact.** Body checks, loose pucks, fights and the 3 on 2. *Done when hits
+   feel great and fights don't get in the way.*
+4. **Look and sound.** Pixel art, 8 teams, rink, crowd, organ, horn, menus.
+   *Done when no placeholder is left.*
+5. **Tune and launch.** Balance, difficulty levels, newcomer tests, publish.
+   *Done when 4 of 5 first-time players score in their first match.*
+
+## Risks
+
+| Risk | What we do about it |
+|---|---|
+| It works but isn't fun | Stage 1 is only about feel, before any art exists |
+| Pixel art is the largest single job: skating, shooting, checking, falling and fighting, in several directions | Draw one player set and recolour it for all 8 teams; mirror left and right |
+| Many keyboards miss keys when two people press at once | Test in stage 2; two controllers, or one player on each, is the fallback |
+| Computer players look dumb or unbeatable | Tune with automated matches plus real play |
+| Too close to NHL '94 legally | Borrow the style of play only; all names, art and music are our own |
+
+## Not in the first version
+
+Online play, phone controls, cup run, shootout, 5 on 5, manual goalie, real
+teams or players, saved stats. After launch, a cup run is the strongest first
+addition, because it gives solo players a reason to come back.
+
+## Still to decide
+
+1. **Game name.** "Arcade Hockey" works as a placeholder.
+2. **Who makes the pixel art:** generated and cleaned up, a ready-made pack, or
+   an artist. This isn't needed until stage 4.
