@@ -1,0 +1,109 @@
+/** What a player is asking for this step. The same for keys, touch and AI. */
+export interface Input {
+  /** Direction, each from -1 to 1. Up the screen is -1 on y. */
+  x: number;
+  y: number;
+  /** Button 1: pass, or poke at a loose puck. */
+  b1: boolean;
+  /** Button 2: shoot, or a burst of speed. */
+  b2: boolean;
+}
+
+export const NO_INPUT: Readonly<Input> = { x: 0, y: 0, b1: false, b2: false };
+
+/** 0 defends the bottom net and attacks up. 1 is the other way round. */
+export type Side = 0 | 1;
+
+export interface Skater {
+  side: Side;
+  x: number;
+  y: number;
+  vx: number;
+  vy: number;
+  /** Radians. 0 points right, -PI/2 points up the screen. */
+  facing: number;
+  /** Seconds of burst left, and until the next one is allowed. */
+  burst: number;
+  burstWait: number;
+  /** Seconds button 2 has been held for a shot, or -1 when not shooting. */
+  charge: number;
+  /** Seconds left on the poke, the release lock and the swing animation. */
+  poke: number;
+  lock: number;
+  swing: number;
+  prevB1: boolean;
+  prevB2: boolean;
+}
+
+export interface Goalie {
+  side: Side;
+  x: number;
+  y: number;
+  vx: number;
+  /** Seconds left holding the puck, or 0. */
+  holding: number;
+  /** How this goalie misjudges the current shot: a delay and an offset. */
+  hesitate: number;
+  misread: number;
+  /** Current drift from the ideal spot, and where it is heading. */
+  sway: number;
+  swayTo: number;
+  /** Seconds left on the save animation. */
+  saving: number;
+}
+
+export interface Puck {
+  x: number;
+  y: number;
+  vx: number;
+  vy: number;
+  /** Height above the ice. Only affects how it looks. */
+  z: number;
+  vz: number;
+  /** Index of the skater carrying it, or -1. */
+  owner: number;
+  /** Which goalie is holding it, or -1. */
+  heldBy: number;
+  /** True from a shot until it is saved, caught or slows down. */
+  shot: boolean;
+}
+
+export type EventType =
+  | 'pickup'
+  | 'pass'
+  | 'shot'
+  | 'burst'
+  | 'board'
+  | 'post'
+  | 'save'
+  | 'hold'
+  | 'goal'
+  | 'faceoff';
+
+/** Something worth a sound or an effect. The simulation never reads these. */
+export interface GameEvent {
+  type: EventType;
+  x: number;
+  y: number;
+  /** 0 to 1: how hard. */
+  power: number;
+  /** For goals, the side that scored. */
+  side?: Side;
+}
+
+export interface World {
+  time: number;
+  phase: 'play' | 'goal';
+  /** Seconds left in the 'goal' phase. */
+  phaseTime: number;
+  score: [number, number];
+  shots: [number, number];
+  skaters: Skater[];
+  goalies: [Goalie, Goalie];
+  puck: Puck;
+  /** Recent puck positions, oldest first. Goalies react to the oldest. */
+  trail: { x: number; y: number }[];
+  /** State of the random number generator, so a match can be replayed. */
+  seed: number;
+  events: GameEvent[];
+}

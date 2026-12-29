@@ -180,7 +180,7 @@ How we get good graphics cheaply:
 Each stage ends with something you can play. We don't move on until it feels
 right.
 
-1. **Feel.** One skater, a puck, a goalie and a net, using plain shapes.
+1. **Feel.** *(Built, waiting on your verdict.)* One skater, a puck, a goalie and a net, using plain shapes.
    Skating, shooting and scoring. Includes a check that two people can press
    keys at once on a normal keyboard. *Done when shooting on an empty rink is fun by
    itself.*

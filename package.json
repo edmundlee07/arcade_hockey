@@ -1,0 +1,19 @@
+{
+  "name": "arcade-hockey",
+  "private": true,
+  "version": "0.1.0",
+  "type": "module",
+  "scripts": {
+    "dev": "vite",
+    "build": "tsc --noEmit && vite build",
+    "preview": "vite preview",
+    "test": "vitest run",
+    "chart": "vite build --ssr tools/shot-chart.ts --outDir node_modules/.cache/chart --logLevel error && node node_modules/.cache/chart/shot-chart.js",
+    "typecheck": "tsc --noEmit"
+  },
+  "devDependencies": {
+    "typescript": "^7.1.2",
+    "vite": "^8.4.6",
+    "vitest": "^5.1.2"
+  }
+}

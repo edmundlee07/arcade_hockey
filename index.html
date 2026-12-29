@@ -1,0 +1,26 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<title>Arcade Hockey</title>
+<meta name="claude:search" content="A retro pixel-style arcade ice hockey game played on the keyboard. This early version is a practice rink: skate with WASD or the arrow keys, shoot past the goalie, and count your goals. Top-down scrolling rink in the spirit of 16-bit console hockey.">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<meta name="theme-color" content="#12343b">
+<style>
+  html, body { margin: 0; height: 100%; overflow: hidden; background: #12343b; color-scheme: dark; }
+  #game {
+    display: block;
+    width: 100vw;
+    height: 100vh;
+    height: 100dvh;
+    image-rendering: pixelated;
+    touch-action: manipulation;
+    outline: none;
+  }
+</style>
+</head>
+<body>
+<canvas id="game" tabindex="0" role="img" aria-label="Arcade Hockey, an ice hockey game played with the keyboard. Move with W A S D or the arrow keys, shoot with G or L, pass with F or K, pause with P."></canvas>
+<script type="module" src="/src/main.ts"></script>
+</body>
+</html>
