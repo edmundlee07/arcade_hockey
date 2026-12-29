@@ -1,11 +1,12 @@
 import { describe, expect, it } from 'vitest';
 import { RINK } from '../src/data/tuning';
-import { Camera, dotsFor, RISE } from '../src/render/camera';
+import { Camera, dotsFor } from '../src/render/camera';
 
 /** Size of the rink picture in screen pixels. */
 const SCREENS = [
   ['desktop', 1440, 810], ['large desktop', 1920, 950], ['phone upright', 1170, 1920], ['small phone', 750, 990],
   ['phone sideways', 2532, 1170], ['tablet', 1536, 1800],
+  ['square window', 1000, 880],
 ] as const;
 
 /** Every spot the puck can be, roughly. */
@@ -26,7 +27,7 @@ describe.each(SCREENS)('camera on a %s screen', (_name, w, h) => {
     expect(dots.width * dots.size).toBeGreaterThanOrEqual(w);
     expect(dots.height * dots.size).toBeGreaterThanOrEqual(h);
     expect(Math.min(dots.width, dots.height)).toBeGreaterThan(230);
-    expect(Math.min(dots.width, dots.height)).toBeLessThan(400);
+    expect(Math.min(dots.width, dots.height)).toBeLessThan(560);
   });
 
   it('keeps the puck in the picture', () => {
@@ -39,20 +40,22 @@ describe.each(SCREENS)('camera on a %s screen', (_name, w, h) => {
     }
   });
 
-  it('shows up the rink as up, right as right, and one unit as one dot', () => {
-    cam.cut();
-    cam.track(200, 400, 1, 1);
-    const [from, up, right] = [see(200, 400), see(200, 390), see(210, 400)];
-    expect((up[1] - from[1]) * (dots.height / 2)).toBeCloseTo(10 * RISE, 3);
-    expect((right[0] - from[0]) * (dots.width / 2)).toBeCloseTo(10, 3);
+  it('always shows up the rink as up, and right as right', () => {
+    for (const [x, y] of spots) {
+      cam.cut();
+      cam.track(x, y, 1, 1);
+      const from = see(x, y);
+      expect(see(x, y - 10)[1]).toBeGreaterThan(from[1]);
+      expect(see(x + 10, y)[0]).toBeGreaterThan(from[0]);
+    }
   });
 
-  it('only moves by whole dots', () => {
-    cam.cut();
-    cam.track(203.3, 407.7, 1, 1);
-    const at = see(0, 0);
-    const [px, py] = [(at[0] * dots.width) / 2, (at[1] * dots.height) / 2];
-    expect(Math.abs(px - Math.round(px))).toBeLessThan(1e-6);
-    expect(Math.abs(py - Math.round(py))).toBeLessThan(1e-6);
-  });
+  if (w > h * 0.82) {
+    it('fits both side boards in at once', () => {
+      cam.cut();
+      cam.track(RINK.width / 2, RINK.height / 2, 1, 1);
+      expect(see(0, RINK.height / 2 + 100)[0]).toBeGreaterThan(-1);
+      expect(see(RINK.width, RINK.height / 2 + 100)[0]).toBeLessThan(1);
+    });
+  }
 });

@@ -3,7 +3,6 @@ import { RINK } from '../data/tuning';
 import { CENTER_Y } from '../sim/rink';
 import { buildArena, CORNER, paintBoards, paintCrowd, paintIce, seatsAt } from './arena';
 import type { ArenaMeshes } from './arena';
-import { FLAT_BACK, RISE } from './camera';
 import type { Camera } from './camera';
 import { Figures, MATERIALS, paletteOf } from './figure';
 import type { Shape } from './figure';
@@ -21,19 +20,16 @@ const FAR = 3200;
 const INK = 'vec3(0.05, 0.05, 0.11)';
 const N = NEAR.toFixed(1);
 const F = FAR.toFixed(1);
-const LONG = (FLAT_BACK * 2).toFixed(1);
 
 /** Shared by everything placed in the world. */
 const PLACE = `
 uniform vec3 uAt, uRight, uUp, uAhead;
 uniform vec2 uSpread;
-uniform float uFlat;
 vec3 see(vec3 p) {
   p -= uAt;
   return vec3(dot(p, uRight), dot(p, uUp), dot(p, uAhead));
 }
 vec4 show(vec3 v) {
-  if (uFlat > 0.5) return vec4(v.xy / uSpread, v.z * 2.0 / ${LONG} - 1.0, 1.0);
   return vec4(v.xy / uSpread, (v.z * (${F} + ${N}) - 2.0 * ${F} * ${N}) / (${F} - ${N}), v.z);
 }`;
 
@@ -86,13 +82,20 @@ layout(location=0) in vec2 aCorner;
 layout(location=1) in vec4 aBall;
 layout(location=2) in float aMat;
 uniform vec3 uSpot;
-uniform vec2 uTurn, uLean;
-uniform float uShadow, uSize, uTall;
+uniform vec2 uTurn, uLean, uDots;
+uniform float uSnap, uShadow, uSize, uTall;
 uniform vec3 uColors[${MATERIALS}];
 out vec2 vAt;
 out vec3 vColor;
 out vec2 vDeep;
 ${PLACE}
+/** Moves whole players to the nearest dot, so their pixels don't flicker as they skate. */
+vec4 snap(vec4 p) {
+  vec4 spot = show(see(uSpot));
+  vec2 at = (spot.xy / spot.w * 0.5 + 0.5) * uDots;
+  p.xy += (floor(at + 0.5) - at) / uDots * 2.0 * p.w * uSnap;
+  return p;
+}
 void main() {
   vec3 b = aBall.xyz * uSize;
   float r = aBall.w * uSize;
@@ -103,18 +106,18 @@ void main() {
   if (uShadow > 0.5) {
     // Laid flat on the ice, away from the lights.
     p = vec3(p.xy + b.z * vec2(0.36, -0.1) + aCorner * r * vec2(1.0, 0.8), 0.3);
-    gl_Position = show(see(p));
+    gl_Position = snap(show(see(p)));
     vDeep = vec2(1.0, 0.0);
     return;
   }
   vec3 v = see(p);
   vDeep = vec2(v.z, r);
-  gl_Position = show(vec3(v.xy + aCorner * r, v.z));
+  gl_Position = snap(show(vec3(v.xy + aCorner * r, v.z)));
 }`;
 
 const BALL_FS = `#version 300 es
 precision highp float;
-uniform float uShadow, uFlat;
+uniform float uShadow;
 in vec2 vAt;
 in vec3 vColor;
 in vec2 vDeep;
@@ -132,7 +135,7 @@ void main() {
   }
   float h = sqrt(1.0 - d);
   float z = vDeep.x - h * vDeep.y;
-  gl_FragDepth = uFlat > 0.5 ? z / ${LONG} : ((${F} + ${N}) / (${F} - ${N}) - 2.0 * ${F} * ${N} / ((${F} - ${N}) * z)) * 0.5 + 0.5;
+  gl_FragDepth = ((${F} + ${N}) / (${F} - ${N}) - 2.0 * ${F} * ${N} / ((${F} - ${N}) * z)) * 0.5 + 0.5;
   // Three flat tones of strong colour, lit from the upper left.
   float lit = dot(vec3(vAt, h), vec3(-0.42, 0.62, 0.66));
   vec3 c = lit > 0.42 ? vColor : lit > 0.08 ? vColor * 0.76 : vColor * 0.5;
@@ -202,11 +205,9 @@ uniform sampler2D uImage;
 uniform highp sampler2D uDepth;
 uniform vec4 uView;
 uniform vec2 uDots;
-uniform float uFlat;
 out vec4 color;
 float deep(ivec2 p) {
   float d = texelFetch(uDepth, p, 0).r;
-  if (uFlat > 0.5) return d * ${LONG};
   return 2.0 * ${F} * ${N} / ((${F} + ${N}) - (d * 2.0 - 1.0) * (${F} - ${N}));
 }
 void main() {
@@ -382,7 +383,7 @@ export class Stage {
       gl.vertexAttribDivisor(i + 1, 1);
     });
 
-    this.pictures = { ice: this.picture(paintIce()), boards: this.picture(paintBoards()), fans: gl.createTexture()! };
+    this.pictures = { ice: this.picture(paintIce(), undefined, true), boards: this.picture(paintBoards(), undefined, true), fans: gl.createTexture()! };
     this.target = gl.createFramebuffer()!;
     this.image = gl.createTexture()!;
     this.depth = gl.createTexture()!;
@@ -412,15 +413,17 @@ export class Stage {
     };
   }
 
-  /** Hard-edged up close and at its own size, softer when shrunk. */
-  private picture(canvas: HTMLCanvasElement, into?: WebGLTexture): WebGLTexture {
+  /** `smooth` pictures don't flicker as the camera slides over them. */
+  private picture(canvas: HTMLCanvasElement, into?: WebGLTexture, smooth = false): WebGLTexture {
     const { gl } = this;
     const texture = into ?? gl.createTexture()!;
     gl.bindTexture(gl.TEXTURE_2D, texture);
     gl.texImage2D(gl.TEXTURE_2D, 0, gl.RGBA, gl.RGBA, gl.UNSIGNED_BYTE, canvas);
     gl.generateMipmap(gl.TEXTURE_2D);
-    gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_MIN_FILTER, gl.NEAREST_MIPMAP_NEAREST);
-    gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_MAG_FILTER, gl.NEAREST);
+    gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_MIN_FILTER, smooth ? gl.LINEAR_MIPMAP_LINEAR : gl.NEAREST_MIPMAP_NEAREST);
+    gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_MAG_FILTER, smooth ? gl.LINEAR : gl.NEAREST);
+    // The top edge must not bleed into the bottom one.
+    if (smooth) gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_WRAP_T, gl.CLAMP_TO_EDGE);
     return texture;
   }
 
@@ -500,7 +503,7 @@ export class Stage {
     const fans = { image: pictures.fans, hop: cheer * 5, time, shift: cheer > 0.3 && Math.floor(time * 6) % 2 === 0 ? 0.25 : 0 };
     this.drawMesh(cam, meshes.fans, fans);
     // Leave out the seats at the near end if the camera has come down among them.
-    if (cam.flat || cam.at[2] > seatsAt(cam.at[1] - RINK.height) + 30) {
+    if (cam.playing || cam.at[2] > seatsAt(cam.at[1] - RINK.height) + 30) {
       this.drawMesh(cam, meshes.nearSteps, {});
       this.drawMesh(cam, meshes.nearFans, fans);
     }
@@ -525,7 +528,6 @@ export class Stage {
     gl.uniform1i(final.at('uDepth'), 1);
     gl.uniform4f(final.at('uView'), ...box);
     gl.uniform2f(final.at('uDots'), cam.width, cam.height);
-    gl.uniform1f(final.at('uFlat'), cam.flat ? 1 : 0);
     gl.bindVertexArray(this.cornerVao);
     gl.drawArrays(gl.TRIANGLE_STRIP, 0, 4);
     gl.activeTexture(gl.TEXTURE1);
@@ -542,7 +544,6 @@ export class Stage {
     gl.uniform3fv(p.at('uAhead'), cam.ahead);
     gl.uniform2f(p.at('uSpread'), cam.spreadX, cam.spreadY);
     gl.uniform2f(p.at('uGrid'), cam.grid[0], cam.grid[1]);
-    gl.uniform1f(p.at('uFlat'), cam.flat ? 1 : 0);
   }
 
   private drawMesh(cam: Camera, shapes: Shapes, o: { image?: WebGLTexture; check?: boolean; hop?: number; time?: number; shift?: number }): void {
@@ -566,9 +567,11 @@ export class Stage {
     const p = this.programs.ball;
     this.use(p, cam);
     gl.uniform1f(p.at('uShadow'), shadow ? 1 : 0);
+    gl.uniform2f(p.at('uDots'), cam.width, cam.height);
+    gl.uniform1f(p.at('uSnap'), cam.playing ? 1 : 0);
     // From high up, players are drawn a little taller, as sprites were, so you
     // see their legs and faces and not just helmets.
-    gl.uniform1f(p.at('uTall'), cam.flat ? 1.5 : 1);
+    gl.uniform1f(p.at('uTall'), cam.playing ? 1.5 : 1);
     gl.bindVertexArray(this.balls);
     gl.bindBuffer(gl.ARRAY_BUFFER, this.ballData);
     let kit = -1;
@@ -577,9 +580,9 @@ export class Stage {
       if (!f.onIce && shadow) continue;
       if (f.kit !== kit) gl.uniform3fv(p.at('uColors'), this.palettes[(kit = f.kit)]!);
       // In the playing view they move by whole dots and turn in sixteen steps.
-      const flat = cam.flat;
+      const flat = cam.playing;
       const angle = flat ? Math.round(f.angle / TURN) * TURN : f.angle;
-      gl.uniform3f(p.at('uSpot'), flat ? Math.round(f.x) : f.x, flat ? Math.round(f.y * RISE) / RISE : f.y, f.z);
+      gl.uniform3f(p.at('uSpot'), f.x, f.y, f.z);
       gl.uniform2f(p.at('uTurn'), Math.cos(angle), Math.sin(angle));
       gl.uniform2f(p.at('uLean'), flat ? 0 : f.leanX, flat ? 0 : f.leanY);
       gl.uniform1f(p.at('uSize'), f.size);

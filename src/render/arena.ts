@@ -3,7 +3,6 @@ import { CENTER_X, CENTER_Y, goalLineY, outward } from '../sim/rink';
 import type { Side } from '../sim/types';
 import type { Kit } from '../data/teams';
 import { plate } from '../data/teams';
-import { RISE } from './camera';
 import { rgb } from './figure';
 import { CROWD } from './palette';
 import { makeCanvas } from './text';
@@ -37,14 +36,15 @@ const PINK: Pair = ['#d87890', '#e8c0d4'];
 const BLUE: Pair = ['#90a0f8', '#8088e8'];
 const DOTTED: Pair = ['#8898f0', '#c8d8f8'];
 
-/** How many rows of dots the ice is, seen from the playing view. */
+/** The ice is seen at a slant, so its picture needs fewer rows than columns. */
+const RISE = 0.866;
 export const ICE_ROWS = Math.ceil(RINK.height * RISE);
 /** Spots and circles, shared by both ends. */
 const SPOT_X = 118;
 const SPOT_Y = 100;
 const RING = 52;
 
-/** The ice exactly as the playing view shows it, dot for dot. */
+/** The ice and its markings. */
 export function paintIce(): HTMLCanvasElement {
   const W = RINK.width;
   const [canvas, g] = makeCanvas(W, ICE_ROWS);

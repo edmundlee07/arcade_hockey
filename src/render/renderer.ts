@@ -387,7 +387,7 @@ export class Renderer {
     w.goalies.forEach((q, i) => {
       const p = guards[i]!;
       const [angle, pose] = this.goaliePose(q, p, puck);
-      stage.add(figures.goalie(pose), q.side, p.x, p.y, 0, angle, 0, 0, 0.95);
+      stage.add(figures.goalie(pose), q.side, p.x, p.y, 0, angle, 0, 0, 1.05);
     });
     if (f && at) this.addFight(f, at);
     else if (w.puck.z < 60) stage.add(figures.puck, 0, puck.x, puck.y, w.puck.z, 0, 0, 0, 1.05);
@@ -497,7 +497,7 @@ export class Renderer {
       const at = spots[i]!;
       const [x, foot] = this.onScreen(at.x, at.y, 0);
       const y = foot + (13 * this.dot) / this.layout.scale;
-      drawLabel(this.g, numberOf(this.kits[s.side], i % 3) + positionOf(s.side, i), x, y, s.side ? C.two : C.one);
+      drawLabel(this.g, numberOf(this.kits[s.side], i % 3) + positionOf(s.side, i), x, y, s.side ? C.two : C.one, this.layout.upright ? 1 : 1.5);
       if (!mine) return;
       this.pointer(at, s.side, m);
       if (s.charge > SHOT.tapTime) this.power(x, y + 19, s.charge / SHOT.chargeTime);

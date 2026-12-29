@@ -64,8 +64,8 @@ export function drawText(
 }
 
 /** White letters with a coloured edge, readable on the ice. */
-export function drawLabel(g: CanvasRenderingContext2D, text: string, x: number, y: number, edge: string): void {
-  const style: TextStyle = { size: 2, align: 0.5, wide: 1.5 };
+export function drawLabel(g: CanvasRenderingContext2D, text: string, x: number, y: number, edge: string, wide: number): void {
+  const style: TextStyle = { size: 2, align: 0.5, wide };
   for (const dx of [-2, 0, 2]) for (const dy of [-2, 0, 2]) if (dx || dy) drawText(g, text, x + dx, y + dy, edge, style);
   drawText(g, text, x, y, '#ffffff', style);
 }

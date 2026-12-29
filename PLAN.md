@@ -135,8 +135,8 @@ writing small helpers for drawing, camera and sound ourselves.
 **How the 3D works:** players are built from a few hundred shaded balls each, so
 they turn smoothly at any camera angle. Everything is drawn small with flat
 tones and checkered patterns, then scaled up with hard square pixels. The playing
-view is flat, as on the old consoles: one rink unit is exactly one pixel of the
-picture and it only moves by whole pixels, so nothing shimmers. The score, menus and thumb controls are a flat layer
+view looks through a long lens from high behind the net, so the rink narrows gently
+into the distance. Players sit on whole pixels, so they don't flicker as they skate. The score, menus and thumb controls are a flat layer
 on top. The playing camera never turns, so up on the keys is always up the rink, and a
 test checks that it never loses the puck.
 

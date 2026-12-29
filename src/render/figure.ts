@@ -325,8 +325,8 @@ function drawPuck(s: Mold): void {
 
 /** Steps in one full stride. */
 const STRIDES = 12;
-/** Skaters are drawn a little under full size, which leaves more open ice. */
-export const BODY = 0.9;
+/** Size of skaters against the rink. */
+export const BODY = 1.05;
 
 /** Which part of the ball list a pose is. */
 export interface Shape { first: number; count: number }
