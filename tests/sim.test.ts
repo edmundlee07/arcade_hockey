@@ -1,6 +1,6 @@
 import { notesOf, LOSE, REST, RIFFS, THEME, WIN } from '../src/audio/music';
-import { TEAMS } from '../src/data/teams';
 import { Touch } from '../src/input/touch';
+import { kitsFor, plate, TEAM_IDS, TEAMS } from '../src/data/teams';
 import { layoutFor } from '../src/render/layout';
 import { describe, expect, it } from 'vitest';
 import { GOAL_PAUSE, MATCH, NET, RINK, STEP } from '../src/data/tuning';
@@ -277,7 +277,7 @@ describe('teams', () => {
       expect(Math.min(...points)).toBeGreaterThanOrEqual(1);
       expect(Math.max(...points)).toBeLessThanOrEqual(5);
     }
-    expect(new Set(Object.values(TEAMS).map((t) => t.short)).size).toBe(8);
+    expect(new Set(Object.values(TEAMS).map((t) => t.short)).size).toBe(6);
   });
 });
 
@@ -339,5 +339,20 @@ describe('thumb controls', () => {
     t.move(1, 80, 670, pads);
     t.read(out);
     expect(out.y).toBeCloseTo(1);
+  });
+});
+
+describe('team colours', () => {
+  it('never look alike', () => {
+    const rgb = (hex: string) => [1, 3, 5].map((i) => parseInt(hex.slice(i, i + 2), 16));
+    const apart = (a: string, b: string) => Math.hypot(...rgb(a).map((v, i) => v - rgb(b)[i]!));
+    for (const home of TEAM_IDS) {
+      for (const away of TEAM_IDS) {
+        if (home === away) continue;
+        const [a, b] = kitsFor([home, away]);
+        expect(apart(a.jersey, b.jersey), `${home} ${away} sweaters`).toBeGreaterThan(110);
+        expect(apart(plate(a), plate(b)), `${home} ${away} score box`).toBeGreaterThan(90);
+      }
+    }
   });
 });

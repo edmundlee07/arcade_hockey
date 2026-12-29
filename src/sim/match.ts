@@ -60,7 +60,7 @@ const LINEUP = [[0, 23], [-84, 46], [84, 46]] as const;
 
 export function createMatch(
   people: readonly [boolean, boolean], level: Level, seed: number, against: Level = level,
-  teams: readonly [TeamId, TeamId] = ['foghorns', 'foghorns'],
+  teams: readonly [TeamId, TeamId] = ['towers', 'towers'],
 ): Match {
   const world = createWorld([0, 0, 0, 1, 1, 1], seed);
   // A person's teammates are always decent, whatever the difficulty.

@@ -9,6 +9,7 @@ import { ACTIONS, canUse, Keyboard, keyLabel, PLAYER_KEYS, setKeys } from './inp
 import type { KeySet } from './input/keyboard';
 import { Touch } from './input/touch';
 import { combos, Renderer } from './render/renderer';
+import { BOARDS } from './render/scoreboard';
 import type { Overlay } from './render/renderer';
 import { createMatch, stepMatch } from './sim/match';
 import type { Match } from './sim/match';
@@ -37,8 +38,8 @@ sound.mode = SOUND_MODES.find((m) => m === load('sound')) ?? 'on';
 
 let mode: Mode = 'demo';
 let level: Level = LEVEL_NAMES.find((l) => l === load('level')) ?? 'easy';
-let picks: [TeamId, TeamId] = [known(load('team')) ?? 'foghorns', 'hammers'];
-let match: Match | null = createMatch([false, false], 'normal', seed(), 'normal', ['foghorns', 'hammers']);
+let picks: [TeamId, TeamId] = [known(load('team')) ?? 'lanterns', 'owls'];
+let match: Match | null = createMatch([false, false], 'normal', seed(), 'normal', ['lanterns', 'owls']);
 let world: World = match!.world;
 const players: [Input, Input] = [blank(), blank()];
 const practiceInputs = [players[0]];
@@ -46,6 +47,7 @@ const practiceInputs = [players[0]];
 const canvas = document.querySelector<HTMLCanvasElement>('#game')!;
 const renderer = new Renderer(canvas, document.querySelector<HTMLCanvasElement>('#rink')!, match!.teams);
 const touch = new Touch();
+renderer.setBoard(Math.max(0, BOARDS.findIndex((b) => b.name === load('board'))));
 
 /** Tips already acted on, so each is only shown until it has been used. */
 let learned: { puck: boolean; chase: boolean }[] = [];
@@ -93,6 +95,7 @@ function menuItems(): Item[] {
     case 'paused': return [
       { text: 'KEEP PLAYING', pick: () => go('play') },
       { text: 'START AGAIN', pick: () => start(mode) },
+      ...(match ? [{ text: `SCORES < ${BOARDS[renderer.board]!.name} >`, pick: () => changeBoard(1), step: changeBoard }] : []),
       audio,
       main,
     ];
@@ -145,6 +148,11 @@ function changeTeam(side: Side, by: -1 | 1): void {
 function changeLevel(by: -1 | 1): void {
   level = LEVEL_NAMES[(LEVEL_NAMES.indexOf(level) + by + 3) % 3]!;
   save('level', level);
+}
+
+function changeBoard(by: -1 | 1): void {
+  renderer.setBoard((renderer.board + by + BOARDS.length) % BOARDS.length);
+  save('board', BOARDS[renderer.board]!.name);
 }
 
 function nextSound(): void {
@@ -239,6 +247,12 @@ function onKey(code: string): void {
   if (code === 'KeyI') {
     overlay.stats = overlay.stats ? null : { fps: 0, ms: 0 };
     return;
+  }
+  // B looks through the score boxes, unless somebody plays with it.
+  if (code === 'KeyB' && match && (overlay.screen === 'play' || overlay.screen === 'paused')
+    && !PLAYER_KEYS.some((set) => Object.values(set).includes(code))) {
+    changeBoard(1);
+    return showMenu();
   }
   const pause = code === 'KeyP' || code === 'Escape';
   if (overlay.screen === 'play') {

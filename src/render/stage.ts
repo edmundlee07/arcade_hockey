@@ -1,7 +1,7 @@
 import type { Kit } from '../data/teams';
 import { RINK } from '../data/tuning';
 import { CENTER_Y } from '../sim/rink';
-import { buildArena, CHEER_SHIFT, CORNER, ICE_ROWS, paintBoards, paintCrowd, paintIce, paintStuff, seatsAt } from './arena';
+import { buildArena, CHEER_SHIFT, CORNER, ICE_ROWS, paintBoards, paintCrowd, paintHome, paintIce, paintStuff, seatsAt } from './arena';
 import type { ArenaMeshes } from './arena';
 import type { Camera } from './camera';
 import { Figures, MATERIALS, paletteOf } from './figure';
@@ -365,6 +365,8 @@ export class Stage {
   private quadVao!: WebGLVertexArrayObject;
   private quadData!: WebGLBuffer;
   private cornerVao!: WebGLVertexArrayObject;
+  /** The ice before the home team's badge goes on. Slow to paint, so it is kept. */
+  private bareIce?: HTMLCanvasElement;
   private wearTarget!: WebGLFramebuffer;
   private wearVao!: WebGLVertexArrayObject;
   private wearData!: WebGLBuffer;
@@ -454,7 +456,7 @@ export class Stage {
       gl.vertexAttribDivisor(i + 1, 1);
     });
 
-    this.pictures = { ice: this.picture(paintIce(), undefined, true), boards: this.picture(paintBoards(), undefined, true), fans: gl.createTexture()!, stuff: this.stuff(), wear: gl.createTexture()! };
+    this.pictures = { ice: gl.createTexture()!, boards: this.picture(paintBoards(), undefined, true), fans: gl.createTexture()!, stuff: this.stuff(), wear: gl.createTexture()! };
     this.buildWear();
     this.target = gl.createFramebuffer()!;
     this.image = gl.createTexture()!;
@@ -574,6 +576,7 @@ export class Stage {
     if (!this.works) return;
     this.palettes = kits.map(paletteOf);
     this.picture(paintCrowd(kits), this.pictures.fans);
+    this.picture(paintHome((this.bareIce ??= paintIce()), kits[0]), this.pictures.ice, true);
   }
 
   /** Makes room for the largest picture needed, in dots. */

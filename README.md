@@ -18,6 +18,7 @@ the odd fight. See [PLAN.md](PLAN.md) for the thinking behind it.
 - At a face-off, press pass as soon as the puck drops.
 - In a fight, press either button as fast as you can. The loser sits out for ten
   seconds.
+- B changes the score box: Broadcast, Ribbon, Corner, Arena or Classic.
 - P pauses, M changes the sound and I shows the frame rate. Keys can be changed
   from the title screen.
 
@@ -27,14 +28,15 @@ Every team has 12 points to spend, so pick the style you like.
 
 | Team | Speed | Shot | Hits | Goalie |
 |---|---|---|---|---|
-| Saltport Foghorns | 3 | 3 | 3 | 3 |
-| Neon Bay Volts | 5 | 3 | 1 | 3 |
-| Ironvale Hammers | 2 | 3 | 5 | 2 |
-| Pinecrest Axes | 2 | 5 | 3 | 2 |
-| Coldwater Pike | 3 | 2 | 2 | 5 |
-| Junction City Express | 4 | 2 | 4 | 2 |
-| Summit Rams | 3 | 4 | 4 | 1 |
-| Dusty Gulch Vultures | 4 | 4 | 2 | 2 |
+| Boston Lanterns | 2 | 3 | 5 | 2 |
+| Chicago Cyclones | 5 | 3 | 1 | 3 |
+| Detroit Gears | 4 | 2 | 4 | 2 |
+| Montreal Owls | 3 | 2 | 2 | 5 |
+| New York Express | 4 | 4 | 2 | 2 |
+| Toronto Towers | 3 | 3 | 3 | 3 |
+
+The cities are real; the nicknames, badges and players are invented. If two teams'
+colours are too alike, the visitors wear white.
 
 ## Working on it
 

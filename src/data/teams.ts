@@ -3,51 +3,58 @@ export interface Kit {
   city: string;
   name: string;
   short: string;
+  /** Their home ice. */
+  rink: string;
   jersey: string;
   trim: string;
   pants: string;
   helmet: string;
   gloves: string;
-  /** Colour behind white text, when the jersey is too pale for it. */
+  /** Colour behind white text, when the jersey doesn't suit it. */
   plate?: string;
   speed: number;
   shot: number;
   hits: number;
   goalie: number;
+  /** Centre, left wing, right wing and goalie. */
+  players: readonly [string, string, string, string];
+  /** Teams with the same one can't both wear their usual sweaters. */
+  tone: 'red' | 'blue' | 'black';
+  /** Colour for the score box when the other team has already taken theirs. */
+  second: string;
 }
 
+/** Six hockey cities. The nicknames, badges and players are invented. */
 export const TEAMS = {
-  foghorns: {
-    city: 'SALTPORT', name: 'FOGHORNS', short: 'SAL', speed: 3, shot: 3, hits: 3, goalie: 3,
-    jersey: '#f85008', trim: '#ffffff', pants: '#101c40', helmet: '#f85008', gloves: '#101c40',
+  lanterns: {
+    city: 'BOSTON', name: 'LANTERNS', short: 'BOS', rink: 'HARBOR ICE HALL', speed: 2, shot: 3, hits: 5, goalie: 2,
+    jersey: '#24242c', trim: '#f8b818', pants: '#101014', helmet: '#24242c', gloves: '#f8b818', plate: '#a87404',
+    tone: 'black', second: '#34343c', players: ['DOYLE', 'HARLOW', 'QUINBY', 'FENN'],
   },
-  volts: {
-    city: 'NEON BAY', name: 'VOLTS', short: 'NEO', speed: 5, shot: 3, hits: 1, goalie: 3,
-    jersey: '#8b3fd9', trim: '#c8ff3d', pants: '#2a1748', helmet: '#c8ff3d', gloves: '#2a1748',
+  cyclones: {
+    city: 'CHICAGO', name: 'CYCLONES', short: 'CHI', rink: 'LAKEFRONT DOME', speed: 5, shot: 3, hits: 1, goalie: 3,
+    jersey: '#b80c20', trim: '#101014', pants: '#101014', helmet: '#101014', gloves: '#101014',
+    tone: 'red', second: '#34343c', players: ['NOWAK', 'BRANDT', 'OAKES', 'LISKA'],
   },
-  hammers: {
-    city: 'IRONVALE', name: 'HAMMERS', short: 'IRN', speed: 2, shot: 3, hits: 5, goalie: 2,
-    jersey: '#1840d0', trim: '#ffd020', pants: '#101838', helmet: '#1840d0', gloves: '#ffd020',
+  gears: {
+    city: 'DETROIT', name: 'GEARS', short: 'DET', rink: 'FOUNDRY ARENA', speed: 4, shot: 2, hits: 4, goalie: 2,
+    jersey: '#e01828', trim: '#ffffff', pants: '#c01020', helmet: '#e01828', gloves: '#ffffff',
+    tone: 'red', second: '#6c7484', players: ['MERCER', 'STROUD', 'KOWAL', 'VANCE'],
   },
-  axes: {
-    city: 'PINECREST', name: 'AXES', short: 'PIN', speed: 2, shot: 5, hits: 3, goalie: 2,
-    jersey: '#088838', trim: '#ffffff', pants: '#202018', helmet: '#ffffff', gloves: '#202018',
-  },
-  pike: {
-    city: 'COLDWATER', name: 'PIKE', short: 'COL', speed: 3, shot: 2, hits: 2, goalie: 5,
-    jersey: '#ffffff', trim: '#10a0b0', pants: '#084858', helmet: '#ffffff', gloves: '#12a5b5', plate: '#128797',
+  owls: {
+    city: 'MONTREAL', name: 'OWLS', short: 'MTL', rink: 'MOUNT SNOW FORUM', speed: 3, shot: 2, hits: 2, goalie: 5,
+    jersey: '#d01830', trim: '#2848b8', pants: '#182c80', helmet: '#182c80', gloves: '#182c80',
+    tone: 'red', second: '#2444a8', players: ['BELROSE', 'DUMONT', 'CHARLET', 'OUIMET'],
   },
   express: {
-    city: 'JUNCTION CITY', name: 'EXPRESS', short: 'JCT', speed: 4, shot: 2, hits: 4, goalie: 2,
-    jersey: '#30343c', trim: '#f83030', pants: '#101014', helmet: '#d9dee3', gloves: '#d93636', plate: '#5f6672',
+    city: 'NEW YORK', name: 'EXPRESS', short: 'NYC', rink: 'UNION STREET ICE', speed: 4, shot: 4, hits: 2, goalie: 2,
+    jersey: '#1c4cc8', trim: '#e02838', pants: '#b81c2c', helmet: '#1c4cc8', gloves: '#e02838',
+    tone: 'blue', second: '#c02838', players: ['RIZZO', 'CALLAN', 'PARKS', 'STEIN'],
   },
-  rams: {
-    city: 'SUMMIT', name: 'RAMS', short: 'SUM', speed: 3, shot: 4, hits: 4, goalie: 1,
-    jersey: '#d80818', trim: '#ffffff', pants: '#a00010', helmet: '#d80818', gloves: '#ffffff',
-  },
-  vultures: {
-    city: 'DUSTY GULCH', name: 'VULTURES', short: 'DUS', speed: 4, shot: 4, hits: 2, goalie: 2,
-    jersey: '#f8c010', trim: '#582810', pants: '#301808', helmet: '#f8c010', gloves: '#301808', plate: '#a8760f',
+  towers: {
+    city: 'TORONTO', name: 'TOWERS', short: 'TOR', rink: 'SKYLINE GARDEN', speed: 3, shot: 3, hits: 3, goalie: 3,
+    jersey: '#14389c', trim: '#ffffff', pants: '#14389c', helmet: '#14389c', gloves: '#ffffff',
+    tone: 'blue', second: '#7890a8', players: ['MACRAE', 'HOLLIS', 'SINGH', 'YORKE'],
   },
 } satisfies Record<string, Kit>;
 
@@ -55,3 +62,10 @@ export type TeamId = keyof typeof TEAMS;
 export const TEAM_IDS = Object.keys(TEAMS) as TeamId[];
 export const kitOf = (id: TeamId): Kit => TEAMS[id];
 export const plate = (kit: Kit): string => kit.plate ?? kit.jersey;
+
+/** What both teams wear. If the colours are too alike, the visitors change to white. */
+export function kitsFor([home, away]: readonly [TeamId, TeamId]): [Kit, Kit] {
+  const [a, b] = [kitOf(home), kitOf(away)];
+  if (a.tone !== b.tone) return [a, b];
+  return [a, { ...b, jersey: '#f4f4f8', helmet: '#f4f4f8', trim: b.jersey, gloves: b.second, plate: b.second }];
+}

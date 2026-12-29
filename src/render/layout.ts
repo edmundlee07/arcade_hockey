@@ -38,8 +38,9 @@ const THUMBS = 156;
  * Chooses how big a game pixel is. A whole number of screen pixels looks best,
  * so that is used when it shows a sensible amount of rink. Otherwise the
  * picture is drawn larger and shrunk to fit, which hides uneven pixels.
+ * `scores` is how tall the score bar is on upright screens.
  */
-export function layoutFor(cssWidth: number, cssHeight: number, ratio: number, touch: boolean, safe: Insets): Layout {
+export function layoutFor(cssWidth: number, cssHeight: number, ratio: number, touch: boolean, safe: Insets, scores = TOP_BAR): Layout {
   const pixelWidth = cssWidth * ratio;
   const pixelHeight = cssHeight * ratio;
   const upright = pixelWidth < pixelHeight * 1.12;
@@ -56,7 +57,7 @@ export function layoutFor(cssWidth: number, cssHeight: number, ratio: number, to
     top: Math.ceil(safe.top * unit), right: Math.ceil(safe.right * unit),
     bottom: Math.ceil(safe.bottom * unit), left: Math.ceil(safe.left * unit),
   };
-  const bar = upright ? TOP_BAR + inset.top : 0;
+  const bar = upright ? scores + inset.top : 0;
   // On a short screen the controls float over the rink instead.
   const thumbs = touch && upright && height > 560 ? Math.round(THUMBS * unit) + inset.bottom : 0;
   const view = { x: 0, y: bar, w: width, h: height - bar - thumbs };

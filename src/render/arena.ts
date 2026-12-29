@@ -5,7 +5,8 @@ import type { Kit } from '../data/teams';
 import { plate } from '../data/teams';
 import { rgb } from './figure';
 import { CROWD } from './palette';
-import { drawText, makeCanvas } from './text';
+import { logo } from './logo';
+import { drawText, makeCanvas, textWidth } from './text';
 
 /** Heights above the ice. */
 const BOARD = 24;
@@ -118,18 +119,6 @@ export function paintIce(): HTMLCanvasElement {
     row(y, 3.2, blue);
   }
   ring(CENTER_X, CENTER_Y, RING, dotted);
-  // The rink's own badge: two crossed sticks and a puck in a circle.
-  const slate = both(['#686c80', '#585c70']);
-  const stick = both(['#d04058', '#c03048']);
-  fill(CENTER_X - 24, CENTER_Y - 24, CENTER_X + 24, CENTER_Y + 24, both(['#c0ccf0', '#d4dcf8']), (x, y) => Math.hypot(x - CENTER_X, y - CENTER_Y) < 20);
-  ring(CENTER_X, CENTER_Y, 21, slate, 1.8);
-  fill(CENTER_X - 6, CENTER_Y + 10, CENTER_X + 6, CENTER_Y + 18, slate, (x, y) => Math.hypot(x - CENTER_X, (y - CENTER_Y - 13.5) * 1.7) < 5);
-  for (const dir of [-1, 1]) {
-    fill(CENTER_X - 26, CENTER_Y - 26, CENTER_X + 26, CENTER_Y + 26, stick, (x, y) => {
-      const [u, v] = [(x - CENTER_X) * dir, y - CENTER_Y];
-      return (Math.abs(u - v * 0.62) < 1.7 && v > -17 && v < 12) || (Math.abs(v - 11 + (u - 7) * 0.3) < 2 && u > 6 && u < 16);
-    });
-  }
   for (const side of [0, 1] as Side[]) {
     const line = goalLineY(side);
     const out = outward(side);
@@ -151,6 +140,24 @@ export function paintIce(): HTMLCanvasElement {
     }
   }
   g.putImageData(img, 0, 0);
+  return canvas;
+}
+
+/** The home team's badge and city, painted under the ice. */
+export function paintHome(ice: HTMLCanvasElement, home: Kit): HTMLCanvasElement {
+  const [canvas, g] = makeCanvas(ice.width, ice.height);
+  g.drawImage(ice, 0, 0);
+  const stamp = (from: HTMLCanvasElement, y: number, strength: number) => {
+    g.globalAlpha = strength;
+    g.drawImage(from, Math.round(CENTER_X - from.width / 2), Math.round((y - from.height / 2) * RISE), from.width, Math.round(from.height * RISE));
+  };
+  // Pale enough that the puck and the players still stand out.
+  stamp(logo(home, 78, ''), CENTER_Y, 0.42);
+  for (const [text, y] of [[home.city, CENTER_Y - 84], [home.name, CENTER_Y + 84]] as const) {
+    const [word, w] = makeCanvas(textWidth(text, 3), 21);
+    drawText(w, text, 0, 0, home.tone === 'black' ? '#a87404' : home.jersey, { size: 3 });
+    stamp(word, y, 0.2);
+  }
   return canvas;
 }
 
@@ -370,6 +377,7 @@ export function paintCrowd(kits: readonly [Kit, Kit]): HTMLCanvasElement {
     g.fillStyle = cloth;
     g.fillRect(x + 2, top + 5, FLAG_WIDE - 6, 20);
     drawText(g, text, x + FLAG_WIDE / 2 - 1, top + 8, i % 2 ? plate(kit) : '#ffffff', { size: 2, align: 0.5, shadow: i % 2 ? '' : '#101018' });
+    if (i % 2) for (const at of [16, FLAG_WIDE - 18]) if (text.length < 5) g.drawImage(logo(kit, 18), x + at - 10, top + 5);
     // Folds in the cloth.
     g.fillStyle = 'rgba(0, 0, 0, 0.2)';
     for (const fold of [14, 41, 67, 88]) g.fillRect(x + fold, top + 3, 2, 24);

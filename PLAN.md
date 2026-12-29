@@ -21,7 +21,7 @@ hidden behind an option.
 | Contact | Big hits and fights, no penalties |
 | Match | Three 1-minute periods, sudden-death overtime |
 | Modes | Quick match only |
-| Teams | 8 invented city teams |
+| Teams | 6 invented teams in the Original Six cities |
 | Fight result | Loser sits out 10 seconds, winner plays 3 on 2 |
 | Goalie | Automatic |
 
@@ -74,21 +74,23 @@ NHL '94 on the Genesis put nearly everything on two buttons, and we do the same.
 - The loser sits out for 10 seconds of game time. Play restarts with a face-off.
 - Cartoon style: flying gloves and dust clouds, no blood.
 
-### The 8 teams
+### The 6 teams
 
 Every team has 12 points to spend, so none is simply the best. Names are
 suggestions and easy to change.
 
 | Team | Speed | Shot | Hitting | Goalie | Plays like |
 |---|---|---|---|---|---|
-| Saltport Foghorns | 3 | 3 | 3 | 3 | Balanced, the default pick |
-| Neon Bay Volts | 5 | 3 | 1 | 3 | Fast and fragile |
-| Ironvale Hammers | 2 | 3 | 5 | 2 | Bruisers |
-| Pinecrest Axes | 2 | 5 | 3 | 2 | Snipers |
-| Coldwater Pike | 3 | 2 | 2 | 5 | A wall in net |
-| Junction City Express | 4 | 2 | 4 | 2 | Fast and mean |
-| Summit Rams | 3 | 4 | 4 | 1 | All attack |
-| Dusty Gulch Vultures | 4 | 4 | 2 | 2 | Counter-attack |
+| Boston Lanterns | 2 | 3 | 5 | 2 | Bruisers, and the first pick |
+| Chicago Cyclones | 5 | 3 | 1 | 3 | Fast and fragile |
+| Detroit Gears | 4 | 2 | 4 | 2 | Fast and mean |
+| Montreal Owls | 3 | 2 | 2 | 5 | A wall in net |
+| New York Express | 4 | 4 | 2 | 2 | Counter-attack |
+| Toronto Towers | 3 | 3 | 3 | 3 | Balanced |
+
+Badges are drawn in code (`render/logo.ts`), so they work at any size: on the score
+box, team cards, crowd banners and centre ice. The score box has five styles
+(`render/scoreboard.ts`), changed with B or from the pause menu.
 
 ### Screens
 
@@ -195,7 +197,7 @@ right.
    start to finish for one or two players.*
 3. **Contact.** *(Built.)* Body checks, loose pucks, fights and the 3 on 2. *Done when hits
    feel great and fights don't get in the way.*
-4. **Look and sound.** *(Built.)* The other 6 teams, team select, organ, horn, menus.
+4. **Look and sound.** *(Built.)* The other teams, team select, organ, horn, menus.
    *Done when no placeholder is left.*
 5. **Tune and launch.** *(Balanced with simulated players. Still needs real first-time
    players, and publishing.)* Balance, difficulty levels, newcomer tests, publish.

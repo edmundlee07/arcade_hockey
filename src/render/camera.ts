@@ -121,9 +121,12 @@ const tallFor = (shape: number): number => {
 };
 const PHONE = 232;
 
-/** How many screen pixels make one dot, and how many dots fill a view that size. */
-export function dotsFor(width: number, height: number): { size: number; width: number; height: number } {
-  const size = Math.max(1, Math.round(height / (tallFor(width / height) * 1.85)));
+/**
+ * How many screen pixels make one dot, and how many dots fill a view that size.
+ * `usual` is the height to choose the dots for, if part of the view is covered.
+ */
+export function dotsFor(width: number, height: number, usual = height): { size: number; width: number; height: number } {
+  const size = Math.max(1, Math.round(usual / (tallFor(width / usual) * 1.85)));
   const even = (v: number) => 2 * Math.ceil(v / size / 2);
   return { size, width: even(width), height: even(height) };
 }
