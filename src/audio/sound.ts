@@ -1,12 +1,20 @@
 import type { GameEvent } from '../sim/types';
+import { notesOf } from './music';
+import type { Note, Tune } from './music';
+
+export type SoundMode = 'on' | 'effects' | 'off';
 
 /** All sounds are made on the fly, so there is nothing to download. */
 export class Sound {
-  muted = false;
+  mode: SoundMode = 'on';
   private ctx: AudioContext | null = null;
   private master!: GainNode;
   private crowd!: GainNode;
   private noise!: AudioBuffer;
+  private organ!: GainNode;
+  private pipe!: PeriodicWave;
+  /** The tune that is playing. Notes are handed over a moment before they are due. */
+  private playing: { tune: Tune; notes: Note[]; seconds: number; from: number; next: number; loop: boolean } | null = null;
 
   /** Browsers only allow sound after a key press or click. */
   start(): void {
@@ -28,6 +36,12 @@ export class Sound {
     const data = this.noise.getChannelData(0);
     for (let i = 0; i < data.length; i++) data[i] = Math.random() * 2 - 1;
 
+    this.organ = ctx.createGain();
+    this.organ.gain.value = 1;
+    this.organ.connect(this.master);
+    // Organ pipes: the note, plus quieter octaves and fifths above it.
+    this.pipe = ctx.createPeriodicWave(new Float32Array(9), new Float32Array([0, 1, 0.55, 0.3, 0.28, 0, 0.12, 0, 0.1]));
+
     // A low crowd murmur that swells for goals.
     const murmur = ctx.createBufferSource();
     murmur.buffer = this.noise;
@@ -42,9 +56,68 @@ export class Sound {
     murmur.start();
   }
 
-  setMuted(muted: boolean): void {
-    this.muted = muted;
-    if (this.ctx) this.master.gain.setTargetAtTime(muted ? 0 : 0.5, this.ctx.currentTime, 0.02);
+  get muted(): boolean {
+    return this.mode === 'off';
+  }
+
+  setMode(mode: SoundMode): void {
+    this.mode = mode;
+    if (this.ctx) this.master.gain.setTargetAtTime(this.muted ? 0 : 0.5, this.ctx.currentTime, 0.02);
+    if (mode !== 'on') this.hush();
+  }
+
+  /** Starts a tune, unless that same loop is already going. */
+  music(tune: Tune, loop = false): void {
+    if (!this.ctx || this.mode !== 'on' || this.ctx.state !== 'running') return;
+    if (loop && this.playing?.tune === tune) return;
+    this.hush();
+    this.playing = { tune, ...notesOf(tune), from: this.ctx.currentTime + 0.08, next: 0, loop };
+  }
+
+  /** Stops the music, including notes already handed over. */
+  hush(): void {
+    if (!this.ctx || !this.playing) return;
+    this.playing = null;
+    const old = this.organ;
+    old.gain.setTargetAtTime(0, this.ctx.currentTime, 0.04);
+    setTimeout(() => old.disconnect(), 400);
+    this.organ = this.ctx.createGain();
+    this.organ.connect(this.master);
+  }
+
+  /** Call every frame to keep the music going. */
+  update(): void {
+    const p = this.playing;
+    if (!p || !this.ctx) return;
+    const ahead = this.ctx.currentTime + 0.35;
+    while (p.from + p.notes[p.next]!.at < ahead) {
+      const n = p.notes[p.next++]!;
+      // After a stall, skip what was missed instead of playing it all at once.
+      if (p.from + n.at > this.ctx.currentTime - 0.05) this.pipeNote(n, p.from + n.at);
+      if (p.next < p.notes.length) continue;
+      if (!p.loop) {
+        this.playing = null;
+        return;
+      }
+      p.next = 0;
+      p.from += p.seconds;
+    }
+  }
+
+  private pipeNote(n: Note, at: number): void {
+    const ctx = this.ctx!;
+    const o = ctx.createOscillator();
+    const g = ctx.createGain();
+    if (n.low) o.type = 'triangle';
+    else o.setPeriodicWave(this.pipe);
+    o.frequency.value = n.hertz;
+    g.gain.setValueAtTime(0, at);
+    g.gain.linearRampToValueAtTime(n.volume, at + 0.012);
+    g.gain.setValueAtTime(n.volume, at + Math.max(0.02, n.length - 0.04));
+    g.gain.linearRampToValueAtTime(0, at + n.length + 0.02);
+    o.connect(g).connect(this.organ);
+    o.start(at);
+    o.stop(at + n.length + 0.05);
   }
 
   suspend(): void {

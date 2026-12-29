@@ -356,7 +356,7 @@ function shoot(w: World, s: Skater, input: Input, oneTimer: boolean): void {
   const toNet = Math.atan2(line - p.y, CENTER_X - p.x);
   if (inFront && Math.abs(angleBetween(s.facing, toNet)) < SHOT.assistAngle) {
     // Left or right picks the corner. Nothing held picks a spot at random.
-    const pick = Math.abs(input.x) > 0.1 ? clamp(input.x * 1.5, -1, 1) : random(w) * 2 - 1;
+    const pick = Math.abs(input.x) > 0.1 ? clamp(input.x * 2.2, -1, 1) : random(w) * 2 - 1;
     const aim = pick * (NET.halfWidth - NET.postRadius - PUCK.radius - 1.5);
     angle = Math.atan2(line - p.y, CENTER_X + aim - p.x);
     w.shots[s.side]++;

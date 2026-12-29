@@ -154,6 +154,9 @@ export const MATCH = {
   autoSwitchWait: 0.7,
 };
 
+/** What each strength point above or below 3 is worth. */
+export const STRENGTH = { speed: 0.015, shot: 0.04, hits: 0.07, goalie: 0.19 };
+
 export const FIGHT = {
   /** Chance that a big hit starts one, and how many are allowed a period. */
   chance: 0.16,

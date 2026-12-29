@@ -1,3 +1,7 @@
+import { notesOf, LOSE, REST, RIFFS, THEME, WIN } from '../src/audio/music';
+import { TEAMS } from '../src/data/teams';
+import { Touch } from '../src/input/touch';
+import { layoutFor } from '../src/render/layout';
 import { describe, expect, it } from 'vitest';
 import { GOAL_PAUSE, MATCH, NET, RINK, STEP } from '../src/data/tuning';
 import { CENTER_X, CENTER_Y, crossesGoal, goalLineY } from '../src/sim/rink';
@@ -262,5 +266,78 @@ describe('a match', () => {
     });
     expect(clock - lost).toBeCloseTo(10, 0);
     expect(loser.x).toBeLessThan(RINK.width);
+  });
+});
+
+describe('teams', () => {
+  it('gives every team the same 12 points, 1 to 5 each', () => {
+    for (const t of Object.values(TEAMS)) {
+      const points = [t.speed, t.shot, t.hits, t.goalie];
+      expect(points.reduce((a, b) => a + b)).toBe(12);
+      expect(Math.min(...points)).toBeGreaterThanOrEqual(1);
+      expect(Math.max(...points)).toBeLessThanOrEqual(5);
+    }
+    expect(new Set(Object.values(TEAMS).map((t) => t.short)).size).toBe(8);
+  });
+});
+
+describe('music', () => {
+  it('keeps the parts of each tune the same length', () => {
+    for (const tune of [THEME, REST, WIN, LOSE, ...RIFFS]) {
+      const lengths = [tune.lead, tune.chords, tune.bass].filter((p) => p !== undefined).map((p) => p.split(' ').length);
+      expect(new Set(lengths).size, tune.lead).toBe(1);
+      const { notes } = notesOf(tune);
+      expect(notes.every((n) => n.hertz > 50 && n.hertz < 2000)).toBe(true);
+    }
+  });
+});
+
+describe('thumb controls', () => {
+  const none = { top: 0, right: 0, bottom: 0, left: 0 };
+  const sizes = [[390, 844, 3], [375, 667, 2], [360, 640, 3], [412, 915, 2.6], [844, 390, 3], [667, 375, 2], [768, 1024, 2], [320, 568, 2]] as const;
+
+  it('fits big, separate buttons on every phone', () => {
+    for (const [w, h, ratio] of sizes) {
+      const l = layoutFor(w, h, ratio, true, { top: 47, right: 0, bottom: 34, left: 0 });
+      const { b1, b2, stick, pause } = l.pads!;
+      const name = `${w}x${h}`;
+      for (const c of [b1, b2, stick]) {
+        expect(c.x - c.r, name).toBeGreaterThanOrEqual(0);
+        expect(c.x + c.r, name).toBeLessThanOrEqual(l.width);
+        expect(c.y + c.r, name).toBeLessThanOrEqual(l.height);
+        expect((c.r * 2) / l.unit, name).toBeGreaterThan(70);
+      }
+      expect(Math.hypot(b1.x - b2.x, b1.y - b2.y), name).toBeGreaterThan(b1.r + b2.r);
+      expect(stick.x + stick.r, name).toBeLessThan(b1.x - b1.r);
+      expect(pause.w / l.unit, name).toBeGreaterThan(43);
+    }
+  });
+
+  it('steers, shoots and passes at the same time', () => {
+    const l = layoutFor(390, 844, 3, true, none);
+    const pads = l.pads!;
+    const t = new Touch();
+    const out = { x: 0, y: 0, b1: false, b2: false };
+    t.down(1, 80, 700, pads, l.width / 2);
+    t.move(1, 80, 600, pads);
+    t.down(2, pads.b2.x, pads.b2.y, pads, l.width / 2);
+    t.read(out);
+    expect(out.y).toBeCloseTo(-1);
+    expect(out.b2).toBe(true);
+    expect(out.b1).toBe(false);
+    // A tap shorter than one step still counts once.
+    t.endStep();
+    t.up(2);
+    t.down(3, pads.b1.x, pads.b1.y, pads, l.width / 2);
+    t.up(3);
+    Object.assign(out, { b1: false, b2: false });
+    t.read(out);
+    expect([out.b1, out.b2]).toEqual([true, false]);
+    t.endStep();
+    expect(t.holding(1)).toBe(false);
+    // Turning right round needs only a short move, because the stick follows.
+    t.move(1, 80, 670, pads);
+    t.read(out);
+    expect(out.y).toBeCloseTo(1);
   });
 });

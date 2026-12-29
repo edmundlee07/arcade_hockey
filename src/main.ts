@@ -1,113 +1,241 @@
+import { LOSE, REST, RIFFS, THEME, WIN } from './audio/music';
 import { Sound } from './audio/sound';
+import type { SoundMode } from './audio/sound';
+import { TEAM_IDS } from './data/teams';
+import type { TeamId } from './data/teams';
 import { STEP } from './data/tuning';
 import type { Level } from './data/tuning';
-import { Keyboard, PLAYER_KEYS } from './input/keyboard';
-import { COMBOS, Renderer } from './render/renderer';
+import { ACTIONS, canUse, Keyboard, keyLabel, PLAYER_KEYS, setKeys } from './input/keyboard';
+import type { KeySet } from './input/keyboard';
+import { Touch } from './input/touch';
+import { combos, Renderer } from './render/renderer';
 import type { Overlay } from './render/renderer';
 import { createMatch, stepMatch } from './sim/match';
 import type { Match } from './sim/match';
 import type { Input, World } from './sim/types';
 import { createWorld, step } from './sim/world';
+import { load, save } from './store';
 
 type Mode = 'demo' | 'one' | 'two' | 'practice';
-const LEVEL_NAMES: readonly Level[] = ['easy', 'normal', 'hard'];
+type Side = 0 | 1;
+/** One line of a menu. `step` is set for lines that change with left and right. */
+interface Item { text: string; pick: () => void; step?: (by: -1 | 1) => void }
 
-const canvas = document.querySelector<HTMLCanvasElement>('#game')!;
-const renderer = new Renderer(canvas);
-const sound = new Sound();
-sound.muted = load('muted') === '1';
+const LEVEL_NAMES: readonly Level[] = ['easy', 'normal', 'hard'];
+const SOUND_MODES: readonly SoundMode[] = ['on', 'effects', 'off'];
 
 const seed = (): number => (Math.random() * 2 ** 32) >>> 0;
 const blank = (): Input => ({ x: 0, y: 0, b1: false, b2: false });
+const anyTeam = (not?: TeamId): TeamId => {
+  const list = TEAM_IDS.filter((t) => t !== not);
+  return list[Math.floor(Math.random() * list.length)]!;
+};
+const known = (id: string | null): TeamId | undefined => TEAM_IDS.find((t) => t === id);
+
+const sound = new Sound();
+sound.mode = SOUND_MODES.find((m) => m === load('sound')) ?? 'on';
 
 let mode: Mode = 'demo';
 let level: Level = LEVEL_NAMES.find((l) => l === load('level')) ?? 'easy';
-let match: Match | null = createMatch([false, false], 'normal', seed());
+let picks: [TeamId, TeamId] = [known(load('team')) ?? 'foghorns', 'hammers'];
+let match: Match | null = createMatch([false, false], 'normal', seed(), 'normal', ['foghorns', 'hammers']);
 let world: World = match!.world;
 const players: [Input, Input] = [blank(), blank()];
 const practiceInputs = [players[0]];
 
+const canvas = document.querySelector<HTMLCanvasElement>('#game')!;
+const renderer = new Renderer(canvas, match!.teams);
+const touch = new Touch();
+
 /** Tips already acted on, so each is only shown until it has been used. */
 let learned: { puck: boolean; chase: boolean }[] = [];
-let cameFrom: Overlay['screen'] = 'title';
 let menuIndex = 0;
+let items: Item[] = [];
+/** While keys are being changed: the ones chosen so far. */
+let newKeys: string[] | null = null;
+let riff = 0;
 
 const overlay: Overlay = {
-  screen: 'title', menu: null, muted: sound.muted, touch: false, hints: [null, null], soloSet: 0,
-  stats: null, held: new Set(), combosDone: [],
+  screen: 'title', menu: null, touch: matchMedia('(pointer: coarse)').matches, hints: [null, null], soloSet: 0,
+  stats: null, held: new Set(), combosDone: [], picks, two: false, asking: null,
 };
+renderer.setTouch(overlay.touch);
 const keys = new Keyboard(onKey);
 overlay.held = keys.held;
 showMenu();
 
-function menuItems(): string[] {
-  const audio = sound.muted ? 'SOUND: OFF' : 'SOUND: ON';
+// ------------------------------------------------------------------- menus
+
+function menuItems(): Item[] {
+  const audio: Item = {
+    text: { on: 'SOUND: ON', effects: 'SOUND: NO MUSIC', off: 'SOUND: OFF' }[sound.mode],
+    pick: nextSound,
+  };
+  const main: Item = { text: 'MAIN MENU', pick: () => start('demo') };
   switch (overlay.screen) {
-    case 'title': return [`1 PLAYER  < ${level.toUpperCase()} >`, '2 PLAYERS', 'PRACTICE', 'KEYBOARD TEST'];
-    case 'paused': return ['KEEP PLAYING', 'START AGAIN', audio, 'MAIN MENU'];
-    case 'over': return ['REMATCH', 'MAIN MENU'];
+    case 'title': return [
+      { text: overlay.touch ? 'PLAY' : '1 PLAYER', pick: () => openTeams(false) },
+      ...(overlay.touch ? [] : [{ text: '2 PLAYERS', pick: () => openTeams(true) }]),
+      { text: 'PRACTICE', pick: () => start('practice') },
+      ...(overlay.touch ? [] : [{ text: 'KEYS', pick: openKeys }]),
+      audio,
+    ];
+    case 'teams': {
+      const begin = () => start(overlay.two ? 'two' : 'one');
+      return [
+        { text: '', pick: begin, step: (by) => changeTeam(0, by) },
+        { text: '', pick: begin, step: (by) => changeTeam(1, by) },
+        ...(overlay.two ? [] : [{ text: `LEVEL  < ${level.toUpperCase()} >`, pick: begin, step: changeLevel }]),
+        { text: 'FACE OFF!', pick: begin },
+        { text: 'BACK', pick: () => go('title') },
+      ];
+    }
+    case 'paused': return [
+      { text: 'KEEP PLAYING', pick: () => go('play') },
+      { text: 'START AGAIN', pick: () => start(mode) },
+      audio,
+      main,
+    ];
+    case 'over': return [
+      { text: 'REMATCH', pick: () => start(mode) },
+      { text: 'CHANGE TEAMS', pick: () => {
+        const two = mode === 'two';
+        start('demo');
+        openTeams(two, false);
+      } },
+      main,
+    ];
     default: return [];
   }
 }
 
 function showMenu(): void {
-  const items = menuItems();
-  overlay.menu = items.length ? { items, index: menuIndex } : null;
+  items = menuItems();
+  menuIndex = Math.min(menuIndex, Math.max(0, items.length - 1));
+  overlay.menu = items.length ? { items: items.map((i) => i.text), index: menuIndex } : null;
 }
 
 function go(screen: Overlay['screen'], index = 0): void {
   overlay.screen = screen;
   menuIndex = index;
+  touch.clear();
+  if (screen === 'paused') sound.hush();
   showMenu();
 }
 
-function start(next: Mode): void {
-  mode = next;
-  match = next === 'practice' ? null
-    : createMatch([next !== 'demo', next === 'two'], next === 'demo' ? 'normal' : level, seed());
-  world = match ? match.world : createWorld([0], seed());
-  learned = [{ puck: false, chase: false }, { puck: false, chase: false }];
-  renderer.reset();
-  renderer.remember(world);
-  behind = 0;
-  go(next === 'demo' ? 'title' : 'play');
+function openTeams(two: boolean, fresh = true): void {
+  overlay.two = two;
+  if (fresh) picks = [picks[0], anyTeam(picks[0])];
+  overlay.picks = picks;
+  go('teams');
+  menuIndex = items.findIndex((i) => i.text === 'FACE OFF!');
+  showMenu();
+}
+
+function changeTeam(side: Side, by: -1 | 1): void {
+  const other = picks[side === 0 ? 1 : 0];
+  let at = TEAM_IDS.indexOf(picks[side]);
+  // Both sides in the same shirts would be chaos, so skip that one.
+  do at = (at + by + TEAM_IDS.length) % TEAM_IDS.length; while (TEAM_IDS[at] === other);
+  picks = picks.with(side, TEAM_IDS[at]!) as [TeamId, TeamId];
+  overlay.picks = picks;
+  if (side === 0) save('team', picks[0]);
+}
+
+function changeLevel(by: -1 | 1): void {
+  level = LEVEL_NAMES[(LEVEL_NAMES.indexOf(level) + by + 3) % 3]!;
+  save('level', level);
+}
+
+function nextSound(): void {
+  sound.setMode(SOUND_MODES[(SOUND_MODES.indexOf(sound.mode) + 1) % 3]!);
+  save('sound', sound.mode);
 }
 
 function choose(index: number): void {
   sound.tick(true);
-  switch (overlay.screen) {
-    case 'title':
-      if (index === 3) openKeyTest();
-      else start((['one', 'two', 'practice'] as const)[index]!);
-      break;
-    case 'paused':
-      if (index === 0) go('play');
-      else if (index === 1) start(mode);
-      else if (index === 2) toggleSound();
-      else start('demo');
-      break;
-    case 'over':
-      start(index === 0 ? mode : 'demo');
-      break;
-  }
-}
-
-function toggleSound(): void {
-  sound.setMuted(!sound.muted);
-  overlay.muted = sound.muted;
-  save('muted', sound.muted ? '1' : '0');
+  items[index]?.pick();
   showMenu();
 }
 
-function openKeyTest(): void {
-  cameFrom = overlay.screen;
-  overlay.combosDone = COMBOS.map(() => false);
+function nudge(index: number, by: -1 | 1): void {
+  const change = items[index]?.step;
+  if (!change) return;
+  change(by);
+  sound.tick();
+  showMenu();
+}
+
+// ------------------------------------------------------------ changing keys
+
+function openKeys(): void {
+  overlay.combosDone = combos().map(() => false);
+  newKeys = overlay.asking = null;
   go('keys');
+}
+
+function askForKey(): void {
+  const n = newKeys!.length;
+  if (n === ACTIONS.length * 2) {
+    const set = (from: number) =>
+      Object.fromEntries(ACTIONS.map((a, i) => [a, newKeys![from + i]])) as unknown as KeySet;
+    setKeys([set(0), set(ACTIONS.length)]);
+    openKeys();
+    return;
+  }
+  const what = { up: 'UP', left: 'LEFT', down: 'DOWN', right: 'RIGHT', b2: 'SHOOT AND HIT', b1: 'PASS AND SWITCH' }[ACTIONS[n % ACTIONS.length]!];
+  overlay.asking = `PLAYER ${n < ACTIONS.length ? 1 : 2}: PRESS THE KEY FOR ${what}`;
+}
+
+function onKeysScreen(code: string): void {
+  if (newKeys) {
+    if (code === 'Escape') openKeys();
+    else if (canUse(code) && !newKeys.includes(code)) {
+      newKeys.push(code);
+      sound.tick(true);
+      askForKey();
+    }
+    return;
+  }
+  combos().forEach((combo, i) => {
+    if (combo.every((c) => keys.held.has(c))) overlay.combosDone = overlay.combosDone.with(i, true);
+  });
+  if (code === 'Enter') {
+    newKeys = [];
+    askForKey();
+  } else if (code === 'Delete' || code === 'Backspace') {
+    setKeys(null);
+    openKeys();
+  } else if (code === 'Escape') go('title', 3);
+}
+
+// ------------------------------------------------------------------ playing
+
+function start(next: Mode): void {
+  mode = next;
+  const demo = next === 'demo';
+  const first = demo ? anyTeam() : picks[0];
+  const teams: [TeamId, TeamId] = [first, demo ? anyTeam(first) : picks[1]];
+  match = next === 'practice' ? null
+    : createMatch([!demo, next === 'two'], demo ? 'normal' : level, seed(), demo ? 'normal' : level, teams);
+  world = match ? match.world : createWorld([0], seed());
+  learned = [{ puck: false, chase: false }, { puck: false, chase: false }];
+  sound.hush();
+  renderer.setTeams(teams);
+  renderer.reset();
+  renderer.remember(world);
+  behind = 0;
+  go(demo ? 'title' : 'play');
 }
 
 function onKey(code: string): void {
   sound.start();
-  if (code === 'KeyM') return toggleSound();
+  setTouch(false);
+  if (overlay.screen === 'keys') return onKeysScreen(code);
+  if (code === 'KeyM') {
+    nextSound();
+    return showMenu();
+  }
   if (code === 'KeyI') {
     overlay.stats = overlay.stats ? null : { fps: 0, ms: 0 };
     return;
@@ -118,32 +246,34 @@ function onKey(code: string): void {
     for (const set of [0, 1] as const) if (Object.values(PLAYER_KEYS[set]).includes(code)) overlay.soloSet = set;
     return;
   }
-  if (overlay.screen === 'keys') {
-    COMBOS.forEach((combo, i) => {
-      if (combo.every((c) => keys.held.has(c))) overlay.combosDone = overlay.combosDone.with(i, true);
-    });
-    if (code === 'Escape') go(cameFrom, 3);
-    return;
-  }
   // Everything else is a menu.
-  const count = overlay.menu?.items.length ?? 0;
+  const picking = overlay.screen === 'teams';
   const move = code === 'ArrowDown' || code === 'KeyS' ? 1 : code === 'ArrowUp' || code === 'KeyW' ? -1 : 0;
   const side = code === 'ArrowRight' || code === 'KeyD' ? 1 : code === 'ArrowLeft' || code === 'KeyA' ? -1 : 0;
   if (move) {
-    menuIndex = (menuIndex + move + count) % count;
+    do menuIndex = (menuIndex + move + items.length) % items.length;
+    while (picking && overlay.two && menuIndex < 2);
     sound.tick();
     showMenu();
-  } else if (side && overlay.screen === 'title' && menuIndex === 0) {
-    level = LEVEL_NAMES[(LEVEL_NAMES.indexOf(level) + side + 3) % 3]!;
-    save('level', level);
-    sound.tick();
-    showMenu();
-  } else if (code === 'Enter' || code === 'Space') choose(menuIndex);
+  } else if (side && picking && overlay.two) nudge(code.startsWith('Arrow') ? 1 : 0, side);
+  else if (side) nudge(items[menuIndex]?.step ? menuIndex : 0, side);
+  else if (code === 'Enter' || code === 'Space') choose(menuIndex);
   else if (pause && overlay.screen === 'paused') go('play');
+  else if (pause && picking) go('title');
+}
+
+/** Shows thumb controls or key hints, whichever was used last. */
+function setTouch(on: boolean): void {
+  if (overlay.touch === on) return;
+  overlay.touch = on;
+  touch.clear();
+  renderer.setTouch(on);
+  showMenu();
 }
 
 function away(): void {
   if (overlay.screen === 'play') go('paused');
+  touch.clear();
   sound.suspend();
 }
 addEventListener('blur', away);
@@ -151,49 +281,103 @@ document.addEventListener('visibilitychange', () => {
   if (document.hidden) away();
 });
 addEventListener('resize', () => renderer.resize());
-canvas.addEventListener('pointermove', (e) => {
-  const at = renderer.menuAt(e.clientX, e.clientY);
-  canvas.style.cursor = at < 0 ? '' : 'pointer';
-  if (at >= 0 && at !== menuIndex && e.pointerType !== 'touch') {
-    menuIndex = at;
-    showMenu();
-  }
-});
+
 canvas.addEventListener('pointerdown', (e) => {
   canvas.focus();
-  if (e.pointerType === 'touch') {
-    // No thumb controls yet, but a tap shows how fast it runs on this phone.
-    if (overlay.touch) overlay.stats = overlay.stats ? null : { fps: 0, ms: 0 };
-    overlay.touch = true;
+  sound.start();
+  setTouch(e.pointerType === 'touch');
+  if (overlay.screen === 'play') {
+    const { pads, width } = renderer.layout;
+    if (!pads) return;
+    const [x, y] = renderer.toGame(e.clientX, e.clientY);
+    const p = pads.pause;
+    if (x >= p.x && y < p.y + p.h) go('paused');
+    // In a fight the whole screen is the button.
+    else touch.down(e.pointerId, world.phase === 'fight' ? pads.b2.x : x, world.phase === 'fight' ? pads.b2.y : y, pads, width / 2);
     return;
   }
-  sound.start();
-  const at = renderer.menuAt(e.clientX, e.clientY);
-  if (at >= 0) choose(at);
+  if (overlay.screen === 'keys') return go('title');
+  highlight(e);
 });
+canvas.addEventListener('pointermove', (e) => {
+  if (overlay.screen === 'play') {
+    const { pads } = renderer.layout;
+    if (pads && world.phase !== 'fight') touch.move(e.pointerId, ...renderer.toGame(e.clientX, e.clientY), pads);
+    return;
+  }
+  if (e.pointerType !== 'touch') highlight(e);
+});
+canvas.addEventListener('pointerup', (e) => {
+  // Phones only allow sound once a finger lifts.
+  sound.start();
+  touch.up(e.pointerId);
+  const tap = renderer.tapAt(e.clientX, e.clientY);
+  // Only counts if the finger went down on the same line.
+  if (!tap || pressed !== `${overlay.screen}${tap.item}`) return;
+  pressed = '';
+  if (tap.dir) nudge(tap.item, tap.dir);
+  else choose(tap.item);
+});
+canvas.addEventListener('pointercancel', (e) => touch.up(e.pointerId));
+// Stops long presses and double taps from selecting or zooming the picture.
+canvas.addEventListener('touchstart', (e) => e.preventDefault(), { passive: false });
+canvas.addEventListener('contextmenu', (e) => e.preventDefault());
+
+let pressed = '';
+function highlight(e: PointerEvent): void {
+  const tap = renderer.tapAt(e.clientX, e.clientY);
+  if (e.type === 'pointerdown') pressed = tap ? `${overlay.screen}${tap.item}` : '';
+  canvas.style.cursor = tap ? 'pointer' : '';
+  // On a phone, changing a team leaves the start button lit.
+  if (!tap || tap.item === menuIndex || (tap.dir && e.pointerType === 'touch')) return;
+  menuIndex = tap.item;
+  showMenu();
+}
 
 function tick(): void {
   if (mode === 'two') {
     keys.read([PLAYER_KEYS[0]], players[0]);
     keys.read([PLAYER_KEYS[1]], players[1]);
-  } else if (mode !== 'demo') keys.read(PLAYER_KEYS, players[0]);
+  } else if (mode !== 'demo') {
+    keys.read(PLAYER_KEYS, players[0]);
+    touch.read(players[0]);
+  }
   renderer.aim[0] = players[0].x;
   renderer.aim[1] = players[1].x;
 
+  const before = world.phase;
   renderer.remember(world);
   if (match) stepMatch(match, players);
   else step(world, practiceInputs);
   keys.endStep();
+  touch.endStep();
   renderer.skate(world, match ? match.inputs : practiceInputs);
   const solo = mode === 'one';
   for (const e of world.events) {
     renderer.onEvent(e);
-    if (mode !== 'demo') sound.play(e, !solo || e.side !== 1);
+    if (mode === 'demo') continue;
+    sound.play(e, !solo || e.side !== 1);
+    if (overlay.touch && e.type in BUZZ) navigator.vibrate?.(BUZZ[e.type]!);
   }
-  if (mode !== 'demo') teach();
-  if (match && world.phase === 'over') {
-    if (mode === 'demo') start('demo');
-    else if (overlay.screen === 'play') go('over');
+  if (mode === 'demo') {
+    if (world.phase === 'over') start('demo');
+    return;
+  }
+  if (world.phase !== before) stoppage(before);
+  teach();
+  if (match && world.phase === 'over' && overlay.screen === 'play') go('over');
+}
+
+/** A short buzz for the big moments, on phones that can. */
+const BUZZ: Record<string, number> = { hit: 35, goal: 90, punch: 12, post: 20, gloves: 40 };
+
+/** The organ fills the gaps between plays. */
+function stoppage(before: World['phase']): void {
+  if (world.phase === 'break') sound.music(REST);
+  else if (world.phase === 'lineup' && before !== 'break') sound.music(RIFFS[riff++ % RIFFS.length]!);
+  else if (world.phase === 'over') {
+    const won = mode === 'two' || world.score[0] > world.score[1];
+    sound.music(won ? WIN : LOSE);
   }
 }
 
@@ -202,20 +386,20 @@ function teach(): void {
   for (const side of [0, 1] as const) {
     const me = match ? match.control[side] : side === 0 ? 0 : -1;
     const input = players[side];
-    const known = learned[side]!;
+    const used = learned[side]!;
     if (me < 0 || !(match ? match.people[side] : true)) {
       overlay.hints = overlay.hints.with(side, null) as [string | null, string | null];
       continue;
     }
     const k = PLAYER_KEYS[mode === 'two' ? side : overlay.soloSet];
-    const [b1, b2] = [k.b1.slice(3), k.b2.slice(3)];
+    const [b1, b2] = [keyLabel(k.b1), keyLabel(k.b2)];
     const has = world.puck.owner === me;
     let tip: string | null = null;
     if (world.phase === 'play') {
-      if (has && input.b2) known.puck = true;
-      if (!has && match && input.b1) known.chase = true;
-      if (has && !known.puck) tip = match ? `${b2} SHOOT   ${b1} PASS` : `${b2} SHOOT - HOLD FOR POWER`;
-      else if (!has && match && !known.chase) tip = `${b1} SWITCH PLAYER   ${b2} HIT`;
+      if (has && input.b2) used.puck = true;
+      if (!has && match && input.b1) used.chase = true;
+      if (has && !used.puck) tip = overlay.touch ? 'HOLD SHOOT FOR POWER' : match ? `${b2} SHOOT   ${b1} PASS` : `${b2} SHOOT - HOLD FOR POWER`;
+      else if (!has && match && !used.chase && !overlay.touch) tip = `${b1} SWITCH PLAYER   ${b2} HIT`;
     }
     overlay.hints = overlay.hints.with(side, tip) as [string | null, string | null];
   }
@@ -234,7 +418,8 @@ function frame(now: number): void {
   const dt = Math.min(0.25, Math.max(0, (now - last) / 1000));
   last = now;
   const begin = performance.now();
-  const moving = () => overlay.screen === 'play' || overlay.screen === 'title';
+  // A match between computer players carries on behind the first menus.
+  const moving = () => overlay.screen === 'play' || (mode === 'demo' && overlay.screen !== 'keys');
   const running = moving();
   if (running) {
     behind += dt;
@@ -243,7 +428,9 @@ function frame(now: number): void {
       tick();
     }
   }
-  renderer.draw(world, match, Math.min(1, behind / STEP), running ? dt : 0, overlay);
+  if (overlay.screen === 'title' || overlay.screen === 'teams') sound.music(THEME, true);
+  sound.update();
+  renderer.draw(world, match, Math.min(1, behind / STEP), running ? dt : 0, overlay, touch);
   measure(now, performance.now() - begin);
 }
 
@@ -260,20 +447,11 @@ function measure(now: number, ms: number): void {
   since = now;
 }
 
-function load(key: string): string | null {
-  try {
-    return localStorage.getItem(`arcade-hockey-${key}`);
-  } catch {
-    return null;
-  }
-}
-
-function save(key: string, value: string): void {
-  try {
-    localStorage.setItem(`arcade-hockey-${key}`, value);
-  } catch {
-    // Private browsing: the setting just won't be remembered.
-  }
+// Lets the game open without a connection once it is on a home screen.
+if (import.meta.env.PROD && location.protocol === 'https:') {
+  navigator.serviceWorker?.register('./sw.js').catch(() => {
+    // Not hosted on its own site: it just won't work offline.
+  });
 }
 
 renderer.remember(world);

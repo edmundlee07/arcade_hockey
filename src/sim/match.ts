@@ -1,5 +1,7 @@
 import { thinkAll } from '../ai/players';
-import { FIGHT, LEVELS, MATCH, RINK, STEP } from '../data/tuning';
+import { kitOf } from '../data/teams';
+import type { TeamId } from '../data/teams';
+import { FIGHT, LEVELS, MATCH, RINK, STEP, STRENGTH } from '../data/tuning';
 import type { Level } from '../data/tuning';
 import { CENTER_X, CENTER_Y } from './rink';
 import type { Input, Side, World } from './types';
@@ -29,6 +31,7 @@ export interface Match {
   /** Which sides are played by a person. */
   people: readonly [boolean, boolean];
   levels: readonly [Level, Level];
+  teams: readonly [TeamId, TeamId];
   /** The skater each side is controlling, or -1 for the computer. */
   control: [number, number];
   switchWait: [number, number];
@@ -57,18 +60,27 @@ const LINEUP = [[0, 23], [-66, 42], [66, 42]] as const;
 
 export function createMatch(
   people: readonly [boolean, boolean], level: Level, seed: number, against: Level = level,
+  teams: readonly [TeamId, TeamId] = ['foghorns', 'foghorns'],
 ): Match {
   const world = createWorld([0, 0, 0, 1, 1, 1], seed);
   // A person's teammates are always decent, whatever the difficulty.
   const levels = [people[0] ? 'normal' : against, people[1] ? 'normal' : level] as const;
   const m: Match = {
-    world, period: 1, clock: MATCH.periodTime, people, levels,
+    world, period: 1, clock: MATCH.periodTime, people, levels, teams,
     control: [-1, -1], switchWait: [0, 0], early: [0, 0], react: [0, 0], oneTimers: [0, 0], hits: [0, 0],
     centre: [0, 3], fight: null, fightsLeft: FIGHT.perPeriod, brewing: null,
     inputs: world.skaters.map(() => ({ x: 0, y: 0, b1: false, b2: false })),
   };
   for (const s of world.skaters) s.speed = people[s.side] ? 1 : LEVELS[levels[s.side]].speed;
   for (const g of world.goalies) g.quick = people[g.side] ? (people[0] && people[1] ? 1 : LEVELS[level].yourGoalie) : LEVELS[levels[g.side]].goalie;
+  const bonus = (points: number, each: number) => 1 + (points - 3) * each;
+  for (const s of world.skaters) {
+    const team = kitOf(teams[s.side]);
+    s.speed *= bonus(team.speed, STRENGTH.speed);
+    s.shot = bonus(team.shot, STRENGTH.shot);
+    s.might = bonus(team.hits, STRENGTH.hits);
+  }
+  for (const g of world.goalies) g.quick *= bonus(kitOf(teams[g.side]).goalie, STRENGTH.goalie);
   lineUp(m, MATCH.opening);
   return m;
 }
