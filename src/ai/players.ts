@@ -95,8 +95,8 @@ function carry(w: World, index: number, me: Skater, level: Skill, input: Input):
   if (often(w, 0.7) || Math.abs(me.lane) < 0.05) me.lane = random(w) * 2 - 1;
 
   // Ahead of the net, cut towards the far side. Behind it, come back out.
-  if (depth < 12) head(input, me, CENTER_X + Math.sign(off || 1) * 80, line + out * 60);
-  else if (depth > 130) head(input, me, CENTER_X + me.lane * 105, line + out * 95);
+  if (depth < 12) head(input, me, CENTER_X + Math.sign(off || 1) * 95, line + out * 62);
+  else if (depth > 130) head(input, me, CENTER_X + me.lane * 145, line + out * 105);
   else head(input, me, CENTER_X - Math.sign(off || 1) * 28, line + out * 48);
 
   // Lean away from anyone close and in the way.
@@ -110,7 +110,7 @@ function carry(w: World, index: number, me: Skater, level: Skill, input: Input):
   if (me.x < room) input.x = Math.max(input.x, 0.4);
   if (me.x > RINK.width - room) input.x = Math.min(input.x, -0.4);
 
-  if (depth > 16 && depth < 120 && Math.abs(off) < 90) {
+  if (depth > 16 && depth < 120 && Math.abs(off) < 105) {
     const close = Math.max(0.08, 1 - depth / 110);
     const angle = 1 - Math.abs(off) / 130;
     const open = Math.abs(goalie.x - CENTER_X) / 10;
@@ -136,7 +136,7 @@ function carry(w: World, index: number, me: Skater, level: Skill, input: Input):
     const mateDepth = (mate.y - line) * out;
     if (mateDepth < 14) return;
     const gain = (depth - mateDepth) / 130 + (Math.min(gap, 80) - Math.min(d, 80)) / 60
-      + (mateDepth < 110 && Math.abs(mate.x - CENTER_X) < 80 ? (depth < 170 ? 1.3 : 0.4) : 0);
+      + (mateDepth < 110 && Math.abs(mate.x - CENTER_X) < 80 ? (depth < 210 ? 1.3 : 0.4) : 0);
     if (gain > bestGain) {
       best = i;
       bestGain = gain;
@@ -184,12 +184,12 @@ function support(w: World, index: number, me: Skater, team: readonly number[], i
   let x: number;
   let y: number;
   if (first) {
-    const ahead = clamp(puckDepth - 95, 48, 420);
-    x = CENTER_X + across * (puckDepth < 170 ? 46 : 85);
+    const ahead = clamp(puckDepth - 115, 48, 560);
+    x = CENTER_X + across * (puckDepth < 200 ? 55 : 125);
     y = line + out * ahead;
   } else {
     x = CENTER_X + across * -20;
-    y = line + out * clamp(puckDepth + 70, 135, 520);
+    y = line + out * clamp(puckDepth + 80, 150, 700);
   }
   // Drift off anyone standing in the way of a pass.
   const { foe, d } = nearestFoe(w, x, y, me.side);
@@ -205,7 +205,7 @@ function defend(w: World, me: Skater, rank: number, theirs: boolean, helper: boo
   const near = Math.hypot(p.x - me.x, p.y - me.y);
 
   // Close to our own net, a computer teammate helps a person chase.
-  const helping = rank === 1 && helper && (p.y - line) * out < 210;
+  const helping = rank === 1 && helper && (p.y - line) * out < 260;
   if (rank === 0 || helping || (!theirs && near < 60)) {
     if (p.heldBy >= 0) {
       head(input, me, CENTER_X + (me.x > CENTER_X ? 60 : -60), line + out * 220, 30);
@@ -240,7 +240,7 @@ function defend(w: World, me: Skater, rank: number, theirs: boolean, helper: boo
   }
   // In front of our net when the puck is near it, further out when it isn't.
   const puckDepth = (p.y - line) * out;
-  const up = clamp(puckDepth * 0.5, 40, rank === 1 ? 330 : 230);
+  const up = clamp(puckDepth * 0.5, 40, rank === 1 ? 430 : 300);
   const x = CENTER_X + (p.x - CENTER_X) * (rank === 1 ? -0.45 : 0.35);
   head(input, me, x, line + out * up, 24);
 }

@@ -8,8 +8,8 @@ import type { Fight, Match } from '../sim/match';
 import { CENTER_X, CENTER_Y, clamp, goalLineY, outward } from '../sim/rink';
 import { active } from '../sim/world';
 import type { GameEvent, Goalie, Input, Side, Skater, World } from '../sim/types';
-import { Camera } from './camera';
-import type { Shot } from './camera';
+import { lampY, LAMP } from './arena';
+import { Camera, dotsFor } from './camera';
 import { Effects } from './effects';
 import { Brawl, CARD, CARD_FOOT, Pose, portrait, rgb, Save } from './figure';
 import { layoutFor } from './layout';
@@ -75,9 +75,12 @@ export class Renderer {
 
   private readonly g: CanvasRenderingContext2D;
   private readonly stage: Stage;
-  /** Dots of 3D picture for each game pixel. */
-  private sharp = 1.25;
   private readonly cam = new Camera();
+  /** The camera for the small picture in the corner. */
+  private readonly closeCam = new Camera();
+  /** Screen pixels in one dot, and where the rink picture is, in game pixels. */
+  private dot = 1;
+  private pic: Rect = { x: 0, y: 0, w: 1, h: 1 };
   private shake = 0;
   private goalFlash = 0;
   private cheer = 0;
@@ -125,8 +128,6 @@ export class Renderer {
   simplify(): void {
     this.effects.enabled = false;
     this.stage.fancy = false;
-    this.sharp = 1;
-    this.stage.fit(this.view.w, this.view.h);
   }
 
   setTouch(touch: boolean): void {
@@ -140,21 +141,41 @@ export class Renderer {
     this.layout = layoutFor(box.width || innerWidth, box.height || innerHeight, devicePixelRatio || 1, this.touch, safeArea());
     const { width, height, detail, crisp } = this.layout;
     this.full = { x: 0, y: 0, w: width, h: height };
-    for (const c of [this.canvas, this.rink]) {
-      c.width = width * detail;
-      c.height = height * detail;
-      c.style.imageRendering = crisp ? 'pixelated' : 'auto';
-    }
+    this.canvas.width = width * detail;
+    this.canvas.height = height * detail;
+    this.canvas.style.imageRendering = crisp ? 'pixelated' : 'auto';
+    // The rink has one canvas pixel for each screen pixel, so its dots are all square.
+    this.rink.width = Math.round((box.width || innerWidth) * (devicePixelRatio || 1));
+    this.rink.height = Math.round((box.height || innerHeight) * (devicePixelRatio || 1));
     this.g.setTransform(detail, 0, 0, detail, 0, 0);
     this.g.imageSmoothingEnabled = false;
     this.look(this.menus ? this.full : this.layout.view);
   }
 
-  /** Points the 3D picture at a part of the screen. */
+  /** Points the rink picture at a part of the screen. */
   private look(view: Rect): void {
     this.view = view;
-    this.stage.fit(view.w * this.sharp, view.h * this.sharp);
-    this.cam.fit(view.w, view.h);
+    const { scale } = this.layout;
+    const dots = dotsFor(view.w * scale, view.h * scale);
+    this.dot = dots.size;
+    this.pic = { x: view.x, y: view.y, w: (dots.width * dots.size) / scale, h: (dots.height * dots.size) / scale };
+    this.stage.fit(dots.width, dots.height);
+    this.cam.fit(dots.width, dots.height);
+    this.closeCam.fit(INSET.w, INSET.h);
+  }
+
+  /** The corner picture's place, in game pixels. */
+  private get inset(): Rect {
+    const k = this.dot / this.layout.scale;
+    const { inset, upright } = this.layout;
+    return { x: this.view.x + 12 + inset.left, y: this.view.y + 12 + (upright ? 0 : inset.top), w: INSET.w * k, h: INSET.h * k };
+  }
+
+  /** Draws one camera's picture. `at` is in game pixels; its size follows from the dots. */
+  private shoot(cam: Camera, at: { x: number; y: number }): void {
+    const { scale } = this.layout;
+    const [w, h] = [cam.width * this.dot, cam.height * this.dot];
+    this.stage.render(cam, this.clock, Math.min(1, this.cheer), [Math.round(at.x * scale), this.rink.height - Math.round(at.y * scale) - h, w, h]);
   }
 
   /** Turns a position on the page into game pixels. */
@@ -256,13 +277,14 @@ export class Renderer {
     const guards = w.goalies.map((q, i) => mix(this.prevGoalies[i]!, q, blend));
     this.direct(w, m, puck, spots, dt, o);
     this.stage.begin();
+    this.stage.puckAt[0] = puck.x;
+    this.stage.puckAt[1] = puck.y;
     this.addPlayers(w, m, puck, spots, guards, dt, o);
     this.effects.draw(this.stage.bits);
-    const { detail } = layout;
-    this.stage.render(this.cam, this.clock, Math.min(1, this.cheer),
-      [view.x * detail, (layout.height - view.y - view.h) * detail, view.w * detail, view.h * detail]);
+    this.shoot(this.cam, view);
 
     g.clearRect(0, 0, layout.width, layout.height);
+    if (!menus && o.screen === 'play' && this.stage.fancy) this.drawInset(w, m, spots, puck);
     if (!menus) {
       g.fillStyle = C.surround;
       if (view.y > 0) g.fillRect(0, 0, layout.width, view.y);
@@ -280,51 +302,51 @@ export class Renderer {
     if (o.screen === 'play' && layout.pads) this.drawPads(w, m, touch);
   }
 
-  /** Chooses the camera's shot, like a television director. */
+  /** Points the main camera: at the play, or right up close for a fight. */
   private direct(w: World, m: Match | null, puck: Spot, spots: readonly Spot[], dt: number, o: Overlay): void {
     const { cam } = this;
     const people = m ? m.people : [true, false];
-    const both = people[0]! && people[1]!;
+    const phase = m?.fight ? 'fight' : w.phase;
+    if (phase === 'lineup' && phase !== this.lastPhase) cam.cut();
+    this.lastPhase = phase;
+    const rattle = this.calm.matches || o.screen === 'paused' ? 0 : this.shake * (m?.fight ? 0.25 : 0.5);
+    const [dx, dy] = [(Math.random() * 2 - 1) * rattle, (Math.random() * 2 - 1) * rattle];
+    if (m?.fight) {
+      const at = this.ring(w, m.fight);
+      const intro = m.fight.stage === 'intro' ? m.fight.time * 8 : 0;
+      const tall = Math.max(38, (44 * cam.height) / cam.width) + intro;
+      cam.closeup({ x: at.x + m.fight.bar * 5, y: at.y, z: 21, tall, pitch: 0.16, yaw: Math.sin(this.clock * 0.9) * 0.12 }, dx, dy);
+      return;
+    }
     const me = spots[m ? Math.max(0, m.control[0]) : 0]!;
     // With one person, keep them in mind. With two, the puck is the only fair target.
-    const share = both || !people[0] ? 0 : 0.25;
+    const share = (people[0] && people[1]) || !people[0] ? 0 : 0.25;
     const lead = clamp(w.puck.vy * 0.22, -50, 50);
-    let want: Shot = cam.playing(puck.x + (me.x - puck.x) * share, puck.y + (me.y - puck.y) * share + lead, both ? 1.1 : 1);
-    let speed = 4.5;
-    const phase = m?.fight ? 'fight' : w.phase;
-    const cut = phase !== this.lastPhase && (phase === 'lineup' || phase === 'fight');
-    this.lastPhase = phase;
+    cam.track(puck.x + (me.x - puck.x) * share, puck.y + (me.y - puck.y) * share + lead, 4.5, dt, dx, dy);
+  }
 
-    if (this.calm.matches && phase !== 'fight') {
-      // Fewer camera moves for people who find them uncomfortable.
-    } else if (this.menus || phase === 'over') {
-      const swing = Math.sin(this.menuClock * 0.13);
-      want = { x: CENTER_X, y: CENTER_Y + 40 + (puck.y - CENTER_Y) * 0.35, z: 10, far: 0.95, pitch: 0.4, yaw: swing * 0.6, lens: 1 };
-      speed = 1.2;
-    } else if (m?.fight) {
-      const at = this.ring(w, m.fight);
-      const t = m.fight.time;
-      want = { x: at.x + m.fight.bar * 5, y: at.y, z: 21, far: m.fight.stage === 'intro' ? 0.27 + t * 0.06 : 0.27, pitch: 0.16, yaw: Math.sin(this.clock * 0.9) * 0.12, lens: 1 };
-      speed = 6;
-    } else if (phase === 'goal') {
+  /** The small framed close-up: the two centres before a face-off, or the scorer. */
+  private drawInset(w: World, m: Match | null, spots: readonly Spot[], puck: Spot): void {
+    const { closeCam } = this;
+    const r = this.inset;
+    let name = '';
+    if (m && (w.phase === 'lineup' || w.phase === 'drop')) {
+      const push = Math.min(1, w.phaseTime / 2) * 4;
+      closeCam.closeup({ x: CENTER_X, y: CENTER_Y, z: 20, tall: 35 - push, pitch: 0.42, yaw: 0.75 });
+      name = 'FACE OFF';
+    } else if (w.phase === 'goal' && this.goalFlash < 0.7) {
       if (this.hero < 0) this.hero = nearest(w, this.scored, puck);
       const at = spots[this.hero]!;
-      const round = this.goalFlash > 0 ? 0.25 : 0.5;
-      // Aimed above the scorer's head, so the banner doesn't cover them, and from
-      // the middle of the ice, so the boards don't either.
-      want = { x: at.x, y: at.y, z: this.layout.upright ? 46 : 58, far: 0.42, pitch: 0.27, yaw: (at.x < CENTER_X ? -1 : 1) * round, lens: 1 };
-      speed = 4.5;
-    } else if (phase === 'lineup' || phase === 'drop') {
-      want = cam.playing(CENTER_X, CENTER_Y, 0.72 + Math.min(1.5, w.phaseTime) * 0.12);
-      speed = 3;
-    } else if (phase === 'break') {
-      want = { x: CENTER_X, y: CENTER_Y, z: 10, far: 1.05, pitch: 0.42, yaw: Math.sin(this.clock * 0.5) * 0.5, lens: 1 };
-      speed = 1.5;
-    }
-    if (cut) cam.cut();
-    if (o.screen !== 'paused') cam.follow(want, speed, dt);
-    const rattle = this.calm.matches || o.screen === 'paused' ? 0 : this.shake * (m?.fight ? 0.25 : 0.8);
-    cam.aim((Math.random() * 2 - 1) * rattle, (Math.random() * 2 - 1) * rattle);
+      closeCam.closeup({ x: at.x, y: at.y, z: 27, tall: 36, pitch: 0.2, yaw: (at.x < CENTER_X ? -1 : 1) * 0.35 });
+      name = 'GOAL';
+    } else return;
+    this.shoot(closeCam, r);
+    const { g } = this;
+    this.bevel(r);
+    const wide = textWidth(name) + 8;
+    g.fillStyle = C.panel;
+    g.fillRect(r.x, r.y + r.h - 12, wide, 12);
+    drawText(g, name, r.x + 4, r.y + r.h - 9, C.gold);
   }
 
   /** Where a fight takes place: between the two, but away from the boards. */
@@ -356,8 +378,7 @@ export class Renderer {
       const upright = s.down <= 0;
       stage.add(figures.skater(this.poseOf(w, s, i, dt)), s.side, p.x, p.y, 0, s.facing, upright ? lean.x : 0, upright ? lean.y : 0);
       if (control[s.side] === i && active(s) && !this.menus && !f) {
-        marks.ring(p.x, p.y, 15, WHITE, 1);
-        marks.ring(p.x, p.y, 13.5, s.burstWait > 0 ? GREY : unit(plate(this.kits[s.side])), 1);
+        marks.star(p.x, p.y, 21, s.burstWait > 0 ? GREY : unit(plate(this.kits[s.side])));
         if (s.charge > SHOT.tapTime) this.markAim(s, puck, this.aim[s.side]!);
       }
     });
@@ -367,12 +388,13 @@ export class Renderer {
       stage.add(figures.goalie(pose), q.side, p.x, p.y, 0, angle);
     });
     if (f && at) this.addFight(f, at);
-    else if (w.puck.z < 60) stage.add(figures.puck, 0, puck.x, puck.y, w.puck.z, 0, 0, 0, 1.15);
-    if (this.cheer > 0 && this.scored === 0 && o.screen !== 'paused') {
-      // The goal lamp behind the far net. The near one is behind the camera.
-      const pulse = this.calm.matches ? 0.8 : 0.6 + 0.4 * Math.sin(this.clock * 9);
-      bits.glow(CENTER_X, 4, 52, 40, RED, pulse);
-      bits.dot(CENTER_X, 4, 50, 3.5, RED, 1);
+    else if (w.puck.z < 60) stage.add(figures.puck, 0, puck.x, puck.y, w.puck.z, 0, 0, 0, 1.05);
+    if (this.cheer > 0 && o.screen !== 'paused') {
+      // The goal lamp behind the net that was scored on.
+      const y = lampY(this.scored === 0 ? 1 : 0);
+      const lit = this.calm.matches || Math.floor(this.clock * 6) % 2 === 0;
+      if (lit) bits.glow(CENTER_X, y, LAMP, 26, RED, 1);
+      bits.dot(CENTER_X, y, LAMP, 4, RED, 1);
     }
   }
 
@@ -457,10 +479,10 @@ export class Renderer {
   /** Where a point on the rink is on the screen, in game pixels. */
   private onScreen(x: number, y: number, z: number): [number, number] {
     this.cam.project(x, y, z, this.spot);
-    const { view } = this;
-    return [view.x + ((this.spot[0] + 1) / 2) * view.w, view.y + ((1 - this.spot[1]) / 2) * view.h];
+    const { pic } = this;
+    return [pic.x + ((this.spot[0] + 1) / 2) * pic.w, pic.y + ((1 - this.spot[1]) / 2) * pic.h];
   }
-  private readonly spot: [number, number, number] = [0, 0, 0];
+  private readonly spot: [number, number] = [0, 0];
 
   /** Arrows, power bars and tips that belong to a player but are always readable. */
   private drawTags(w: World, m: Match | null, spots: readonly Spot[], o: Overlay): void {
@@ -488,7 +510,7 @@ export class Renderer {
   /** Arrow over a person's player, or at the edge if they're out of view. */
   private pointer(at: Spot, side: Side, m: Match | null): void {
     const { g, view } = this;
-    const [hx, hy] = this.onScreen(at.x, at.y, 44);
+    const [hx, hy] = this.onScreen(at.x, at.y, 54);
     const [, foot] = this.onScreen(at.x, at.y, 0);
     const x = Math.round(clamp(hx, view.x + 10, view.x + view.w - 10));
     let y = Math.round(hy) - 9;
@@ -527,12 +549,32 @@ export class Renderer {
     drawText(g, text, x + 5, y + 3, C.white);
   }
 
-  private panel(r: Rect): void {
+  /** A raised silver frame around a box. */
+  private bevel(r: Rect): void {
     const { g } = this;
-    g.fillStyle = C.gold;
-    g.fillRect(r.x - 2, r.y - 2, r.w + 4, r.h + 4);
-    g.fillStyle = C.panel;
-    g.fillRect(r.x, r.y, r.w, r.h);
+    const [x, y, w, h] = [Math.round(r.x), Math.round(r.y), Math.round(r.w), Math.round(r.h)];
+    const line = (color: string, d: number, lit: boolean) => {
+      g.fillStyle = color;
+      if (lit) {
+        g.fillRect(x - d, y - d, w + d * 2, 1);
+        g.fillRect(x - d, y - d, 1, h + d * 2);
+      } else {
+        g.fillRect(x - d, y + h + d - 1, w + d * 2, 1);
+        g.fillRect(x + w + d - 1, y - d, 1, h + d * 2);
+      }
+    };
+    for (const d of [3, 2]) {
+      line(C.shine, d, true);
+      line(C.dark, d, false);
+    }
+    line(C.edge, 1, true);
+    line(C.edge, 1, false);
+  }
+
+  private panel(r: Rect): void {
+    this.g.fillStyle = C.panel;
+    this.g.fillRect(r.x, r.y, r.w, r.h);
+    this.bevel(r);
   }
 
   private keycap(code: string, x: number, y: number, on: boolean): void {
@@ -601,22 +643,28 @@ export class Renderer {
       drawText(g, short ? `3 ON 2  ${clockText(short.out)}` : periodName(m.period), mid, top + 21, short ? C.gold : C.muted, { align: 0.5 });
       return;
     }
-    const r = { x: 12 + layout.inset.left, y: 12 + layout.inset.top, w: 122, h: 104 };
-    this.panel(r);
-    drawText(g, periodName(m.period), r.x + 10, r.y + 13, C.muted);
-    drawText(g, time, r.x + r.w - 10, r.y + 9, hot ? C.red : C.white, { size: 2, align: 1 });
-    for (const side of [0, 1] as const) {
-      const y = r.y + 32 + side * 25;
-      g.fillStyle = plate(this.kits[side]);
-      g.fillRect(r.x, y, r.w, 22);
-      g.fillStyle = this.kits[side].trim;
-      g.fillRect(r.x, y + 20, r.w, 2);
-      drawText(g, this.kits[side].name, r.x + 10, y + 7, C.white, { shadow: C.ink });
-      drawText(g, String(score[side]), r.x + r.w - 10, y + 3, C.white, { size: 2, align: 1, shadow: C.ink });
-    }
+    // Clock on the left and score on the right, along the bottom. Thumbs need
+    // that space on phones, so there they sit together at the top.
     const short = m.world.skaters.find((s) => s.out > 0);
-    if (short) drawText(g, `3 ON 2   ${clockText(short.out)}`, r.x + r.w / 2, r.y + r.h - 13, C.gold, { align: 0.5 });
-    else drawText(g, `SHOTS ${shots[0]} - ${shots[1]}`, r.x + r.w / 2, r.y + r.h - 13, C.muted, { align: 0.5 });
+    const [cw, sw, h] = [118, 142, 40];
+    const top = layout.pads ? 10 + layout.inset.top : layout.height - h - 12;
+    const left = layout.pads ? Math.round((layout.width - cw - sw - 8) / 2) : 12 + layout.inset.left;
+    const right = layout.pads ? left + cw + 8 : layout.width - sw - 12 - layout.inset.right;
+    this.panel({ x: left, y: top, w: cw, h });
+    drawText(g, periodName(m.period), left + 8, top + 8, C.white, { size: 2 });
+    drawText(g, time, left + cw - 8, top + 8, hot ? C.red : C.white, { size: 2, align: 1 });
+    drawText(g, short ? `3 ON 2  ${clockText(short.out)}` : `SHOTS ${shots[0]} - ${shots[1]}`, left + 8, top + 28, short ? C.gold : C.muted);
+    this.panel({ x: right, y: top, w: sw, h });
+    for (const side of [0, 1] as const) {
+      const y = top + 1 + side * 19;
+      const kit = this.kits[side];
+      g.fillStyle = plate(kit);
+      g.fillRect(right + 1, y, sw - 34, 19);
+      g.fillStyle = kit.trim;
+      g.fillRect(right + 1, y + 17, sw - 34, 2);
+      drawText(g, kit.name, right + 9, y + 5, C.white, { shadow: C.ink });
+      drawText(g, String(score[side]), right + sw - 9, y + 3, C.gold, { size: 2, align: 1 });
+    }
   }
 
   private practiceBoard(w: World): void {
@@ -649,7 +697,7 @@ export class Renderer {
     const two = m !== null && m.people[0] && m.people[1];
     const r = { x: layout.width - 118, y: 12, w: 106, h: 166 };
     if (two) {
-      this.keyPanel({ ...r, x: 12, y: 132 }, 0, 'PLAYER 1', this.kits[0], o.held);
+      this.keyPanel({ ...r, x: 12, y: Math.round(this.inset.y + this.inset.h + 12) }, 0, 'PLAYER 1', this.kits[0], o.held);
       this.keyPanel(r, 1, 'PLAYER 2', this.kits[1], o.held);
     } else {
       this.keyPanel(r, o.soloSet, 'YOUR KEYS', this.kits[0], o.held);
@@ -783,7 +831,7 @@ export class Renderer {
   }
 
   private dim(amount: number): void {
-    this.g.fillStyle = `rgba(11, 35, 41, ${amount})`;
+    this.g.fillStyle = `rgba(8, 8, 12, ${amount})`;
     this.g.fillRect(0, 0, this.layout.width, this.layout.height);
   }
 
@@ -799,12 +847,14 @@ export class Renderer {
     const mid = Math.round(layout.width / 2);
     const size = layout.width > 330 ? 2 : 1;
     const wide = Math.min(layout.width - 24, 268);
+    const tall = (menu.items.length - first) * (row + 3) - 3;
+    this.panel({ x: mid - wide / 2 - 3, y: top - 3, w: wide + 6, h: tall + 6 });
     let y = top;
     for (let i = first; i < menu.items.length; i++) {
       const text = menu.items[i]!;
       const r = { x: mid - wide / 2, y, w: wide, h: row };
       const on = i === menu.index;
-      g.fillStyle = on ? C.gold : 'rgba(11, 35, 41, 0.85)';
+      g.fillStyle = on ? C.gold : '#1c1c28';
       g.fillRect(r.x, r.y, r.w, r.h);
       drawText(g, text, mid, r.y + Math.round((row - size * 7) / 2), on ? C.ink : C.white, { size, align: 0.5 });
       this.tappable(r, i, text.includes('<'));
@@ -860,13 +910,14 @@ export class Renderer {
     const index = o.menu?.index ?? -1;
     // Left and right change your own team unless something else is picked out.
     const on = o.two || (side === 1 ? index === 1 : index !== 1 && index !== 2);
-    g.fillStyle = on ? C.gold : C.net;
-    g.fillRect(r.x - 2, r.y - 2, r.w + 4, r.h + 4);
-    g.fillStyle = C.panel;
-    g.fillRect(r.x, r.y, r.w, r.h);
+    if (on) {
+      g.fillStyle = C.gold;
+      g.fillRect(r.x - 5, r.y - 5, r.w + 10, r.h + 10);
+    }
+    this.panel(r);
     g.fillStyle = plate(kit);
     g.fillRect(r.x, r.y, r.w, 106);
-    g.fillStyle = 'rgba(11, 35, 41, 0.35)';
+    g.fillStyle = 'rgba(8, 8, 12, 0.35)';
     g.fillRect(r.x, r.y, r.w, 17);
     g.fillStyle = kit.trim;
     g.fillRect(r.x, r.y + 104, r.w, 3);
@@ -889,7 +940,7 @@ export class Renderer {
       card = portrait(kit, step % 6, (side === 0 ? 1.2 : 1.9) + (step / 48) * Math.PI * 2);
       this.cards.set(key, card);
     }
-    g.drawImage(card, Math.round(cx) - CARD / 2, r.y + 92 - CARD_FOOT);
+    g.drawImage(card, Math.round(cx) - CARD, r.y + 92 - CARD_FOOT * 2, CARD * 2, CARD * 2);
     drawText(g, '<', r.x + 7, r.y + 52, C.white, { size: 2, shadow: C.ink });
     drawText(g, '>', r.x + r.w - 7, r.y + 52, C.white, { size: 2, align: 1, shadow: C.ink });
 
@@ -899,7 +950,7 @@ export class Renderer {
       const y = r.y + 148 + i * 14;
       drawText(g, name, r.x + 14, y, C.muted);
       for (let k = 0; k < 5; k++) {
-        g.fillStyle = k < points ? C.gold : '#23434b';
+        g.fillStyle = k < points ? C.gold : '#383840';
         g.fillRect(r.x + r.w - 88 + k * 15, y, 13, 7);
       }
     });
@@ -934,13 +985,13 @@ export class Renderer {
     };
     if (!fight) {
       disc(x, y, stick.r + 2, 'rgba(255, 255, 255, 0.35)');
-      disc(x, y, stick.r, 'rgba(11, 35, 41, 0.6)');
+      disc(x, y, stick.r, 'rgba(8, 8, 12, 0.6)');
       const knob = stick.r * 0.46;
       disc(x + s.dx * (stick.r - knob * 0.6), y + s.dy * (stick.r - knob * 0.6), knob, held ? C.gold : C.net);
     }
 
     const button = (c: { x: number; y: number; r: number }, text: string, color: string, on: boolean, strong: boolean) => {
-      disc(c.x, c.y + 3, c.r, 'rgba(11, 35, 41, 0.7)');
+      disc(c.x, c.y + 3, c.r, 'rgba(8, 8, 12, 0.7)');
       g.globalAlpha = strong ? 0.95 : 0.6;
       disc(c.x, c.y + (on ? 3 : 0), c.r, on ? C.white : color);
       g.globalAlpha = 1;
@@ -1027,6 +1078,8 @@ export class Renderer {
   }
 }
 
+/** Size of the corner picture, in dots. */
+const INSET = { w: 104, h: 80 };
 const WHITE = [1, 1, 1];
 const GREY = [0.62, 0.7, 0.74];
 const SNOW = [0.8, 0.9, 0.95];

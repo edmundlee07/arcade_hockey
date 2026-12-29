@@ -3,7 +3,7 @@
  * Run with: npm run season
  */
 import type { Level } from '../src/data/tuning';
-import { STEP } from '../src/data/tuning';
+import { RINK, STEP } from '../src/data/tuning';
 import { createMatch, stepMatch } from '../src/sim/match';
 
 const idle = { x: 0, y: 0, b1: false, b2: false };
@@ -29,7 +29,7 @@ for (const [bottom, top] of only) {
         if (e.type === 'pass') t.passes++;
         if (e.type === 'gloves') t.fights++;
         if (e.type === 'shot') {
-          const depth = Math.min(Math.abs(e.y - 76), Math.abs(644 - e.y));
+          const depth = Math.min(Math.abs(e.y - RINK.goalLine), Math.abs(RINK.height - RINK.goalLine - e.y));
           last = from[e.power === 1 && m.oneTimers[0] + m.oneTimers[1] > seen ? 3 : depth < 50 ? 0 : depth < 90 ? 1 : 2]!;
           last[0]!++;
           seen = m.oneTimers[0] + m.oneTimers[1];

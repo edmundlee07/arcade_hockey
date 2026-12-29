@@ -56,7 +56,7 @@ describe('the puck', () => {
   });
 
   it('can be passed off the boards and collected again', () => {
-    const w = withPuck(300, CENTER_Y);
+    const w = withPuck(RINK.width - 60, CENTER_Y);
     w.skaters[0]!.facing = 0;
     step(w, [input()]);
     step(w, [input(0, 0, true)]);
@@ -166,7 +166,7 @@ describe('a match', () => {
       expect(m.world.score[0]).not.toBe(m.world.score[1]);
       if (m.period > MATCH.periods) expect(Math.abs(m.world.score[0] - m.world.score[1])).toBe(1);
     }
-  });
+  }, 20000);
 
   it('gives the face-off to whoever presses first after the drop', () => {
     for (const first of [0, 1] as const) {

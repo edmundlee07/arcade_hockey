@@ -387,7 +387,7 @@ function clearToMate(w: World, g: Goalie): boolean {
   w.skaters.forEach((mate, i) => {
     if (mate.side !== g.side || !active(mate)) return;
     const d = Math.hypot(mate.x - g.x, mate.y - g.y);
-    if (d < 30 || d > 330) return;
+    if (d < 30 || d > 430) return;
     let room = 90;
     for (const foe of w.skaters) {
       if (foe.side === g.side || !active(foe)) continue;

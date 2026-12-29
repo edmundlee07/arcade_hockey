@@ -46,101 +46,98 @@ const add = (a: P3, f: number, r: number, up: number): P3 => [a[0] + f, a[1] + r
 
 function arm(s: Mold, shoulder: P3, hand: P3): void {
   const mid = mix(shoulder, hand, 0.5);
-  const elbow = add(mid, -1.5, Math.sign(shoulder[1]) * 2.2, -1.5);
-  s.limb(shoulder, elbow, 3, 2.6, M.Jersey);
-  s.limb(elbow, hand, 2.5, 2.2, M.Jersey, [0.25, 0.6, M.Trim]);
-  s.ball(hand, 2.7, M.Glove);
+  const elbow = add(mid, -1.5, Math.sign(shoulder[1]) * 2.4, -1.5);
+  s.limb(shoulder, elbow, 2.7, 2.3, M.Jersey);
+  s.limb(elbow, hand, 2.2, 1.9, M.Jersey, [0.25, 0.6, M.Trim]);
+  s.ball(hand, 2.4, M.Glove);
 }
 
 function stick(s: Mold, top: P3, low: P3, blade: P3, sweep: number): void {
-  s.limb(top, low, 0.8, 0.8, M.Wood);
-  s.limb(low, blade, 0.8, 0.8, M.Wood);
-  s.limb(blade, add(blade, 1.5, sweep, 0.3), 1, 1, M.Tape);
+  s.limb(top, low, 1.15, 1.15, M.Wood);
+  s.limb(low, blade, 1.15, 1.15, M.Wood);
+  s.limb(blade, add(blade, 1.5, sweep, 0.3), 1.25, 1.25, M.Tape);
 }
 
+/** Long legs, a baggy jersey and a small head, bent forward over a long stick. */
 function drawSkater(s: Mold, pose: number): void {
   if (pose >= Pose.Tumble) return drawFallen(s, pose, true);
   const striding = pose < 6;
   const phase = striding ? (pose / 6) * Math.PI * 2 : 0;
   const push = striding ? Math.sin(phase) : pose === Pose.Burst ? 1.15 : 0;
-  const low = pose === Pose.Burst ? 2.5 : pose === Pose.Cheer ? -3 : 0;
-  const lean = pose === Pose.Burst ? 4 : pose === Pose.Cheer ? -4 : pose === Pose.Windup ? -1 : 0;
-  const sway = push * 1.1;
+  const low = pose === Pose.Burst ? 3 : pose === Pose.Cheer ? -2.5 : striding ? 1 : 0;
+  const lean = pose === Pose.Burst ? 5 : pose === Pose.Cheer ? -5 : pose === Pose.Windup ? -1.5 : striding ? 1.5 : 0;
+  const sway = push * 1.3;
 
-  const hip: P3 = [-2.5, sway * 0.5, 16 - low];
-  const chest: P3 = [2 + lean, sway, 24 - low * 1.3];
-  const head: P3 = [5 + lean * 1.15, sway, 31.6 - low * 1.6];
+  const hip: P3 = [-3.5, sway * 0.5, 18.5 - low];
+  const chest: P3 = [2.5 + lean, sway, 27 - low * 1.3];
+  const head: P3 = [6.5 + lean * 1.2, sway, 34 - low * 1.6];
 
   for (const side of [-1, 1]) {
     // One leg drives back and out while the other glides under the body.
     const drive = Math.max(0, push * side);
     const planted = pose === Pose.Shoot || pose === Pose.Follow || pose === Pose.Windup;
     const foot: P3 = planted
-      ? [side > 0 ? -7 : 6, side * 5.5, 2.2]
-      : [2 - drive * 11, side * (4 + drive * 5), 2.2 + drive * 1.6];
-    const socket = add(hip, 0, side * 3.4, -1);
+      ? [side > 0 ? -9 : 7, side * 6, 2.2]
+      : [3 - drive * 14, side * (4.2 + drive * 7), 2.2 + drive * 2];
+    const socket = add(hip, 0, side * 3, -1);
     const knee: P3 = [
-      (socket[0] + foot[0]) / 2 + 4.2 - drive * 2, (socket[1] + foot[1]) / 2 + side * 0.8, 9.6 - low * 0.5,
+      (socket[0] + foot[0]) / 2 + 4.6 - drive * 2, (socket[1] + foot[1]) / 2 + side * 0.8, 11 - low * 0.5,
     ];
-    s.limb(socket, mix(socket, knee, 0.75), 3.9, 3.5, M.Pants);
-    s.limb(knee, add(foot, -0.5, 0, 1.6), 2.9, 2.3, M.Jersey, [0.35, 0.7, M.Trim]);
-    s.limb(add(foot, -2.4, 0, 0), add(foot, 2.8, 0, -0.4), 2.2, 1.9, M.Skate);
-    s.limb(add(foot, -3.2, 0, -2), add(foot, 3.8, 0, -2), 0.7, 0.7, M.Steel);
+    s.limb(socket, mix(socket, knee, 0.8), 3.7, 3, M.Pants);
+    s.limb(knee, add(foot, -0.5, 0, 1.6), 2.5, 2, M.Jersey, [0.35, 0.7, M.Trim]);
+    s.limb(add(foot, -2.6, 0, 0), add(foot, 3.2, 0, -0.4), 2, 1.7, M.Skate);
+    s.limb(add(foot, -3.4, 0, -2), add(foot, 4.2, 0, -2), 0.6, 0.6, M.Steel);
   }
 
   // Breezers, then a jersey that widens to the shoulder pads.
-  for (let r = -3; r <= 3; r += 1.5) s.ball(add(hip, 0, r, 0), 4.1, M.Pants);
+  for (let r = -2.6; r <= 2.6; r += 1.3) s.ball(add(hip, 0, r, 0), 3.8, M.Pants);
   for (let t = 0; t <= 1.001; t += 0.1) {
-    const c = mix(add(hip, 0.4, 0, 3.2), chest, t);
-    const half = 2.8 + t * 2.4;
-    const m = t > 0.05 && t < 0.25 ? M.Trim : M.Jersey;
-    for (let r = -half; r <= half; r += 1.2) s.ball(add(c, 0, r, 0), 4 + t * 0.3, m);
+    const c = mix(add(hip, 0.4, 0, 3), chest, t);
+    const half = 2.6 + t * 2.2;
+    const m = t > 0.05 && t < 0.3 ? M.Trim : M.Jersey;
+    for (let r = -half; r <= half; r += 1.2) s.ball(add(c, 0, r, 0), 3.8 + t * 0.1, m);
   }
-  const left = add(chest, 0, -6.8, 1.2);
-  const right = add(chest, 0, 6.8, 1.2);
-  s.ball(left, 3.5, M.Jersey);
-  s.ball(right, 3.5, M.Jersey);
+  const left = add(chest, 0, -6.2, 1);
+  const right = add(chest, 0, 6.2, 1);
+  s.ball(left, 3.1, M.Jersey);
+  s.ball(right, 3.1, M.Jersey);
 
   // The blade rests exactly where the game puts the puck.
   const reach = STICK.reach - 1;
-  let top: P3 = [6 + lean, -4.5 + sway, 19 - low];
-  let grip: P3 = [9.5 + lean, 0.5 + sway, 12.5 - low];
-  let blade: P3 = [reach, 0.5, 0.8];
-  let sweep = -3.6;
+  let top: P3 = [6.5 + lean, -5 + sway, 21.5 - low];
+  let grip: P3 = [10.5 + lean, 0.5 + sway, 13.5 - low];
+  let blade: P3 = [reach, 0.5, 0.9];
+  let sweep = -4.6;
   if (pose === Pose.Windup) {
-    top = [6, 1.5, 21];
-    grip = [0.5, 9.5, 19];
-    blade = [-11, 14, 27];
+    top = [6, 1.5, 24];
+    grip = [0.5, 9.5, 22];
+    blade = [-13, 15, 32];
     sweep = -1;
   } else if (pose === Pose.Shoot) {
-    top = [7.5, -4, 19];
-    grip = [10, 1, 13];
-    blade = [14, 1.5, 1];
+    top = [8, -4, 21];
+    grip = [11.5, 1, 14];
+    blade = [17, 1.5, 1];
   } else if (pose === Pose.Follow) {
-    top = [8, -4, 20];
-    grip = [12.5, -5.5, 20];
-    blade = [19, -11, 21];
+    top = [8, -4, 23];
+    grip = [13, -6, 23];
+    blade = [22, -13, 25];
     sweep = -3;
   } else if (pose === Pose.Cheer) {
-    top = [2, 10.5, 40];
-    grip = [2, 8.5, 34];
-    blade = [2, 13, 54];
-    sweep = 3;
+    top = [2, 9.5, 43];
+    grip = [2, 8, 36];
   }
   if (pose === Pose.Cheer) {
     arm(s, right, top);
-    arm(s, left, [2, -11, 40]);
-    stick(s, grip, top, [2, 12, 47], sweep);
+    arm(s, left, [2, -10, 43]);
+    stick(s, grip, top, [2, 12, 58], 4);
   } else {
     stick(s, top, grip, blade, sweep);
     arm(s, left, top);
     arm(s, right, grip);
   }
 
-  s.limb(chest, head, 2.6, 2.6, M.Skin);
-  s.ball(add(head, 1.6, 0, -1.8), 3.3, M.Skin);
-  s.ball(add(head, 0, 0, 0.6), 4, M.Helmet);
-  s.ball(add(head, -1.5, 0, -0.2), 3.8, M.Helmet);
+  s.limb(chest, head, 2.3, 2.3, M.Skin);
+  noggin(s, head, true);
 }
 
 /** Knocked backwards, flat out, then up on one knee. */
@@ -189,9 +186,9 @@ function torso(s: Mold, hip: P3, chest: P3): void {
 }
 
 function noggin(s: Mold, head: P3, helmet: boolean): void {
-  s.ball(add(head, 1.6, 0, -1.4), 3.3, M.Skin);
-  s.ball(add(head, 0, 0, 0.6), 4, helmet ? M.Helmet : M.Hair);
-  s.ball(add(head, -1.5, 0, -0.2), 3.8, helmet ? M.Helmet : M.Hair);
+  s.ball(add(head, 1.5, 0, -1.4), 2.8, M.Skin);
+  s.ball(add(head, 0, 0, 0.7), 3.4, helmet ? M.Helmet : M.Hair);
+  s.ball(add(head, -1.3, 0, -0.2), 3.2, helmet ? M.Helmet : M.Hair);
 }
 
 /** Gloves off, sleeves up. */
@@ -241,9 +238,9 @@ function drawGoalie(s: Mold, pose: number): void {
   const reach = pose === Save.Left ? -1 : pose === Save.Right ? 1 : 0;
   const step = pose === Save.Shuffle ? 1.5 : 0;
   const shift = reach * 3;
-  const hip: P3 = [-3, shift * 0.5, 15 - down];
-  const chest: P3 = [1, shift, 23.5 - down];
-  const head: P3 = [3.5, shift * 1.1, 31.6 - down];
+  const hip: P3 = [-3, shift * 0.5, 16.5 - down];
+  const chest: P3 = [1.5, shift, 25.5 - down];
+  const head: P3 = [4.5, shift * 1.1, 33 - down];
 
   for (const side of [-1, 1]) {
     let knee: P3 = [3, side * (4.8 + step), 12 - down * 0.4];
@@ -294,28 +291,25 @@ function drawGoalie(s: Mold, pose: number): void {
   }
 
   s.limb(chest, head, 2.8, 2.8, M.Skin);
-  s.ball(head, 4.4, M.Helmet);
-  s.ball(add(head, 1.8, 0, -1.4), 3.8, M.Pad);
+  s.ball(head, 3.8, M.Helmet);
+  s.ball(add(head, 1.6, 0, -1), 3.4, M.Pad);
   // Bars of the mask.
-  s.limb(add(head, 5.2, -1.8, -1.2), add(head, 5.2, 1.8, -1.2), 1.1, 1.1, M.Tape);
+  s.limb(add(head, 4.4, -1.6, -1), add(head, 4.4, 1.6, -1), 0.9, 0.9, M.Tape);
 }
-
-export interface Sheet { tones: Uint8Array; width: number; height: number }
 
 /** Seven players waiting for a shift, facing forward along the bench. */
 function drawBench(s: Mold): void {
   for (let i = 0; i < 7; i++) {
     const r = (i - 3) * 16;
     const lean = [0, 1.5, 0.5, 2, 0, 1, 2][i]!;
-    s.limb([0, r, 9], [lean, r, 18], 5, 5.6, M.Jersey, [0, 0.25, M.Trim]);
+    s.limb([0, r, 9], [lean, r, 18], 4.4, 4.8, M.Jersey, [0, 0.25, M.Trim]);
     for (const side of [-1, 1]) {
       s.ball([lean, r + side * 5, 19], 3.4, M.Jersey);
       s.limb([1, r + side * 3, 8], [8, r + side * 3, 8], 3.4, 3, M.Pants);
       s.limb([lean, r + side * 6, 17], [8, r + side * 3, 11], 2.6, 2.4, M.Jersey);
       s.ball([8.5, r + side * 2.5, 11], 2.7, M.Glove);
     }
-    s.ball([lean + 2.6, r, 24.5], 3.3, M.Skin);
-    s.ball([lean + 1, r, 26.5], 4, M.Helmet);
+    noggin(s, [lean + 1.5, r, 26], true);
   }
 }
 
@@ -328,7 +322,7 @@ function drawPuck(s: Mold): void {
 }
 
 /** Steps in one full stride. */
-const STRIDES = 24;
+const STRIDES = 12;
 
 /** Which part of the ball list a pose is. */
 export interface Shape { first: number; count: number }
@@ -382,8 +376,8 @@ const blend = (a: number[], b: number[], t: number): number[] => a.map((v, i) =>
 function colorsOf(kit: Kit): Record<number, string> {
   return {
     [M.Jersey]: kit.jersey, [M.Trim]: kit.trim, [M.Pants]: kit.pants, [M.Helmet]: kit.helmet,
-    [M.Skin]: '#eab083', [M.Glove]: kit.gloves, [M.Wood]: '#b87a3d', [M.Skate]: '#20242e',
-    [M.Steel]: '#b9c6d2', [M.Pad]: '#efe7d2', [M.Tape]: '#20242e', [M.Hair]: '#6b3f22',
+    [M.Skin]: '#e8a880', [M.Glove]: kit.gloves, [M.Wood]: '#f0b830', [M.Skate]: '#20222c',
+    [M.Steel]: '#b9c6d2', [M.Pad]: '#f0f0ec', [M.Tape]: '#181820', [M.Hair]: '#6b3f22',
   };
 }
 
@@ -394,30 +388,29 @@ export function paletteOf(kit: Kit): Float32Array {
   return out;
 }
 
-/** Size of a team card picture, and where the feet are in it. */
-export const CARD = 128;
-export const CARD_FOOT = 96;
+/** Size of a team card picture in dots, and where the feet are in it. */
+export const CARD = 64;
+export const CARD_FOOT = 50;
 const SIN = 0.42;
 const COS = 0.907;
 const LIGHT = [-0.42, -0.62, 0.66] as const;
 
 /** A skater on a team card, drawn without the graphics card. */
 export function portrait(kit: Kit, pose: number, angle: number): HTMLCanvasElement {
-  const scale = 2.1;
   const mold = new Mold();
   drawSkater(mold, pose);
   const mat = new Uint8Array(CARD * CARD);
   const tone = new Uint8Array(CARD * CARD);
   const depth = new Float32Array(CARD * CARD).fill(-1e9);
-  const cos = Math.cos(angle) * scale;
-  const sin = Math.sin(angle) * scale;
+  const cos = Math.cos(angle);
+  const sin = Math.sin(angle);
   for (let b = 0; b < mold.balls.length; b += 5) {
     const [f, r, up, size, m] = mold.balls.slice(b, b + 5) as [number, number, number, number, number];
     const y = f * sin + r * cos;
     const sx = CARD / 2 + f * cos - r * sin;
-    const sy = CARD_FOOT + y * SIN - up * scale * COS;
-    const near = y * COS + up * scale * SIN;
-    const radius = size * scale;
+    const sy = CARD_FOOT + y * SIN - up * COS;
+    const near = y * COS + up * SIN;
+    const radius = size;
     for (let py = Math.max(1, Math.ceil(sy - radius - 0.5)); py <= Math.min(CARD - 2, sy + radius - 0.5); py++) {
       for (let px = Math.max(1, Math.ceil(sx - radius - 0.5)); px <= Math.min(CARD - 2, sx + radius - 0.5); px++) {
         const dx = px + 0.5 - sx;
@@ -443,7 +436,7 @@ export function portrait(kit: Kit, pose: number, angle: number): HTMLCanvasEleme
   for (let y = 1; y < CARD - 1; y++) {
     for (let x = 1; x < CARD - 1; x++) {
       const i = y * CARD + x;
-      const cover = [i - 1, i + 1, i - CARD, i + CARD].find((j) => mat[j] && (!mat[i] || depth[j]! > depth[i]! + 9));
+      const cover = [i - 1, i + 1, i - CARD, i + CARD].find((j) => mat[j] && (!mat[i] || depth[j]! > depth[i]! + 4.2));
       const color = cover !== undefined ? lut[mat[mat[i] ? i : cover]!]![3]! : mat[i] ? lut[mat[i]!]![tone[i]!]! : null;
       if (color) img.data.set([...color, 255], i * 4);
     }

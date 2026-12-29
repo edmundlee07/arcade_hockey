@@ -16,8 +16,8 @@ hidden behind an option.
 | Opponents | Computer, or a second player on the same screen |
 | Device | Computer first, played entirely on the keyboard. Phones next, so it is built light from the start |
 | Teams on ice | 3 skaters each, plus a goalie |
-| Look | 16-bit pixel art style, drawn in real 3D |
-| Camera | Automatic: a television view from high behind the net, looking straight up the ice; closes in for goals, face-offs and fights |
+| Look | Mid-90s console hockey: pale speckled ice, checkered lines and shadows, square pixels, silver-edged boxes. Drawn in real 3D underneath |
+| Camera | Automatic: a television view from high behind the net, looking straight up the ice; moves in for fights, and shows goals and face-offs in a small framed picture |
 | Contact | Big hits and fights, no penalties |
 | Match | Three 1-minute periods, sudden-death overtime |
 | Modes | Quick match only |
@@ -134,8 +134,9 @@ writing small helpers for drawing, camera and sound ourselves.
 
 **How the 3D works:** players are built from a few hundred shaded balls each, so
 they turn smoothly at any camera angle. Everything is drawn small with flat
-tones, then a last pass adds dark outlines and scales it up with hard pixels.
-That keeps the 16-bit look. The score, menus and thumb controls are a flat layer
+tones and checkered patterns, then scaled up with hard square pixels. The playing
+view is flat, as on the old consoles: one rink unit is exactly one pixel of the
+picture and it only moves by whole pixels, so nothing shimmers. The score, menus and thumb controls are a flat layer
 on top. The playing camera never turns, so up on the keys is always up the rink, and a
 test checks that it never loses the puck.
 
@@ -160,12 +161,12 @@ How we get good graphics cheaply:
 - Recolour one player set for all teams.
 - Reuse effects such as ice spray instead of creating new ones mid-play, which
   avoids stutter.
-- If a device can't keep up, drop effects and reflections first. Game speed never changes.
+- If a device can't keep up, drop effects, shaped shadows and the small close-ups first. Game speed never changes.
 
 ### How it will play on a phone
 
-- **Held upright.** The rink already runs up and down and is 360 wide, which fits
-  an upright phone screen. The game fills the top, with controls below it.
+- **Held upright.** The rink already runs up and down and is 480 wide. An
+  upright phone shows a bit over half of that, and the view slides across with the puck. The game fills the top, with controls below it.
 - **Same three inputs.** Left thumb steers, right thumb has two big buttons that
   do the same jobs as on the keyboard. No new rules to learn.
 - **Solo only.** Two players sharing one phone isn't practical.

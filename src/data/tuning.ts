@@ -7,13 +7,13 @@
 export const STEP = 1 / 60;
 
 export const RINK = {
-  width: 360,
-  height: 720,
+  width: 480,
+  height: 940,
   /** Thickness of the boards. */
   boards: 10,
-  cornerRadius: 78,
+  cornerRadius: 104,
   /** Distance from the end of the rink to each goal line. */
-  goalLine: 76,
+  goalLine: 92,
 };
 
 export const NET = {
@@ -25,7 +25,7 @@ export const NET = {
 export const SKATER = {
   radius: 8,
   /** Push from the skates. Top speed is accel / drag. */
-  accel: 520,
+  accel: 575,
   drag: 3.1,
   /** Drag when no direction is held: lower, so skaters glide to a stop. */
   glideDrag: 1.7,
@@ -50,7 +50,7 @@ export const SKATER = {
 
 export const STICK = {
   /** Where the puck sits in front of a skater carrying it. */
-  reach: 13,
+  reach: 16,
   /** How far from the stick a loose puck is picked up. */
   pickup: 12,
   /** Extra reach just after pressing button 1 without the puck. */
@@ -91,9 +91,9 @@ export const SHOT = {
   chargeTime: 0.6,
   /** Holding for less than this counts as a tap. */
   tapTime: 0.1,
-  passSpeed: 250,
+  passSpeed: 275,
   /** Longer passes are hit harder, up to this. */
-  passMax: 370,
+  passMax: 430,
   oneTimerSpeed: 600,
   /** How long a one-timer stays ready after pressing shoot. */
   oneTimerWindow: 0.7,
@@ -150,7 +150,7 @@ export const MATCH = {
   earlyLock: 0.3,
   breakTime: 2.6,
   /** Switches to a teammate this much closer to the puck by itself. */
-  autoSwitch: 80,
+  autoSwitch: 95,
   autoSwitchWait: 0.7,
 };
 

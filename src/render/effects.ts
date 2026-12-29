@@ -41,7 +41,7 @@ export class Effects {
   spray(x: number, y: number, vx: number, vy: number, count: number): void {
     for (let i = 0; i < count; i++) {
       this.add(x + rnd(4), y + rnd(4), 1, vx * 0.5 + rnd(45), vy * 0.5 + rnd(45), 20 + Math.random() * 70,
-        0.25 + Math.random() * 0.3, 1 + Math.random() * 1.4, Math.random() < 0.4 ? C.crease : C.spray, 260);
+        0.25 + Math.random() * 0.3, 0.6 + Math.random() * 0.7, Math.random() < 0.4 ? C.frost : C.spray, 260);
     }
   }
 
@@ -50,7 +50,7 @@ export class Effects {
       const a = Math.random() * Math.PI * 2;
       const v = 20 + Math.random() * 130;
       this.add(x, y, 14, Math.cos(a) * v, Math.sin(a) * v, 90 + Math.random() * 150, 1.2 + Math.random() * 1.2,
-        1.5, CONFETTI[i % CONFETTI.length]!, 150);
+        1, CONFETTI[i % CONFETTI.length]!, 150);
     }
   }
 
