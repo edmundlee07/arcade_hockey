@@ -8,10 +8,13 @@
     "build": "tsc --noEmit && vite build",
     "preview": "vite preview",
     "test": "vitest run",
-    "chart": "vite build --ssr tools/shot-chart.ts --outDir node_modules/.cache/chart --logLevel error && node node_modules/.cache/chart/shot-chart.js",
-    "typecheck": "tsc --noEmit"
+    "chart": "vite build --ssr tools/shot-chart.ts --outDir node_modules/.cache/shot-chart --logLevel error && node node_modules/.cache/shot-chart/shot-chart.js",
+    "newcomer": "vite build --ssr tools/newcomer.ts --outDir node_modules/.cache/newcomer --logLevel error && node node_modules/.cache/newcomer/newcomer.js",
+    "typecheck": "tsc --noEmit",
+    "season": "vite build --ssr tools/season.ts --outDir node_modules/.cache/season --logLevel error && node node_modules/.cache/season/season.js"
   },
   "devDependencies": {
+    "@types/node": "^26.6.12",
     "typescript": "^7.1.2",
     "vite": "^8.4.6",
     "vitest": "^5.1.2"

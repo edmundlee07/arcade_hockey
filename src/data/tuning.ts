@@ -40,6 +40,9 @@ export const SKATER = {
   burstTime: 0.32,
   burstCooldown: 0.55,
   boardBounce: 0.25,
+  /** Bumping into someone this hard while bursting knocks the puck loose. */
+  knockSpeed: 95,
+  bumpBounce: 0.35,
 };
 
 export const STICK = {
@@ -54,6 +57,18 @@ export const STICK = {
   releaseLock: 0.22,
   /** Pucks faster than this bounce off the skater instead of being caught. */
   maxCatchSpeed: 470,
+  /** The player a pass is meant for gets a longer reach. */
+  receiveBonus: 8,
+  /** Opponents get a shorter reach on a fast puck, so passes get through. */
+  interceptReach: 8,
+  /** And shorter still on a shot, so few are blocked by accident. */
+  blockReach: 5,
+  /** Chance that a well-timed poke knocks the puck away. */
+  pokeChance: 0.5,
+  /** Just skating into the puck carrier steals it about this often a second. */
+  stealRate: 1.6,
+  /** After picking up the puck, how long before it can be poked away. */
+  safeTime: 0.6,
 };
 
 export const PUCK = {
@@ -74,6 +89,11 @@ export const SHOT = {
   /** Holding for less than this counts as a tap. */
   tapTime: 0.1,
   passSpeed: 250,
+  /** Longer passes are hit harder, up to this. */
+  passMax: 370,
+  oneTimerSpeed: 600,
+  /** How long a one-timer stays ready after pressing shoot. */
+  oneTimerWindow: 0.7,
   /** How much of the skater's own movement carries into the puck. */
   carry: 0.25,
   /** Shots within this angle of the net are steered onto it (radians). */
@@ -92,12 +112,14 @@ export const GOALIE = {
   /** How far sideways the goalie can go. */
   range: 17,
   /** Normal shuffle speed, and the lunge once a shot has been read. */
-  speed: 62,
-  lunge: 150,
+  speed: 52,
+  lunge: 130,
   /** How old the goalie's view of the play is. This is what a deke beats. */
-  reaction: 0.1,
+  reaction: 0.12,
   /** Extra hesitation on each shot, picked at random up to this long. */
-  hesitation: 0.16,
+  hesitation: 0.19,
+  /** Added hesitation on a one-timer, on top of being caught out of position. */
+  oneTimerDelay: 0.26,
   /** How far off the goalie's guess at the shot can be. */
   misread: 13,
   /** Never perfectly placed: drifts this far either side of the ideal spot. */
@@ -111,3 +133,34 @@ export const GOALIE = {
 
 /** Pause between a goal and the next drop of the puck. */
 export const GOAL_PAUSE = 2.1;
+
+export const MATCH = {
+  periods: 3,
+  periodTime: 60,
+  /** Players line up for this long before the puck drops. */
+  lineup: 1.1,
+  /** The opening face-off waits longer, so both players can see their keys. */
+  opening: 3.2,
+  /** After the drop, how long the two centres have to win it. */
+  dropWindow: 0.6,
+  /** Pressing before the drop locks you out for this long. */
+  earlyLock: 0.3,
+  breakTime: 2.6,
+  /** Switches to a teammate this much closer to the puck by itself. */
+  autoSwitch: 80,
+  autoSwitchWait: 0.7,
+};
+
+export type Level = 'easy' | 'normal' | 'hard';
+
+/** How good the computer's team is. */
+export const LEVELS: Record<Level, {
+  speed: number; pokeRate: number; shootRate: number; passRate: number;
+  oneTimer: number; aim: number; drop: number; goalie: number;
+  /** Quickness of the goalie on a person's team. */
+  yourGoalie: number;
+}> = {
+  easy: { speed: 0.78, pokeRate: 0.35, shootRate: 1.2, passRate: 0.5, oneTimer: 0.1, aim: 0.1, drop: 0.5, goalie: 0.6, yourGoalie: 1.5 },
+  normal: { speed: 0.88, pokeRate: 0.8, shootRate: 2.2, passRate: 0.9, oneTimer: 0.4, aim: 0.4, drop: 0.36, goalie: 0.9, yourGoalie: 1.35 },
+  hard: { speed: 0.98, pokeRate: 1.6, shootRate: 3.6, passRate: 1.4, oneTimer: 0.8, aim: 0.75, drop: 0.2, goalie: 1.05, yourGoalie: 1.15 },
+};

@@ -51,7 +51,8 @@ export class Sound {
     void this.ctx?.suspend();
   }
 
-  play(e: GameEvent): void {
+  /** `ours` is false when a goal is scored against the only person playing. */
+  play(e: GameEvent, ours = true): void {
     if (!this.ctx || this.muted) return;
     const p = e.power;
     switch (e.type) {
@@ -84,15 +85,39 @@ export class Sound {
         if (p > 0.6) this.swell(0.1, 0.5);
         break;
       case 'faceoff':
-        this.tone('square', 2350, 2300, 0.16, 0.05);
         break;
       case 'goal':
+        if (!ours) {
+          this.tone('sawtooth', 196, 110, 0.9, 0.12);
+          this.swell(0.09, 0.8);
+          break;
+        }
         for (const f of [174.6, 220, 261.6]) this.tone('sawtooth', f, f * 0.985, 1.4, 0.15);
         this.swell(0.32, 1.8);
+        break;
+      case 'bump':
+        this.tone('sine', 105, 48, 0.12, 0.3 + p * 0.5);
+        this.hiss(0.05, 420, 0.2 + p * 0.3);
+        break;
+      case 'steal':
+        this.tone('triangle', 420, 180, 0.06, 0.4);
+        this.hiss(0.04, 2200, 0.25);
+        break;
+      case 'drop':
+        this.tone('square', 2350, 2300, 0.18, 0.06);
+        break;
+      case 'horn':
+        for (const f of [146.8, 185]) this.tone('square', f, f, 1.1, 0.12);
         break;
       case 'hold':
         break;
     }
+  }
+
+  /** A small tick for moving through menus. */
+  tick(chosen = false): void {
+    if (!this.ctx || this.muted) return;
+    this.tone('square', chosen ? 660 : 440, chosen ? 880 : 440, chosen ? 0.09 : 0.03, 0.06);
   }
 
   private envelope(volume: number, seconds: number): GainNode {

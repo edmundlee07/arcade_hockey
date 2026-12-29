@@ -31,6 +31,17 @@ export interface Skater {
   poke: number;
   lock: number;
   swing: number;
+  /** Seconds left before the puck can be poked off this player. */
+  safe: number;
+  /** Seconds a one-timer stays ready, or 0. */
+  ready: number;
+  /** Multiplies skating power. */
+  speed: number;
+  /** True for a person's skater: contact alone can steal the puck. */
+  eager: boolean;
+  /** Used by computer players: which lane they like, and a held shot. */
+  lane: number;
+  hold: number;
   prevB1: boolean;
   prevB2: boolean;
 }
@@ -45,6 +56,8 @@ export interface Goalie {
   /** How this goalie misjudges the current shot: a delay and an offset. */
   hesitate: number;
   misread: number;
+  /** Multiplies how fast this goalie moves. */
+  quick: number;
   /** Current drift from the ideal spot, and where it is heading. */
   sway: number;
   swayTo: number;
@@ -64,6 +77,8 @@ export interface Puck {
   owner: number;
   /** Which goalie is holding it, or -1. */
   heldBy: number;
+  /** The skater a pass is meant for, or -1. */
+  passTo: number;
   /** True from a shot until it is saved, caught or slows down. */
   shot: boolean;
 }
@@ -78,7 +93,11 @@ export type EventType =
   | 'save'
   | 'hold'
   | 'goal'
-  | 'faceoff';
+  | 'faceoff'
+  | 'bump'
+  | 'steal'
+  | 'drop'
+  | 'horn';
 
 /** Something worth a sound or an effect. The simulation never reads these. */
 export interface GameEvent {
@@ -93,8 +112,12 @@ export interface GameEvent {
 
 export interface World {
   time: number;
-  phase: 'play' | 'goal';
-  /** Seconds left in the 'goal' phase. */
+  /**
+   * lineup: waiting for the drop. drop: both centres going for it.
+   * break: between periods. over: final score.
+   */
+  phase: 'lineup' | 'drop' | 'play' | 'goal' | 'break' | 'over';
+  /** Seconds left in the current phase, where it has a limit. */
   phaseTime: number;
   score: [number, number];
   shots: [number, number];

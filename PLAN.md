@@ -61,6 +61,7 @@ NHL '94 on the Genesis put nearly everything on two buttons, and we do the same.
   best shot in the game and the main skill to master.
 - **Goalies:** good against straight shots, beatable by one-timers, by cutting
   across the net, and by rebounds.
+- **Stealing:** press Button 1 near the puck, or just skate into the carrier.
 - **Hits:** a check at speed sends the other player sprawling and frees the
   puck.
 - **No stoppages:** no offside, icing or penalties.
@@ -91,8 +92,8 @@ suggestions and easy to change.
 
 ### Screens
 
-Title → 1 or 2 players → pick teams (and Easy, Normal or Hard against the
-computer) → match → final score with **Rematch** already selected. From the
+Title → 1 or 2 players (Easy, Normal or Hard against the computer) → pick teams
+→ match → final score with **Rematch** already selected. From the
 title to the first face-off should take under 15 seconds.
 
 ## How it's built
@@ -131,8 +132,8 @@ a puck on a mostly still rink, which browsers draw well unaided. The cost is
 writing small helpers for sprites, camera and sound ourselves. Because drawing is
 kept separate, we can add PixiJS later if we want heavier effects.
 
-**Screen:** drawn at 640 × 360 and scaled up with crisp pixels. The rink is
-about 360 × 720, so roughly half its length is visible at once. The space on
+**Screen:** about 480 game pixels tall, scaled up. The rink is 360 × 720, so
+about two thirds of its length is visible at once. The space on
 either side holds the score, clock and crowd.
 
 ## Light, smooth and ready for phones
@@ -180,16 +181,16 @@ How we get good graphics cheaply:
 Each stage ends with something you can play. We don't move on until it feels
 right.
 
-1. **Feel.** *(Built, waiting on your verdict.)* One skater, a puck, a goalie and a net, using plain shapes.
+1. **Feel.** *(Done.)* One skater, a puck, a goalie and a net, using plain shapes.
    Skating, shooting and scoring. Includes a check that two people can press
    keys at once on a normal keyboard. *Done when shooting on an empty rink is fun by
    itself.*
-2. **A real match.** 3 on 3, passing, one-timers, computer players, face-offs,
+2. **A real match.** *(Built, waiting on your verdict.)* 3 on 3, passing, one-timers, computer players, face-offs,
    clock, overtime, and a second player on the same keyboard. *Done when a full match works
    start to finish for one or two players.*
 3. **Contact.** Body checks, loose pucks, fights and the 3 on 2. *Done when hits
    feel great and fights don't get in the way.*
-4. **Look and sound.** Pixel art, 8 teams, rink, crowd, organ, horn, menus.
+4. **Look and sound.** *(Players, goalies and arena were done early, in stage 2.)* The other 6 teams, team select, organ, horn, menus.
    *Done when no placeholder is left.*
 5. **Tune and launch.** Balance, difficulty levels, newcomer tests, publish.
    *Done when 4 of 5 first-time players score in their first match.*
@@ -202,7 +203,7 @@ right.
 | Risk | What we do about it |
 |---|---|
 | It works but isn't fun | Stage 1 is only about feel, before any art exists |
-| Pixel art is the largest single job: skating, shooting, checking, falling and fighting, in several directions | Draw one player set and recolour it for all 8 teams; mirror left and right |
+| Pixel art is the largest single job: skating, shooting, checking, falling and fighting, in several directions | Solved in stage 2: players are posed 3D figures turned into sprites by code, then recoloured for each team |
 | Many keyboards miss keys when two people press at once, and both players share one | Test in stage 1, pick the keys that clash least, and let players change their keys |
 | Computer players look dumb or unbeatable | Tune with automated matches plus real play |
 | Thumbs on glass are less precise than keys | Passes and shots aim themselves a little on phones; tune in stage 6 |
@@ -217,5 +218,3 @@ addition, because it gives solo players a reason to come back.
 ## Still to decide
 
 1. **Game name.** "Arcade Hockey" works as a placeholder.
-2. **Who makes the pixel art:** generated and cleaned up, a ready-made pack, or
-   an artist. This isn't needed until stage 4.
