@@ -339,6 +339,18 @@ export function buildArena(): ArenaMeshes {
       const step = tint(k % 2 ? '#1a444c' : '#1f4d56', light);
       steps.quad([a.x, a.y, z - ROW_RISE], [b.x, b.y, z - ROW_RISE], [b.x, b.y, z], [a.x, a.y, z], none, step);
       steps.quad([a.x, a.y, z], [b.x, b.y, z], [...back(b, ROW_DEEP + 1), z], [...back(a, ROW_DEEP + 1), z], none, tint('#0f2c33', light));
+      if (Math.abs(a.nx) > 0.6 && Math.abs(b.nx) > 0.6) {
+        // Along the sides a flat row would be seen edge-on, so each fan gets
+        // their own picture, turned to the camera.
+        const n = Math.max(1, Math.round((b.along - a.along) / 14));
+        for (let j = 0; j < n; j++) {
+          const [px, py] = [a.x + ((b.x - a.x) * j) / n, a.y + ((b.y - a.y) * j) / n];
+          const mid = px + a.nx * 7;
+          const u0 = (((i * 5 + j * 11 + k * 7 + 14) % 42) * 13) / 546;
+          fans.quad([mid - 6.5, py, z], [mid + 6.5, py, z], [mid + 6.5, py, z + 28], [mid - 6.5, py, z + 28], [u0, v0 + turned, u0 + 13 / 546, v1 + turned], shade);
+        }
+        continue;
+      }
       const [fa, fb] = [back(a, 5), back(b, 5)];
       const u = (s: Step) => s.along / 546 + slide;
       fans.quad([...fa, z], [...fb, z], [...fb, z + 28], [...fa, z + 28], [u(a), v0 + turned, u(b), v1 + turned], shade);
