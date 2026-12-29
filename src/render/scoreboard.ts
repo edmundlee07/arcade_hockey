@@ -30,7 +30,7 @@ export interface Scores {
 type G = CanvasRenderingContext2D;
 interface Style {
   name: string;
-  /** Size when it floats over the rink. On upright screens it fills the top. */
+  /** Its size, floating over the rink. */
   w: number;
   h: number;
   draw: (g: G, r: Rect, s: Scores) => void;

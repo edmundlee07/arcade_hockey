@@ -149,7 +149,7 @@ export class Renderer {
 
   resize(): void {
     const box = this.canvas.getBoundingClientRect();
-    this.layout = layoutFor(box.width || innerWidth, box.height || innerHeight, devicePixelRatio || 1, this.touch, safeArea(), BOARDS[this.board]!.h);
+    this.layout = layoutFor(box.width || innerWidth, box.height || innerHeight, devicePixelRatio || 1, this.touch, safeArea(), this.board === CLASSIC ? TOP_BAR : 0);
     const { width, height, detail, crisp } = this.layout;
     this.full = { x: 0, y: 0, w: width, h: height };
     this.canvas.width = width * detail;
@@ -168,8 +168,9 @@ export class Renderer {
     this.view = view;
     const { scale } = this.layout;
     // Dots stay the same size whichever score box is chosen.
-    const taller = view === this.layout.view && this.layout.upright ? BOARDS[this.board]!.h - TOP_BAR : 0;
-    const dots = dotsFor(view.w * scale, view.h * scale, (view.h + taller) * scale);
+    const { upright, bar, inset } = this.layout;
+    const spare = !this.menus && upright && !bar ? TOP_BAR + inset.top : 0;
+    const dots = dotsFor(view.w * scale, view.h * scale, (view.h - spare) * scale);
     this.dot = dots.size;
     this.pic = { x: view.x, y: view.y, w: (dots.width * dots.size) / scale, h: (dots.height * dots.size) / scale };
     this.stage.fit(dots.width, dots.height);
@@ -183,8 +184,10 @@ export class Renderer {
     const { inset, upright } = this.layout;
     const r = { x: this.view.x + 12 + inset.left, y: this.view.y + 12 + (upright ? 0 : inset.top), w: INSET.w * k, h: INSET.h * k };
     // The score box has the top corner, so go under it, or beside it where thumbs need the bottom.
-    if (!upright && this.board !== CLASSIC) {
-      if (this.layout.pads) r.x += BOARDS[this.board]!.w + 12;
+    if (this.board !== CLASSIC) {
+      const board = this.boardAt;
+      if (this.layout.pads && upright) r.y = board.y + board.h + 10;
+      else if (this.layout.pads) r.x += board.w + 12;
       else r.y = this.layout.height - r.h - 38;
     }
     return r;
@@ -308,7 +311,7 @@ export class Renderer {
     this.stage.puckAt[0] = puck.x;
     this.stage.puckAt[1] = puck.y;
     this.addPlayers(w, m, puck, spots, guards, dt, o);
-    this.fadeBoard([puck, spots[m ? Math.max(0, m.control[0]) : 0]!], dt);
+    this.fadeBoard([puck, spots[m ? Math.max(0, m.control[0]) : 0]!], !!m?.fight, dt);
     this.effects.draw(this.stage.bits);
     this.shoot(this.cam, view);
 
@@ -331,16 +334,16 @@ export class Renderer {
     if (o.screen === 'play' && layout.pads) this.drawPads(w, m, touch);
   }
 
-  /** Where the score box floats, on screens without a bar for it. */
+  /** Where the score box floats: always the top left corner. */
   private get boardAt(): Rect {
     const { inset } = this.layout;
     const { w, h } = BOARDS[this.board]!;
     return { x: 12 + inset.left, y: 12 + inset.top, w, h };
   }
 
-  private fadeBoard(play: readonly Spot[], dt: number): void {
+  private fadeBoard(play: readonly Spot[], fight: boolean, dt: number): void {
     const r = this.boardAt;
-    const under = !this.layout.upright && play.some((p) => {
+    const under = !fight && this.board !== CLASSIC && play.some((p) => {
       const [x, y] = this.onScreen(p.x, p.y, 6);
       return x > r.x - 14 && x < r.x + r.w + 14 && y > r.y - 14 && y < r.y + r.h + 26;
     });
@@ -738,14 +741,6 @@ export class Renderer {
         note: this.note(m), puck: owner ? owner.side : -1,
         goal: m.world.phase === 'goal' && Math.floor(this.clock * 3) % 2 === 0 ? this.scored : -1,
       };
-      if (layout.upright) {
-        g.fillStyle = C.ink;
-        g.fillRect(0, 0, layout.width, layout.bar);
-        style.draw(g, { x: 0, y: layout.inset.top, w: layout.width - (layout.pads ? 30 : 0), h: style.h }, scores);
-        return;
-      }
-      // A small window has no room for this beside the fight.
-      if (m.fight && layout.width < 840) return;
       const r = this.boardAt;
       g.globalAlpha = this.boardFade;
       g.fillStyle = 'rgba(8, 8, 12, 0.55)';
@@ -822,7 +817,7 @@ export class Renderer {
     const { g, layout } = this;
     const goals = String(w.score[0]);
     const shots = String(w.shots[0]);
-    if (layout.upright) {
+    if (layout.bar) {
       const y = layout.inset.top;
       const right = layout.width - (layout.pads ? 40 : 10);
       this.plaque({ x: 2, y: 2, w: layout.width - 4, h: layout.bar - 4 });
@@ -977,7 +972,9 @@ export class Renderer {
   private drawFight(m: Match, f: Fight, o: Overlay): void {
     const { g, layout, view } = this;
     const mid = Math.round(layout.width / 2);
-    const top = view.y + 8 + (layout.upright ? 0 : layout.inset.top);
+    // Beside the score box if there's room, or under it.
+    const under = this.board !== CLASSIC && layout.width < 840;
+    const top = under ? this.boardAt.y + this.boardAt.h : view.y + 8 + (layout.upright ? 0 : layout.inset.top);
     // Who's winning.
     const wide = Math.min(layout.width - 40, 260);
     const x = mid - wide / 2;
