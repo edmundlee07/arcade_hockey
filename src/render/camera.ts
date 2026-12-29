@@ -67,8 +67,8 @@ export class Camera {
       const [lo, hi] = [reach - before, size - reach + after];
       return lo > hi ? (lo + hi) / 2 : clamp(v, lo, hi);
     };
-    const tx = within(x, half, RINK.width, 34, 34);
-    const ty = within(y, long, RINK.height, 62, 44);
+    const tx = within(x, half, RINK.width, 44, 44);
+    const ty = within(y, long, RINK.height, 66, 52);
     const ease = this.ready ? 1 - Math.exp(-speed * dt) : 1;
     this.ready = true;
     this.x += (tx - this.x) * ease;

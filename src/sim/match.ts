@@ -54,7 +54,7 @@ export interface Match {
 
 const SIDES = [0, 1] as const;
 /** Just outside the boards on the right. */
-const PENALTY_BOX_X = RINK.width + 13;
+const PENALTY_BOX_X = RINK.width + 26;
 /** Centre, then two wings, as offsets from the dot for the bottom team. */
 const LINEUP = [[0, 23], [-84, 46], [84, 46]] as const;
 

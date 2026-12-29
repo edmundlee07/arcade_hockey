@@ -86,13 +86,12 @@ layout(location=0) in vec2 aCorner;
 layout(location=1) in vec4 aBall;
 layout(location=2) in float aMat;
 uniform vec3 uSpot;
-uniform vec2 uTurn, uLean, uDots;
+uniform vec2 uTurn, uLean;
 uniform float uShadow, uSize, uTall;
 uniform vec3 uColors[${MATERIALS}];
 out vec2 vAt;
 out vec3 vColor;
 out vec2 vDeep;
-flat out vec2 vFrom;
 ${PLACE}
 void main() {
   vec3 b = aBall.xyz * uSize;
@@ -101,8 +100,6 @@ void main() {
   p.xy += uLean * b.z;
   vAt = aCorner;
   vColor = uColors[int(aMat)];
-  vec4 spot = show(see(uSpot));
-  vFrom = floor((spot.xy / spot.w * 0.5 + 0.5) * uDots + 0.5);
   if (uShadow > 0.5) {
     // Laid flat on the ice, away from the lights.
     p = vec3(p.xy + b.z * vec2(0.36, -0.1) + aCorner * r * vec2(1.0, 0.8), 0.3);
@@ -121,7 +118,6 @@ uniform float uShadow, uFlat;
 in vec2 vAt;
 in vec3 vColor;
 in vec2 vDeep;
-flat in vec2 vFrom;
 out vec4 color;
 ${PATTERN}
 void main() {
@@ -130,18 +126,16 @@ void main() {
   if (uShadow > 0.5) {
     // Checkered blue, like every shadow in the 16-bit games.
     if (pattern() > 0.5) discard;
-    color = vec4(0.36, 0.50, 0.86, 0.0);
+    color = vec4(0.41, 0.59, 0.88, 0.0);
     gl_FragDepth = gl_FragCoord.z;
     return;
   }
   float h = sqrt(1.0 - d);
   float z = vDeep.x - h * vDeep.y;
   gl_FragDepth = uFlat > 0.5 ? z / ${LONG} : ((${F} + ${N}) / (${F} - ${N}) - 2.0 * ${F} * ${N} / ((${F} - ${N}) * z)) * 0.5 + 0.5;
-  // Three flat tones, lit from the upper left, checkered where they meet.
-  // The checks move with the player, so they don't crawl.
-  ivec2 q = ivec2(gl_FragCoord.xy - vFrom + 4096.0);
-  float lit = dot(vec3(vAt, h), vec3(-0.42, 0.62, 0.66)) + (((q.x + q.y) & 1) == 0 ? 0.09 : -0.09);
-  vec3 c = lit > 0.78 ? mix(vColor, vec3(1.0), 0.3) : lit > 0.3 ? vColor : mix(vColor, ${INK}, 0.45);
+  // Three flat tones of strong colour, lit from the upper left.
+  float lit = dot(vec3(vAt, h), vec3(-0.42, 0.62, 0.66));
+  vec3 c = lit > 0.42 ? vColor : lit > 0.08 ? vColor * 0.76 : vColor * 0.5;
   color = vec4(c, 1.0);
 }`;
 
@@ -189,8 +183,8 @@ void main() {
     vec2 q = 0.5 * vec2(cos(k), sin(k));
     vec2 e = normalize(q - vec2(1.0, 0.0));
     float in_ = dot(p - vec2(1.0, 0.0), vec2(-e.y, e.x)) * vKind.y;
-    if (in_ < 0.0) discard;
-    if (in_ > 2.4) { c = vec3(1.0); a = 0.5; }
+    // Only its outline, the same thickness all round.
+    if (in_ < 0.0 || in_ > 1.7 * fwidth(in_)) discard;
   }
   if (vKind.x > 1.5 && vKind.x < 2.5 && d > 1.0) discard;
   if (vKind.x > 3.5) a *= max(0.0, 1.0 - d) * 1.3;
@@ -228,8 +222,8 @@ void main() {
     for (int i = 0; i < 4; i++) {
       ivec2 q = clamp(p + ivec2(i == 0 ? 1 : i == 1 ? -1 : 0, i == 2 ? 1 : i == 3 ? -1 : 0), ivec2(0), last);
       float gap = d - deep(q);
-      if (texelFetch(uImage, q, 0).a > 0.5) { if (gap > 4.2) dark = max(dark, 0.6); }
-      else if (gap < 0.0 && (i == 0 || i == 3)) dark = max(dark, 0.55);
+      if (texelFetch(uImage, q, 0).a > 0.5) { if (gap > 4.2) dark = max(dark, 0.5); }
+      else if (gap < 0.0 && (i == 0 || i == 3)) dark = max(dark, 0.4);
     }
     c = mix(c, ${INK}, dark);
   }
@@ -254,7 +248,7 @@ export class Quads {
   }
 
   star(x: number, y: number, size: number, c: readonly number[]): void {
-    this.put(x, y, 0.5, size, size, 0, 1, c, 1);
+    this.put(x, y, 0.5, size, size * 0.62, 0, 1, c, 1);
   }
 
   disc(x: number, y: number, size: number, c: readonly number[], alpha: number): void {
@@ -461,7 +455,7 @@ export class Stage {
     this.used = 0;
     this.marks.count = this.bits.count = 0;
     for (const team of [0, 1] as const) {
-      this.add(this.figures.bench, team, -22, CENTER_Y + (team === 0 ? 67 : -67), 0, 0, 0, 0, 1, false);
+      this.add(this.figures.bench, team, -32, CENTER_Y + (team === 0 ? 67 : -67), 0, 0, 0, 0, 1, false);
     }
   }
 
@@ -572,10 +566,9 @@ export class Stage {
     const p = this.programs.ball;
     this.use(p, cam);
     gl.uniform1f(p.at('uShadow'), shadow ? 1 : 0);
-    gl.uniform2f(p.at('uDots'), cam.width, cam.height);
     // From high up, players are drawn a little taller, as sprites were, so you
     // see their legs and faces and not just helmets.
-    gl.uniform1f(p.at('uTall'), cam.flat ? 1.28 : 1);
+    gl.uniform1f(p.at('uTall'), cam.flat ? 1.5 : 1);
     gl.bindVertexArray(this.balls);
     gl.bindBuffer(gl.ARRAY_BUFFER, this.ballData);
     let kit = -1;

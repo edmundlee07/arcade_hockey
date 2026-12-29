@@ -16,7 +16,7 @@ hidden behind an option.
 | Opponents | Computer, or a second player on the same screen |
 | Device | Computer first, played entirely on the keyboard. Phones next, so it is built light from the start |
 | Teams on ice | 3 skaters each, plus a goalie |
-| Look | Mid-90s console hockey: pale speckled ice, checkered lines and shadows, square pixels, silver-edged boxes. Drawn in real 3D underneath |
+| Look | Mid-90s console hockey: pale lavender ice, soft pink lines, thick panelled boards, checkered shadows, stars with sweater numbers, grey score boxes, square pixels. Drawn in real 3D underneath |
 | Camera | Automatic: a television view from high behind the net, looking straight up the ice; moves in for fights, and shows goals and face-offs in a small framed picture |
 | Contact | Big hits and fights, no penalties |
 | Match | Three 1-minute periods, sudden-death overtime |

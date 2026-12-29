@@ -52,10 +52,20 @@ function textImage(text: string, color: string, size: number, shadow: string): C
   return c;
 }
 
+interface TextStyle { size?: number; align?: 0 | 0.5 | 1; shadow?: string; wide?: number }
+
+/** `wide` stretches letters sideways, for the chunky score box lettering. */
 export function drawText(
   g: CanvasRenderingContext2D, text: string, x: number, y: number, color: string,
-  { size = 1, align = 0, shadow = '' }: { size?: number; align?: 0 | 0.5 | 1; shadow?: string } = {},
+  { size = 1, align = 0, shadow = '', wide = 1 }: TextStyle = {},
 ): void {
   const img = textImage(text, color, size, shadow);
-  g.drawImage(img, Math.round(x - textWidth(text, size) * align), Math.round(y));
+  g.drawImage(img, Math.round(x - textWidth(text, size) * wide * align), Math.round(y), img.width * wide, img.height);
+}
+
+/** White letters with a coloured edge, readable on the ice. */
+export function drawLabel(g: CanvasRenderingContext2D, text: string, x: number, y: number, edge: string): void {
+  const style: TextStyle = { size: 2, align: 0.5, wide: 1.5 };
+  for (const dx of [-2, 0, 2]) for (const dy of [-2, 0, 2]) if (dx || dy) drawText(g, text, x + dx, y + dy, edge, style);
+  drawText(g, text, x, y, '#ffffff', style);
 }

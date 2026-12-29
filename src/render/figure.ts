@@ -53,9 +53,9 @@ function arm(s: Mold, shoulder: P3, hand: P3): void {
 }
 
 function stick(s: Mold, top: P3, low: P3, blade: P3, sweep: number): void {
-  s.limb(top, low, 1.15, 1.15, M.Wood);
-  s.limb(low, blade, 1.15, 1.15, M.Wood);
-  s.limb(blade, add(blade, 1.5, sweep, 0.3), 1.25, 1.25, M.Tape);
+  s.limb(top, low, 0.8, 0.8, M.Wood);
+  s.limb(low, blade, 0.8, 0.8, M.Wood);
+  s.limb(blade, add(blade, 1.5, sweep, 0.3), 1.05, 1.05, M.Tape);
 }
 
 /** Long legs, a baggy jersey and a small head, bent forward over a long stick. */
@@ -103,7 +103,7 @@ function drawSkater(s: Mold, pose: number): void {
   s.ball(right, 3.1, M.Jersey);
 
   // The blade rests exactly where the game puts the puck.
-  const reach = STICK.reach - 1;
+  const reach = (STICK.reach + 2.5) / BODY;
   let top: P3 = [6.5 + lean, -5 + sway, 21.5 - low];
   let grip: P3 = [10.5 + lean, 0.5 + sway, 13.5 - low];
   let blade: P3 = [reach, 0.5, 0.9];
@@ -136,6 +136,8 @@ function drawSkater(s: Mold, pose: number): void {
     arm(s, right, grip);
   }
 
+  // A collar in the second colour keeps the helmet clear of the sweater.
+  for (let r = -4; r <= 4; r += 1.3) s.ball(add(chest, 0.6, r, 2.6), 2.3, M.Trim);
   s.limb(chest, head, 2.3, 2.3, M.Skin);
   noggin(s, head, true);
 }
@@ -323,6 +325,8 @@ function drawPuck(s: Mold): void {
 
 /** Steps in one full stride. */
 const STRIDES = 12;
+/** Skaters are drawn a little under full size, which leaves more open ice. */
+export const BODY = 0.9;
 
 /** Which part of the ball list a pose is. */
 export interface Shape { first: number; count: number }
@@ -376,7 +380,7 @@ const blend = (a: number[], b: number[], t: number): number[] => a.map((v, i) =>
 function colorsOf(kit: Kit): Record<number, string> {
   return {
     [M.Jersey]: kit.jersey, [M.Trim]: kit.trim, [M.Pants]: kit.pants, [M.Helmet]: kit.helmet,
-    [M.Skin]: '#e8a880', [M.Glove]: kit.gloves, [M.Wood]: '#f0b830', [M.Skate]: '#20222c',
+    [M.Skin]: '#e8a880', [M.Glove]: kit.gloves, [M.Wood]: '#d8a018', [M.Skate]: '#20222c',
     [M.Steel]: '#b9c6d2', [M.Pad]: '#f0f0ec', [M.Tape]: '#181820', [M.Hair]: '#6b3f22',
   };
 }

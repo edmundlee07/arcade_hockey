@@ -5,18 +5,16 @@ import type { Kit } from '../data/teams';
 import { plate } from '../data/teams';
 import { RISE } from './camera';
 import { rgb } from './figure';
-import { C, CROWD } from './palette';
+import { CROWD } from './palette';
 import { makeCanvas } from './text';
 
 /** Heights above the ice. */
-const BOARD = 19;
-const GLASS = 46;
-const NEAR_GLASS = 54;
+const BOARD = 24;
 export const NET_HEIGHT = 25;
-/** How far the boards lean out, so the side ones can be seen from above. */
-const LEAN = 9;
+/** How far the boards lean out, so all of them show their faces from above. */
+const LEAN = 20;
 /** The stands start this far outside the rink, leaving room for the benches. */
-const STANDS = 34;
+const STANDS = 44;
 const ROW_DEEP = 15;
 const ROW_RISE = 11;
 const ROWS = 20;
@@ -34,8 +32,10 @@ function scatter(seed: number) {
 
 /** Two shades, checkered together. This is how 16-bit games mixed colours. */
 type Pair = readonly [string, string];
-const RED: Pair = ['#c84850', '#f0a8b0'];
-const BLUE: Pair = ['#3c58c8', '#88a0ec'];
+const RED: Pair = ['#d07088', '#d86078'];
+const PINK: Pair = ['#d87890', '#e8c0d4'];
+const BLUE: Pair = ['#90a0f8', '#8088e8'];
+const DOTTED: Pair = ['#8898f0', '#c8d8f8'];
 
 /** How many rows of dots the ice is, seen from the playing view. */
 export const ICE_ROWS = Math.ceil(RINK.height * RISE);
@@ -55,16 +55,22 @@ export function paintIce(): HTMLCanvasElement {
     return (255 << 24) | (b << 16) | (gr << 8) | r;
   };
   const rnd = scatter(77);
-  const ice = pack(C.ice);
-  const pale = pack('#a0d8f4');
-  const lilac = pack('#a8ccf4');
+  const pick = ['#d0d8f8', '#c8d8f8', '#c8d0f0', '#d0e0f8', '#c0d0f0', '#d4d4f4', '#c0d8f8'].map(pack);
+  const frost = pack('#f0f4fc');
 
-  // Speckled ice, with soft diagonal patches of shine.
+  // Mottled ice: little blotches of nearly the same pale blue, some of them lilac.
+  const cells = Math.ceil(W / 3);
+  let blotch: number[] = [];
   for (let j = 0; j < ICE_ROWS; j++) {
+    if (j % 2 === 0) blotch = Array.from({ length: cells + 1 }, () => Math.floor(rnd() * rnd() * 7));
+    const y = (j + 0.5) / RISE;
     for (let x = 0; x < W; x++) {
-      const shine = Math.sin((x + j * 1.1) / 41) + Math.sin((x - j * 0.9) / 57) + Math.sin(j / 23) * 0.35;
-      const even = (x + j) % 2 === 0;
-      px[j * W + x] = shine > 1.45 && even ? lilac : rnd() < (shine > 0.7 ? 0.42 : 0.16) ? pale : ice;
+      const at = rnd() < 0.35 ? Math.floor(rnd() * 7) : blotch[Math.floor((x + (j >> 1) * 5) / 3) % cells]!;
+      // White scrapings along the boards.
+      const r = RINK.cornerRadius;
+      const [ex, ey] = [Math.max(r + RINK.boards - x, x - (W - RINK.boards - r), 0), Math.max(r + RINK.boards - y, y - (RINK.height - RINK.boards - r), 0)];
+      const gap = r - (ex && ey ? Math.hypot(ex, ey) : Math.max(ex, ey));
+      px[j * W + x] = gap < 3 || (gap < 9 && (x + j) % 2) || (gap < 14 && x % 2 && j % 2) ? frost : pick[at]!;
     }
   }
 
@@ -73,7 +79,8 @@ export function paintIce(): HTMLCanvasElement {
   };
   const both = (p: Pair) => p.map(pack) as unknown as readonly [number, number];
   const [red, blue] = [both(RED), both(BLUE)];
-  const crease = both(['#60a4f0', '#68acf4']);
+  const [pink, dotted] = [both(PINK), both(DOTTED)];
+  const crease = both(['#90a0f0', '#90a0f0']);
   const white = both(['#e8f4fc', '#d0ecfc']);
   /** Colours every dot in a box where `test` holds. Distances are rink units. */
   const fill = (x0: number, y0: number, x1: number, y1: number, color: readonly [number, number], test: (x: number, y: number) => boolean) => {
@@ -89,12 +96,26 @@ export function paintIce(): HTMLCanvasElement {
     fill(cx - 5, cy - 2, cx + 5, cy + 2, white, (x, y) => Math.abs(x - cx) < 4.5 && Math.abs(y - cy) < 1);
   };
 
-  row(CENTER_Y, 4, red);
-  fill(0, CENTER_Y - 2, W, CENTER_Y + 2, white, (x, y) => Math.abs(y - CENTER_Y) < 1.6 && x % 22 > 12);
-  row(CENTER_Y - 116, 4, blue);
-  row(CENTER_Y + 116, 4, blue);
-  ring(CENTER_X, CENTER_Y, RING, blue);
-  fill(CENTER_X - 6, CENTER_Y - 6, CENTER_X + 6, CENTER_Y + 6, blue, (x, y) => Math.hypot(x - CENTER_X, y - CENTER_Y) < 5);
+  // The centre line is slanted stripes.
+  row(CENTER_Y, 4.5, pink);
+  fill(0, CENTER_Y - 6, W, CENTER_Y + 6, red, (x, y) => Math.abs(y - CENTER_Y) < 4.5 && (x + y) % 11 < 6);
+  for (const y of [CENTER_Y - 116, CENTER_Y + 116]) {
+    row(y, 4.6, dotted);
+    row(y, 3.2, blue);
+  }
+  ring(CENTER_X, CENTER_Y, RING, dotted);
+  // The rink's own badge: two crossed sticks and a puck in a circle.
+  const slate = both(['#686c80', '#585c70']);
+  const stick = both(['#d04058', '#c03048']);
+  fill(CENTER_X - 24, CENTER_Y - 24, CENTER_X + 24, CENTER_Y + 24, both(['#c0ccf0', '#d4dcf8']), (x, y) => Math.hypot(x - CENTER_X, y - CENTER_Y) < 20);
+  ring(CENTER_X, CENTER_Y, 21, slate, 1.8);
+  fill(CENTER_X - 6, CENTER_Y + 10, CENTER_X + 6, CENTER_Y + 18, slate, (x, y) => Math.hypot(x - CENTER_X, (y - CENTER_Y - 13.5) * 1.7) < 5);
+  for (const dir of [-1, 1]) {
+    fill(CENTER_X - 26, CENTER_Y - 26, CENTER_X + 26, CENTER_Y + 26, stick, (x, y) => {
+      const [u, v] = [(x - CENTER_X) * dir, y - CENTER_Y];
+      return (Math.abs(u - v * 0.62) < 1.7 && v > -17 && v < 12) || (Math.abs(v - 11 + (u - 7) * 0.3) < 2 && u > 6 && u < 16);
+    });
+  }
   for (const side of [0, 1] as Side[]) {
     const line = goalLineY(side);
     const out = outward(side);
@@ -108,9 +129,9 @@ export function paintIce(): HTMLCanvasElement {
       spot(x, CENTER_Y + (side === 0 ? 1 : -1) * 92);
       // The short marks where wingers line up.
       for (const dir of [-1, 1]) {
-        for (const dy of [-6, 6]) {
+        for (const dy of [-7, 7]) {
           const from = x + dir * (RING + 1);
-          fill(Math.min(from, from + dir * 13), y + dy - 2, Math.max(from, from + dir * 13), y + dy + 2, red, (_, v) => Math.abs(v - y - dy) < 0.8);
+          fill(Math.min(from, from + dir * 13), y + dy - 2, Math.max(from, from + dir * 13), y + dy + 2, red, (_, v) => Math.abs(v - y - dy) < 1.16);
         }
       }
     }
@@ -119,20 +140,26 @@ export function paintIce(): HTMLCanvasElement {
   return canvas;
 }
 
-/** Plain white boards: a red rail, a scuffed face and a gold kick plate. */
+/** Thick boards: a red rail, a wide scuffed panel, and a gold strip near the ice. */
 export function paintBoards(): HTMLCanvasElement {
-  const [canvas, g] = makeCanvas(64, 16);
-  const rnd = scatter(5);
-  const rows = ['#b83840', '#e8e8ec', '#e8e8ec', '#dcdce4', '#dcdce4', '#d4d4dc', '#d4d4dc', '#ccccd8', '#ccccd8', '#c4c4d0', '#c4c4d0', '#e0a020', '#f0b830', '#e0a020', '#b87818', '#80a8c0'];
-  rows.forEach((color, y) => {
+  const [canvas, g] = makeCanvas(64, 32);
+  const box = (x: number, y: number, w: number, h: number, color: string) => {
     g.fillStyle = color;
-    g.fillRect(0, y, 64, 1);
-    g.fillStyle = 'rgba(90, 90, 120, 0.22)';
-    if (y > 0 && y < 11) for (let x = 0; x < 64; x++) if ((x + y) % 2 && rnd() < 0.3) g.fillRect(x, y, 1, 1);
-  });
+    g.fillRect(x, y, w, h);
+  };
+  box(0, 0, 64, 3, '#c84050');
+  box(0, 3, 64, 2, '#f0f0f4');
+  box(0, 5, 64, 15, '#c8ccd4');
+  box(0, 18, 64, 2, '#a8acb8');
+  // Slanted scuffs, as if light catches each panel.
+  for (const x of [6, 22, 38, 54]) for (let i = 0; i < 9; i++) box(x + (i >> 1), 16 - i, 2, 1, i % 3 ? '#a0a4b0' : '#8c909c');
+  box(0, 20, 64, 1, '#585c64');
+  box(0, 21, 64, 4, '#e8a828');
+  box(0, 25, 64, 1, '#b87820');
+  box(0, 26, 64, 1, '#686c74');
+  box(0, 27, 64, 5, '#e4e8f0');
   // A seam between panels.
-  g.fillStyle = '#9898a8';
-  g.fillRect(0, 1, 1, 10);
+  box(0, 5, 1, 15, '#787c88');
   return canvas;
 }
 
@@ -304,34 +331,32 @@ export function buildArena(): ArenaMeshes {
     for (const s of [{ x: CENTER_X, y: CENTER_Y }, rim[i]!, rim[i + 1]!]) all.ice.data.push(s.x, s.y, 0, ...uv(s), ...white);
   }
 
-  // Boards, their rail and the glass. The near end is only glass, seen from
-  // outside, so nothing is ever hidden behind it.
+  // Thick boards all the way round. They lean out, and at the near end lie
+  // almost flat, so they never hide the ice. The glass stands on their rail.
   const inner = edge(RINK.boards);
+  const low = (s: Step) => { const n = Math.max(0, Math.min(1, s.ny * 1.4)); return n * n * (3 - 2 * n); };
+  const railAt = (s: Step) => BOARD + (2 - BOARD) * low(s);
+  const glassAt = (s: Step) => railAt(s) + 26 + 16 * low(s);
+  const out = (s: Step, d: number) => [s.x + s.nx * d, s.y + s.ny * d] as const;
   inner.slice(1).forEach((b, i) => {
     const a = inner[i]!;
     const near = isNear(a) && isNear(b);
-    const out = (s: Step, d: number) => [s.x + s.nx * d, s.y + s.ny * d] as const;
-    const [ta, tb] = [out(a, near ? 1 : LEAN), out(b, near ? 1 : LEAN)];
-    const pane = tint('#a8b4bc', near ? 1 : 0.62);
-    if (near) {
-      all.screens.quad([...ta, 0], [...tb, 0], [...tb, NEAR_GLASS], [...ta, NEAR_GLASS], none, pane);
-      all.solid.quad([...ta, NEAR_GLASS], [...tb, NEAR_GLASS], [...tb, NEAR_GLASS + 2.4], [...ta, NEAR_GLASS + 2.4], none, tint('#a8b4bc', 1));
-    } else {
-      all.boards.quad([a.x, a.y, 0], [b.x, b.y, 0], [...tb, BOARD], [...ta, BOARD], [a.along / 64, 0, b.along / 64, 1], white);
-      all.solid.quad([...ta, BOARD], [...tb, BOARD], [...out(b, LEAN + 3), BOARD], [...out(a, LEAN + 3), BOARD], none, tint('#b83840', 1));
-      all.screens.quad([...out(a, LEAN + 2), BOARD], [...out(b, LEAN + 2), BOARD], [...out(b, LEAN + 2), GLASS], [...out(a, LEAN + 2), GLASS], none, pane);
-    }
-    if (i % 2 === 0) {
-      const [x, y] = near ? ta : out(a, LEAN + 2);
-      all.solid.box(x - 0.9, y - 0.9, near ? 0 : BOARD, x + 0.9, y + 0.9, near ? NEAR_GLASS : GLASS, near ? '#30343c' : '#787c88');
-    }
+    const [ra, rb] = [railAt(a), railAt(b)];
+    all.boards.quad([a.x, a.y, 0], [b.x, b.y, 0], [...out(b, LEAN), rb], [...out(a, LEAN), ra], [a.along / 64, 0, b.along / 64, 1], white);
+    all.solid.quad([...out(a, LEAN), ra], [...out(b, LEAN), rb], [...out(b, LEAN + 3), rb], [...out(a, LEAN + 3), ra], none, tint('#883040', 1));
+    // The back of the boards, down to the floor.
+    all.solid.quad([...out(a, LEAN + 3), -8], [...out(b, LEAN + 3), -8], [...out(b, LEAN + 3), rb], [...out(a, LEAN + 3), ra], none, tint('#303038', 1));
+    const [ga, gb] = [glassAt(a), glassAt(b)];
+    const [pa, pb] = [out(a, LEAN + 1), out(b, LEAN + 1)];
+    all.screens.quad([...pa, ra], [...pb, rb], [...pb, gb], [...pa, ga], none, near ? tint('#e0e4f0', 1) : tint('#a8b4bc', 0.7));
+    all.solid.quad([...pa, ga], [...pb, gb], [...pb, gb + 1.8], [...pa, ga + 1.8], none, tint(near ? '#a0a4b4' : '#686c78', 1));
+    if (i % 2 === 0) all.solid.box(pa[0] - 0.9, pa[1] - 0.9, ra, pa[0] + 0.9, pa[1] + 0.9, ga, near ? '#40444c' : '#787c88');
   });
 
-  // Outside: a red line under the near glass, concrete, then the dark.
-  floor(RINK.boards - 1, RINK.boards - 4, 0.4, '#b83840', isNear);
-  floor(RINK.boards - 1, -10, 0, '#585860');
-  floor(-10, -14, 0, '#38383f');
-  floor(-14, -1500, 0, '#0a0a0e');
+  // Outside: concrete, then the dark.
+  floor(RINK.boards - 1, -36, -0.5, '#585860');
+  floor(-36, -40, -0.5, '#38383f');
+  floor(-40, -1500, -0.5, '#0a0a0e');
 
   for (let k = -1; k < ROWS; k++) {
     const deep = STANDS + k * ROW_DEEP;
@@ -377,11 +402,11 @@ export function buildArena(): ArenaMeshes {
   // Team benches on the left, penalty boxes on the right.
   for (const team of [0, 1]) {
     const y = team === 0 ? CENTER_Y + 8 : CENTER_Y - 126;
-    all.solid.box(-31, y, 0, -4, y + 118, 2, '#50505c');
-    all.solid.box(-27, y + 2, 2, -17, y + 116, 7, '#7c5030');
+    all.solid.box(-41, y, 0, -14, y + 118, 2, '#50505c');
+    all.solid.box(-37, y + 2, 2, -27, y + 116, 7, '#7c5030');
     const box = team === 0 ? CENTER_Y + 8 : CENTER_Y - 66;
-    all.solid.box(RINK.width + 5, box, 0, RINK.width + 31, box + 58, 2, '#50505c');
-    all.solid.box(RINK.width + 20, box + 2, 2, RINK.width + 28, box + 56, 7, '#7c5030');
+    all.solid.box(RINK.width + 14, box, 0, RINK.width + 41, box + 58, 2, '#50505c');
+    all.solid.box(RINK.width + 30, box + 2, 2, RINK.width + 38, box + 56, 7, '#7c5030');
   }
 
   for (const side of [0, 1] as const) {
@@ -396,7 +421,7 @@ export function buildArena(): ArenaMeshes {
 }
 
 export const LAMP = 40;
-export const lampY = (side: Side): number => (side === 0 ? RINK.height - 4 : -4);
+export const lampY = (side: Side): number => (side === 0 ? RINK.height + 15 : -15);
 
 function buildNet(all: ArenaMeshes, side: Side): void {
   const line = goalLineY(side);
