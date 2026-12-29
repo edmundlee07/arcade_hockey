@@ -14,7 +14,7 @@ hidden behind an option.
 | Topic | Decision |
 |---|---|
 | Opponents | Computer, or a second player on the same screen |
-| Device | Computer, played entirely on the keyboard |
+| Device | Computer first, played entirely on the keyboard. Phones next, so it is built light from the start |
 | Teams on ice | 3 skaters each, plus a goalie |
 | Look | 16-bit pixel art |
 | Camera | Rink runs up and down, view follows the puck |
@@ -100,7 +100,7 @@ title to the first face-off should take under 15 seconds.
 | Part | Choice | Why |
 |---|---|---|
 | Language | TypeScript | Catches mistakes early |
-| Drawing, sound, keyboard | Phaser 4 | Mature, free 2D browser game engine |
+| Drawing and sound | The browser's own 2D canvas and audio, no game engine | Lightest option; see below |
 | Build tool | Vite | Instant reload while tuning the feel |
 | Tests | Vitest | Checks the rules and the computer players |
 | Hosting | GitHub Pages | The game is only static files, so no server is needed |
@@ -125,9 +125,55 @@ src/
 tests/
 ```
 
+**Why no game engine:** an empty Phaser 4 project is about 430 KB compressed and
+PixiJS about 190 KB, before any of our own code. We need roughly ten players and
+a puck on a mostly still rink, which browsers draw well unaided. The cost is
+writing small helpers for sprites, camera and sound ourselves. Because drawing is
+kept separate, we can add PixiJS later if we want heavier effects.
+
 **Screen:** drawn at 640 × 360 and scaled up with crisp pixels. The rink is
 about 360 × 720, so roughly half its length is visible at once. The space on
 either side holds the score, clock and crowd.
+
+## Light, smooth and ready for phones
+
+### Speed targets
+
+These apply from stage 1, not just at the end.
+
+| Target | Limit |
+|---|---|
+| Smoothness | Steady 60 frames a second on a mid-range phone |
+| Total download, art and sound included | Under 2 MB |
+| Time from opening the link to the title screen | Under 3 seconds on a normal mobile connection |
+
+How we get good graphics cheaply:
+
+- Draw at a small size and let the browser scale it up. This is what gives the
+  crisp retro look, and it means far fewer pixels to draw.
+- Draw the rink once and reuse it, so only players, puck and effects are redrawn
+  as new.
+- Pack all sprites into one or two images, and recolour one player set for all
+  teams.
+- Reuse effects such as ice spray instead of creating new ones mid-play, which
+  avoids stutter.
+- If a device can't keep up, drop effects first. Game speed never changes.
+
+### How it will play on a phone
+
+- **Held upright.** The rink already runs up and down and is 360 wide, which fits
+  an upright phone screen. The game fills the top, with controls below it.
+- **Same three inputs.** Left thumb steers, right thumb has two big buttons that
+  do the same jobs as on the keyboard. No new rules to learn.
+- **Solo only.** Two players sharing one phone isn't practical.
+- **No app store.** It opens from a link and can be added to the home screen.
+
+### What we do now so phones are easy later
+
+- Every screen layout works both wide and upright.
+- Menus have targets big enough to tap, even while they are used by keyboard.
+- Each stage is checked on a real phone, using a computer-against-computer match
+  once stage 2 is done.
 
 ## Build order
 
@@ -147,6 +193,9 @@ right.
    *Done when no placeholder is left.*
 5. **Tune and launch.** Balance, difficulty levels, newcomer tests, publish.
    *Done when 4 of 5 first-time players score in their first match.*
+6. **Phones.** Thumb controls, upright layout, home-screen install, testing on
+   iPhone and Android. *Done when stage 5's newcomer test also passes on a
+   phone.*
 
 ## Risks
 
@@ -156,12 +205,13 @@ right.
 | Pixel art is the largest single job: skating, shooting, checking, falling and fighting, in several directions | Draw one player set and recolour it for all 8 teams; mirror left and right |
 | Many keyboards miss keys when two people press at once, and both players share one | Test in stage 1, pick the keys that clash least, and let players change their keys |
 | Computer players look dumb or unbeatable | Tune with automated matches plus real play |
+| Thumbs on glass are less precise than keys | Passes and shots aim themselves a little on phones; tune in stage 6 |
 | Too close to NHL '94 legally | Borrow the style of play only; all names, art and music are our own |
 
 ## Not in the first version
 
-Online play, game controllers, phone controls, cup run, shootout, 5 on 5, manual goalie, real
-teams or players, saved stats. After launch, a cup run is the strongest first
+Online play, game controllers, cup run, shootout, 5 on 5, manual goalie, real
+teams or players, saved stats. Phone controls follow in stage 6. After phones, a cup run is the strongest
 addition, because it gives solo players a reason to come back.
 
 ## Still to decide
