@@ -275,7 +275,7 @@ export const FAN_ROWS = 4;
 const FAN_TALL = 30;
 const FAN_WIDE = 13;
 const FANS = 64;
-const FLAG_WIDE = 104;
+const FLAG_WIDE = 128;
 const FLAG_TALL = 30;
 const CROWD_WIDE = FAN_WIDE * FANS;
 const CROWD_TALL = FAN_TALL * FAN_ROWS * 4 + FLAG_TALL;
@@ -380,7 +380,7 @@ export function paintCrowd(kits: readonly [Kit, Kit]): HTMLCanvasElement {
     if (i % 2) for (const at of [16, FLAG_WIDE - 18]) if (text.length < 5) g.drawImage(logo(kit, 18), x + at - 10, top + 5);
     // Folds in the cloth.
     g.fillStyle = 'rgba(0, 0, 0, 0.2)';
-    for (const fold of [14, 41, 67, 88]) g.fillRect(x + fold, top + 3, 2, 24);
+    for (const fold of [14, 45, 78, 110]) g.fillRect(x + fold, top + 3, 2, 24);
   });
   return canvas;
 }
@@ -630,7 +630,7 @@ export function buildArena(): ArenaMeshes {
     const x = CENTER_X + dx!;
     const v = (CROWD_TALL - FLAG_TALL) / CROWD_TALL;
     const light = 1 - k! * 0.035;
-    all.flags.quad([x - 52, y + 6, z], [x + 52, y + 6, z], [x + 52, y - 14, z + 22], [x - 52, y - 14, z + 22],
+    all.flags.quad([x - 63, y + 6, z], [x + 63, y + 6, z], [x + 63, y - 14, z + 22], [x - 63, y - 14, z + 22],
       [(n! * FLAG_WIDE) / CROWD_WIDE, v, ((n! + 1) * FLAG_WIDE - 2) / CROWD_WIDE, 1], [light, light, light, 1]);
   });
   buildTunnel(all);

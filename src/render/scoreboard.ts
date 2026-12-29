@@ -79,10 +79,6 @@ const arrow = (g: G, x: number, y: number): void => {
   for (let i = 0; i < 4; i++) fill(g, x + i, y - 3 + i, 1, 7 - i * 2, GOLD);
 };
 
-/** The full name if both teams' names fit, or the three letters. */
-const naming = (kits: readonly [Kit, Kit], room: number): ((kit: Kit) => string) =>
-  Math.max(...kits.map((k) => textWidth(k.name, 2))) <= room ? (k) => k.name : (k) => k.short;
-
 /** Team colour, or gold for a moment after they score. */
 const colorOf = (s: Scores, side: Side): string => (s.goal === side ? '#d8a010' : plate(s.kits[side]));
 
@@ -122,13 +118,12 @@ function broadcast(g: G, { x, y, w, h }: Rect, s: Scores): void {
   const body = y + top;
   fill(g, x, body, w, row * 2, INK);
   badge(g, null, x + mark / 2, body + row, 32);
-  const nameOf = naming(s.kits, teams - 38);
   for (const side of SIDES) {
     const [at, kit, color] = [body + side * row, s.kits[side], colorOf(s, side)];
     const left = x + mark;
     slab(g, left, at, teams, row, color);
     badge(g, kit, left + 13, at + row / 2, 16);
-    drawText(g, nameOf(kit), left + 26, at + 3, WHITE, { size: 2, shadow: INK });
+    drawText(g, kit.short, left + 26, at + 3, WHITE, { size: 2, shadow: INK });
     if (s.puck === side) arrow(g, left + teams - 8, at + row / 2);
     slab(g, left + teams, at, goals, row, shade(color, -0.45));
     drawText(g, String(s.score[side]), left + teams + goals / 2 + 1, at + 3, WHITE, { size: 2, align: 0.5, shadow: INK });
@@ -155,12 +150,11 @@ function ribbon(g: G, { x, y, w, h }: Rect, s: Scores): void {
   const each = Math.floor((w - mark - clock) / 2);
   fill(g, x, y, w, tall, INK);
   badge(g, null, x + mark / 2, y + tall / 2, 20);
-  const nameOf = naming(s.kits, each - 60);
   for (const side of SIDES) {
     const [left, kit] = [x + mark + side * each, s.kits[side]];
     slab(g, left, y, each - 1, tall, colorOf(s, side));
     badge(g, kit, left + 13, y + tall / 2, 18);
-    drawText(g, nameOf(kit), left + 26, y + tall / 2 - 7, WHITE, { size: 2, shadow: INK });
+    drawText(g, kit.short, left + 26, y + tall / 2 - 7, WHITE, { size: 2, shadow: INK });
     fill(g, left + each - 25, y + 2, 22, tall - 4, WHITE);
     drawText(g, String(s.score[side]), left + each - 13, y + tall / 2 - 7, INK, { size: 2, align: 0.5 });
     if (s.puck === side) arrow(g, left + each - 31, y + tall / 2);
@@ -182,12 +176,11 @@ function corner(g: G, { x, y, w, h }: Rect, s: Scores): void {
   badge(g, null, x + 11, y + row / 2, 14);
   fill(g, x, y + row, clock, row, NIGHT);
   drawText(g, s.time, x + clock / 2 + 1, y + row + row / 2 - 7, s.hot ? HOT : WHITE, { size: 2, align: 0.5 });
-  const nameOf = naming(s.kits, w - clock - 66);
   for (const side of SIDES) {
     const [at, kit, left] = [y + side * row, s.kits[side], x + clock + 2];
     fade(g, left, at, w - clock - 2, row - (side ? 0 : 1), colorOf(s, side));
     badge(g, kit, left + 12, at + row / 2, 16);
-    drawText(g, nameOf(kit), left + 25, at + row / 2 - 7, WHITE, { size: 2, shadow: INK });
+    drawText(g, kit.short, left + 25, at + row / 2 - 7, WHITE, { size: 2, shadow: INK });
     drawText(g, String(s.score[side]), x + w - 14, at + row / 2 - 7, WHITE, { size: 2, align: 0.5, shadow: INK });
     if (s.puck === side) arrow(g, x + w - 32, at + row / 2);
   }
@@ -239,7 +232,7 @@ export const CLASSIC = 4;
 /** Who is about to play, along the bottom while everyone lines up. */
 export function lineup(g: G, { x, y, w, h }: Rect, kit: Kit, numbers: readonly string[], out: number): void {
   const wide = w > 560;
-  const head = wide ? 170 : 30;
+  const head = wide ? 192 : 30;
   fill(g, x, y - 1, w, 1, INK);
   fill(g, x, y, w, h, '#242830');
   fill(g, x, y, w, 1, '#50586c');

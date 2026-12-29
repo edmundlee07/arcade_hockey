@@ -38,8 +38,8 @@ sound.mode = SOUND_MODES.find((m) => m === load('sound')) ?? 'on';
 
 let mode: Mode = 'demo';
 let level: Level = LEVEL_NAMES.find((l) => l === load('level')) ?? 'easy';
-let picks: [TeamId, TeamId] = [known(load('team')) ?? 'lanterns', 'owls'];
-let match: Match | null = createMatch([false, false], 'normal', seed(), 'normal', ['lanterns', 'owls']);
+let picks: [TeamId, TeamId] = [known(load('team')) ?? 'privateers', 'owls'];
+let match: Match | null = createMatch([false, false], 'normal', seed(), 'normal', ['privateers', 'owls']);
 let world: World = match!.world;
 const players: [Input, Input] = [blank(), blank()];
 const practiceInputs = [players[0]];

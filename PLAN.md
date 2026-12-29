@@ -81,12 +81,12 @@ suggestions and easy to change.
 
 | Team | Speed | Shot | Hitting | Goalie | Plays like |
 |---|---|---|---|---|---|
-| Boston Lanterns | 2 | 3 | 5 | 2 | Bruisers, and the first pick |
-| Chicago Cyclones | 5 | 3 | 1 | 3 | Fast and fragile |
-| Detroit Gears | 4 | 2 | 4 | 2 | Fast and mean |
+| Boston Privateers | 2 | 3 | 5 | 2 | Bruisers, and the first pick |
+| Chicago Hounds | 5 | 3 | 1 | 3 | Fast and fragile |
+| Detroit Motors | 4 | 2 | 4 | 2 | Fast and mean |
 | Montreal Owls | 3 | 2 | 2 | 5 | A wall in net |
-| New York Express | 4 | 4 | 2 | 2 | Counter-attack |
-| Toronto Towers | 3 | 3 | 3 | 3 | Balanced |
+| New York Pigeons | 4 | 4 | 2 | 2 | Counter-attack |
+| Toronto Beavers | 3 | 3 | 3 | 3 | Balanced |
 
 Badges are drawn in code (`render/logo.ts`), so they work at any size: on the score
 box, team cards, crowd banners and centre ice. The score box has five styles

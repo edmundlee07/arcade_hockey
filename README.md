@@ -28,12 +28,12 @@ Every team has 12 points to spend, so pick the style you like.
 
 | Team | Speed | Shot | Hits | Goalie |
 |---|---|---|---|---|
-| Boston Lanterns | 2 | 3 | 5 | 2 |
-| Chicago Cyclones | 5 | 3 | 1 | 3 |
-| Detroit Gears | 4 | 2 | 4 | 2 |
+| Boston Privateers | 2 | 3 | 5 | 2 |
+| Chicago Hounds | 5 | 3 | 1 | 3 |
+| Detroit Motors | 4 | 2 | 4 | 2 |
 | Montreal Owls | 3 | 2 | 2 | 5 |
-| New York Express | 4 | 4 | 2 | 2 |
-| Toronto Towers | 3 | 3 | 3 | 3 |
+| New York Pigeons | 4 | 4 | 2 | 2 |
+| Toronto Beavers | 3 | 3 | 3 | 3 |
 
 The cities are real; the nicknames, badges and players are invented. If two teams'
 colours are too alike, the visitors wear white.
