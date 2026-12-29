@@ -298,7 +298,7 @@ export function buildArena(): ArenaMeshes {
     const target = near ? all.nearBoards : all.boards;
     target.quad([a.x, a.y, 0], [b.x, b.y, 0], [b.x, b.y, BOARD], [a.x, a.y, BOARD], near ? [-a.along / span, 0, -b.along / span, 1] : [a.along / span, 0, b.along / span, 1], c);
     // Near ones can be seen through, so the puck never disappears behind them.
-    (near ? all.glass : all.solid).quad([a.x, a.y, BOARD], [b.x, b.y, BOARD], [ob.x, ob.y, BOARD], [oa.x, oa.y, BOARD], none, tint(C.red, 1, near ? 0.85 : 1));
+    (near ? all.glass : all.solid).quad([a.x, a.y, BOARD], [b.x, b.y, BOARD], [ob.x, ob.y, BOARD], [oa.x, oa.y, BOARD], none, tint(C.red, 1, near ? 0.6 : 1));
     // The outside of the boards, which only shows at the near end.
     if (near) all.glass.quad([oa.x, oa.y, 0], [ob.x, ob.y, 0], [ob.x, ob.y, BOARD], [oa.x, oa.y, BOARD], none, tint('#51626a', 1, 0.5));
     const pane = tint('#cfeaf5', 1, near ? 0.05 : 0.13);
@@ -322,6 +322,10 @@ export function buildArena(): ArenaMeshes {
     const deep = STANDS + k * ROW_DEEP;
     const z = k < 0 ? k * 5 : 7 + k * ROW_RISE;
     const path = edge(-deep, 40);
+    // Fans lean back towards the high camera, or it would only see their hair.
+    // The front row has less room.
+    const lean = Math.min(19, deep);
+    const top = z + 21;
     // Bright by the glass, fading into the dark at the top.
     const light = 0.66 * (1 - Math.max(0, k) / ROWS) ** 1.3 + 0.1;
     const shade: Color = [light, light, light * 1.05, 1];
@@ -347,13 +351,13 @@ export function buildArena(): ArenaMeshes {
           const [px, py] = [a.x + ((b.x - a.x) * j) / n, a.y + ((b.y - a.y) * j) / n];
           const mid = px + a.nx * 7;
           const u0 = (((i * 5 + j * 11 + k * 7 + 14) % 42) * 13) / 546;
-          fans.quad([mid - 6.5, py, z], [mid + 6.5, py, z], [mid + 6.5, py, z + 28], [mid - 6.5, py, z + 28], [u0, v0 + turned, u0 + 13 / 546, v1 + turned], shade);
+          fans.quad([mid - 6.5, py, z], [mid + 6.5, py, z], [mid + 6.5, py - lean, top], [mid - 6.5, py - lean, top], [u0, v0 + turned, u0 + 13 / 546, v1 + turned], shade);
         }
         continue;
       }
       const [fa, fb] = [back(a, 5), back(b, 5)];
       const u = (s: Step) => s.along / 546 + slide;
-      fans.quad([...fa, z], [...fb, z], [...fb, z + 28], [...fa, z + 28], [u(a), v0 + turned, u(b), v1 + turned], shade);
+      fans.quad([...fa, z], [...fb, z], [fb[0], fb[1] - lean, top], [fa[0], fa[1] - lean, top], [u(a), v0 + turned, u(b), v1 + turned], shade);
     }
   }
 

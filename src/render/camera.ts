@@ -21,7 +21,7 @@ const rad = (degrees: number): number => (degrees * Math.PI) / 180;
  * The usual playing view, like a television camera high up behind the net: a
  * long lens from far away, so the rink hardly narrows towards the other end.
  */
-const PITCH = rad(48);
+const PITCH = rad(60);
 const LENS = 0.155;
 
 /** Camera direction, in rink coordinates with z up. */
@@ -63,7 +63,7 @@ export class Camera {
   playing(x: number, y: number, zoom = 1): Shot {
     const upright = this.shape < 1;
     // Half the height of the picture, in rink units, where the camera points.
-    const tall = Math.max(130, (upright ? 120 : 165) / this.shape) * zoom;
+    const tall = Math.max(142, (upright ? 120 : 165) / this.shape) * zoom;
     const wide = tall * this.shape;
     // How far up and down the ice the picture reaches from there.
     const high = (tall / LENS) * Math.sin(PITCH);
