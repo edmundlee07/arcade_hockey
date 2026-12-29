@@ -92,6 +92,11 @@ Badges are drawn in code (`render/logo.ts`), so they work at any size: on the sc
 box, team cards, crowd banners and centre ice. The score box has five styles
 (`render/scoreboard.ts`), changed with B or from the pause menu.
 
+**Goal replays** (`replay.ts`): the last second and a half before each goal is shown
+again in slow motion before the next face-off, from in front of the net or behind
+it in turn. It takes about four seconds, and either button, Enter or a tap skips it.
+It plays back recorded positions, so it never affects the match.
+
 ### Screens
 
 Title → 1 or 2 players (Easy, Normal or Hard against the computer) → pick teams
@@ -123,6 +128,7 @@ src/
   ai/       computer teammates and opponents
   audio/    sound effects and organ tunes
   input/    keyboard and thumbs turned into "move, button 1, button 2"
+  replay.ts keeps the last moments of play and shows goals again
   main.ts   screens and menus: title, team select, match, final score
   render/   3D rink and players, camera, scoreboard, effects
   data/     teams, plus every tuning number in one file

@@ -19,6 +19,7 @@ the odd fight. See [PLAN.md](PLAN.md) for the thinking behind it.
 - In a fight, press either button as fast as you can. The loser sits out for ten
   seconds.
 - B changes the score box: Broadcast, Ribbon, Corner, Arena or Classic.
+- Goals are shown again in slow motion. Pass, shoot, Enter or a tap skips the replay.
 - P pauses, M changes the sound and I shows the frame rate. Keys can be changed
   from the title screen.
 

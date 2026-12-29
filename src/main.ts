@@ -11,6 +11,7 @@ import { Touch } from './input/touch';
 import { combos, Renderer } from './render/renderer';
 import { BOARDS } from './render/scoreboard';
 import type { Overlay } from './render/renderer';
+import { Replay, WIPE } from './replay';
 import { createMatch, stepMatch } from './sim/match';
 import type { Match } from './sim/match';
 import type { Input, World } from './sim/types';
@@ -45,7 +46,8 @@ const players: [Input, Input] = [blank(), blank()];
 const practiceInputs = [players[0]];
 
 const canvas = document.querySelector<HTMLCanvasElement>('#game')!;
-const renderer = new Renderer(canvas, document.querySelector<HTMLCanvasElement>('#rink')!, match!.teams);
+const replay = new Replay();
+const renderer = new Renderer(canvas, document.querySelector<HTMLCanvasElement>('#rink')!, match!.teams, replay);
 const touch = new Touch();
 renderer.setBoard(Math.max(0, BOARDS.findIndex((b) => b.name === load('board'))));
 
@@ -229,6 +231,7 @@ function start(next: Mode, stay = false): void {
   world = match ? match.world : createWorld([0], seed());
   learned = [{ puck: false, chase: false }, { puck: false, chase: false }];
   if (!stay) sound.hush();
+  replay.forget();
   renderer.setTeams(teams);
   renderer.reset();
   renderer.remember(world);
@@ -257,6 +260,8 @@ function onKey(code: string): void {
   const pause = code === 'KeyP' || code === 'Escape';
   if (overlay.screen === 'play') {
     if (pause) go('paused');
+    // Enter or either player's buttons move on from a replay.
+    else if (code === 'Enter' || PLAYER_KEYS.some((set) => code === set.b1 || code === set.b2)) skipReplay();
     for (const set of [0, 1] as const) if (Object.values(PLAYER_KEYS[set]).includes(code)) overlay.soloSet = set;
     return;
   }
@@ -305,9 +310,10 @@ canvas.addEventListener('pointerdown', (e) => {
     if (!pads) return;
     const [x, y] = renderer.toGame(e.clientX, e.clientY);
     const p = pads.pause;
-    if (x >= p.x && y < p.y + p.h) go('paused');
+    if (x >= p.x && y < p.y + p.h) return go('paused');
+    skipReplay();
     // In a fight the whole screen is the button.
-    else touch.down(e.pointerId, world.phase === 'fight' ? pads.b2.x : x, world.phase === 'fight' ? pads.b2.y : y, pads, width / 2);
+    touch.down(e.pointerId, world.phase === 'fight' ? pads.b2.x : x, world.phase === 'fight' ? pads.b2.y : y, pads, width / 2);
     return;
   }
   if (overlay.screen === 'keys') return go('title');
@@ -348,6 +354,35 @@ function highlight(e: PointerEvent): void {
   showMenu();
 }
 
+/** Swipes back to the match early. */
+function skipReplay(): void {
+  if (!replay.playing || replay.closing) return;
+  replay.skip();
+  swipe();
+}
+
+function swipe(): void {
+  renderer.wipe();
+  sound.whoosh();
+}
+
+/** Shows each goal again before play goes on. True while that holds up the match. */
+function showAgain(): boolean {
+  if (replay.playing) {
+    const { closing, scored } = replay;
+    replay.step();
+    if (replay.closing && !closing) swipe();
+    if (replay.scored && !scored) sound.roar();
+    return replay.playing;
+  }
+  if (!match || world.phase !== 'goal' || !replay.ready) return false;
+  const left = world.phaseTime;
+  if (left <= WIPE && left > WIPE - STEP) swipe();
+  // The cut comes just as the celebration would have ended.
+  if (left <= STEP) replay.play(world);
+  return replay.playing;
+}
+
 function tick(): void {
   if (mode === 'two') {
     keys.read([PLAYER_KEYS[0]], players[0]);
@@ -359,10 +394,16 @@ function tick(): void {
   renderer.aim[0] = players[0].x;
   renderer.aim[1] = players[1].x;
 
+  if (showAgain()) {
+    keys.endStep();
+    touch.endStep();
+    return;
+  }
   const before = world.phase;
   renderer.remember(world);
   if (match) stepMatch(match, players);
   else step(world, practiceInputs);
+  if (match && mode !== 'demo') replay.record(world);
   keys.endStep();
   touch.endStep();
   renderer.skate(world, match ? match.inputs : practiceInputs);

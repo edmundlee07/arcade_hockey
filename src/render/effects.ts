@@ -37,6 +37,10 @@ export class Effects {
     bit.color = colorOf(color);
   }
 
+  clear(): void {
+    for (const b of this.bits) b.life = 0;
+  }
+
   /** Snow kicked up off the ice. */
   spray(x: number, y: number, vx: number, vy: number, count: number): void {
     for (let i = 0; i < count; i++) {

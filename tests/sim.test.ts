@@ -7,6 +7,7 @@ import { GOAL_PAUSE, MATCH, NET, RINK, STEP } from '../src/data/tuning';
 import { CENTER_X, CENTER_Y, crossesGoal, goalLineY } from '../src/sim/rink';
 import { createMatch, stepMatch } from '../src/sim/match';
 import type { Match } from '../src/sim/match';
+import { Replay, WIPE } from '../src/replay';
 import { createWorld, step } from '../src/sim/world';
 import { dekeRate, input, run, scoringRate, withPuck } from './helpers';
 
@@ -354,5 +355,75 @@ describe('team colours', () => {
         expect(apart(plate(a), plate(b)), `${home} ${away} score box`).toBeGreaterThan(90);
       }
     }
+  });
+});
+
+describe('replays', () => {
+  /** Computer players until somebody scores, recording as it goes. */
+  const untilGoal = (seed: number) => {
+    const m = createMatch([false, false], 'hard', seed);
+    const film = new Replay();
+    const none = [input(), input()] as const;
+    const pucks: { x: number; y: number }[] = [];
+    while (m.world.phase !== 'goal') {
+      stepMatch(m, none);
+      film.record(m.world);
+      pucks.push({ x: m.world.puck.x, y: m.world.puck.y });
+      if (m.world.phase === 'over') return null;
+    }
+    const at = pucks.at(-1)!;
+    while (m.world.phase === 'goal' && m.world.phaseTime > STEP) {
+      stepMatch(m, none);
+      film.record(m.world);
+    }
+    return { m, film, at, pucks };
+  };
+  const goals = [1, 2, 3, 4, 5, 6, 7, 8].map(untilGoal).filter((g) => g !== null);
+
+  it('shows the same goal again, without touching the match', () => {
+    expect(goals.length).toBeGreaterThan(4);
+    for (const { m, film, at, pucks } of goals) {
+      const before = JSON.stringify(m);
+      expect(film.ready).toBe(true);
+      film.play(m.world);
+      const start = film.world.puck;
+      expect(pucks.some((p) => Math.hypot(p.x - start.x, p.y - start.y) < 0.01)).toBe(true);
+      let near = Infinity;
+      let steps = 0;
+      while (film.playing) {
+        film.step();
+        film.show(0);
+        near = Math.min(near, Math.hypot(film.world.puck.x - at.x, film.world.puck.y - at.y));
+        steps++;
+      }
+      expect(near).toBeLessThan(6);
+      // Short enough to sit through.
+      expect(steps * STEP).toBeGreaterThan(1.8);
+      expect(steps * STEP).toBeLessThan(4.2);
+      expect(film.world.skaters[film.scorer]!.side).toBe(film.side);
+      expect(m.world.score[film.side]).toBe(1);
+      expect(JSON.stringify(m)).toBe(before);
+      expect(film.ready).toBe(false);
+    }
+  });
+
+  it('can be skipped, and is forgotten at the next face-off', () => {
+    const { m, film } = goals[0]!;
+    film.forget();
+    expect(film.ready).toBe(false);
+    const again = untilGoal(1) ?? goals[1]!;
+    again.film.play(again.m.world);
+    again.film.skip();
+    let steps = 0;
+    while (again.film.playing) {
+      again.film.step();
+      steps++;
+    }
+    expect(steps * STEP).toBeLessThan(WIPE + 0.05);
+    for (let i = 0; i < 5; i++) stepMatch(again.m, [input(), input()]);
+    expect(again.m.world.phase).not.toBe('goal');
+    again.film.record(again.m.world);
+    expect(again.film.ready).toBe(false);
+    expect(m.world.phase).toBe('goal');
   });
 });

@@ -3,6 +3,8 @@ import type { Kit, TeamId } from '../data/teams';
 import { FIGHT, MATCH, NET, SHOT, SKATER } from '../data/tuning';
 import { keyLabel as label, PLAYER_KEYS } from '../input/keyboard';
 import type { Touch } from '../input/touch';
+import { WIPE } from '../replay';
+import type { Replay } from '../replay';
 import { isOvertime } from '../sim/match';
 import type { Fight, Match } from '../sim/match';
 import { CENTER_X, CENTER_Y, clamp, goalLineY, outward } from '../sim/rink';
@@ -16,7 +18,7 @@ import { layoutFor, TOP_BAR } from './layout';
 import type { Insets, Layout, Rect } from './layout';
 import { logo } from './logo';
 import { C } from './palette';
-import { BOARDS, CLASSIC, lineup } from './scoreboard';
+import { BOARDS, CLASSIC, goalBar, lineup } from './scoreboard';
 import { Stage } from './stage';
 import { drawLabel, drawText, textWidth } from './text';
 
@@ -107,6 +109,14 @@ export class Renderer {
   private menus = true;
   /** Which style of score box, from `BOARDS`. */
   board = 0;
+  /** The replay being shown, or null. */
+  private film: Replay | null = null;
+  /** Whether its goal lamp and confetti have gone off yet. */
+  private popped = false;
+  /** Seconds left of the swipe that hides a cut. */
+  private wiping = 0;
+  /** Where the replay camera is looking, and how much it takes in. */
+  private readonly aimed = { x: 0, y: 0, tall: 0 };
   /** Fades the score box while the play is underneath it. */
   private boardFade = 1;
 
@@ -116,7 +126,10 @@ export class Renderer {
   private readonly prevPuck: Spot = { x: 0, y: 0 };
 
   /** The 3D picture goes on `rink`. Everything flat is drawn over it on `canvas`. */
-  constructor(private readonly canvas: HTMLCanvasElement, private readonly rink: HTMLCanvasElement, teams: readonly [TeamId, TeamId]) {
+  constructor(
+    private readonly canvas: HTMLCanvasElement, private readonly rink: HTMLCanvasElement,
+    teams: readonly [TeamId, TeamId], private readonly replay: Replay,
+  ) {
     this.g = canvas.getContext('2d')!;
     this.stage = new Stage(rink);
     this.resize();
@@ -216,11 +229,16 @@ export class Renderer {
 
   /** Forget the last game's effects when a new one starts. */
   reset(): void {
-    this.goalFlash = this.cheer = this.shake = 0;
+    this.goalFlash = this.cheer = this.shake = this.wiping = 0;
     this.lastPhase = '';
     this.leans.length = 0;
     this.stage.resurface();
     this.cam.cut();
+  }
+
+  /** Sweeps the scoring team's colours across. The screen is covered after `WIPE` seconds. */
+  wipe(): void {
+    this.wiping = WIPE * 2;
   }
 
   remember(w: World): void {
@@ -287,7 +305,16 @@ export class Renderer {
   }
 
   draw(w: World, m: Match | null, blend: number, dt: number, o: Overlay, touch: Touch): void {
-    const { g, layout } = this;
+    const { g, layout, replay } = this;
+    const passed = dt;
+    const film = replay.playing ? replay : null;
+    if (film !== this.film) this.cutTo(film);
+    if (film) {
+      film.show(o.screen === 'paused' ? 0 : blend);
+      w = film.world;
+      dt *= film.speed;
+      this.refilm(film);
+    }
     // Menus have no score bar or thumb controls, so the rink gets the whole screen.
     const menus = o.screen === 'title' || o.screen === 'teams' || o.screen === 'keys' || o.screen === 'over';
     if (menus !== this.menus) {
@@ -295,7 +322,7 @@ export class Renderer {
       this.look(menus ? this.full : layout.view);
     }
     const { view } = this;
-    const puck = mix(this.prevPuck, w.puck, blend);
+    const puck = film ? w.puck : mix(this.prevPuck, w.puck, blend);
     this.taps = [];
     this.clock += dt;
     this.menuClock += dt || 1 / 60;
@@ -304,9 +331,10 @@ export class Renderer {
     this.goalFlash = Math.max(0, this.goalFlash - dt * 1.6);
     this.cheer = Math.max(0, this.cheer - dt);
 
-    const spots = w.skaters.map((s, i) => mix(this.prevSkaters[i]!, s, blend));
-    const guards = w.goalies.map((q, i) => mix(this.prevGoalies[i]!, q, blend));
-    this.direct(w, m, puck, spots, dt, o);
+    const spots = film ? w.skaters : w.skaters.map((s, i) => mix(this.prevSkaters[i]!, s, blend));
+    const guards = film ? w.goalies : w.goalies.map((q, i) => mix(this.prevGoalies[i]!, q, blend));
+    if (film) this.follow(film, puck, passed);
+    else this.direct(w, m, puck, spots, dt, o);
     this.stage.begin();
     this.stage.puckAt[0] = puck.x;
     this.stage.puckAt[1] = puck.y;
@@ -316,14 +344,14 @@ export class Renderer {
     this.shoot(this.cam, view);
 
     g.clearRect(0, 0, layout.width, layout.height);
-    if (!menus && o.screen === 'play' && this.stage.fancy) this.drawInset(w, m, spots, puck);
+    if (!menus && !film && o.screen === 'play' && this.stage.fancy) this.drawInset(w, m, spots, puck);
     if (!menus) {
       g.fillStyle = C.surround;
       if (view.y > 0) g.fillRect(0, 0, layout.width, view.y);
       const below = view.y + view.h;
       if (below < layout.height) g.fillRect(0, below, layout.width, layout.height - below);
       if (m?.fight) this.punchFlash(m.fight);
-      else this.drawTags(w, m, spots, o);
+      else if (!film) this.drawTags(w, m, spots, o);
     }
     if (this.goalFlash > 0.75 && !this.calm.matches) {
       g.fillStyle = `rgba(255, 255, 255, ${(this.goalFlash - 0.75) * 2})`;
@@ -332,6 +360,91 @@ export class Renderer {
     if (!this.stage.works) drawText(g, 'THIS BROWSER CAN\'T DRAW 3D', layout.width / 2, 40, C.gold, { align: 0.5 });
     this.drawInterface(w, m, o);
     if (o.screen === 'play' && layout.pads) this.drawPads(w, m, touch);
+    if (o.screen !== 'paused') this.drawWipe(passed || 1 / 60);
+  }
+
+  /** To the replay, or back to the match. */
+  private cutTo(film: Replay | null): void {
+    this.film = film;
+    this.popped = false;
+    this.cheer = this.goalFlash = this.shake = 0;
+    this.leans.length = 0;
+    this.aimed.tall = 0;
+    this.effects.clear();
+    this.cam.cut();
+  }
+
+  /** The effects of the goal, all over again. */
+  private refilm(film: Replay): void {
+    const p = film.world.puck;
+    if (p.shot && Math.hypot(p.vx, p.vy) > 300) this.effects.add(p.x, p.y, p.z + 1.2, 0, 0, 0, 0.1, 1.2, C.blue);
+    if (!film.scored || this.popped) return;
+    this.popped = true;
+    this.cheer = 1.6;
+    this.effects.confetti(p.x, p.y);
+  }
+
+  /** The replay camera: down by the ice, in front of the net or behind it. */
+  private follow(film: Replay, puck: Spot, dt: number): void {
+    const { aimed, cam } = this;
+    const { score } = film.world;
+    const target: Side = film.side === 0 ? 1 : 0;
+    const line = goalLineY(target);
+    // Keep whoever scored in the picture too, unless it was from a long way out.
+    const by = film.world.skaters[film.scorer] ?? puck;
+    const away = Math.max(Math.abs(puck.y - line), Math.min(170, Math.abs(by.y - line)) * 0.85);
+    const aside = puck.x * 0.65 + by.x * 0.35 - CENTER_X;
+    const front = (this.front = (score[0] + score[1]) % 2 === 1);
+    // Upright screens are narrow, so take in more to fit as much across.
+    const shape = cam.width / cam.height;
+    const tall = clamp(46 + away * 0.3 + Math.abs(aside) * 0.15, 50, 92) * clamp(1.25 / shape, 1, 1.75);
+    const to = { x: CENTER_X + aside * 0.55, y: line + outward(target) * Math.min(away * 0.5, 120), tall };
+    if (!aimed.tall) {
+      Object.assign(aimed, to);
+      // Look from the other side, so the shooter isn't in the way.
+      this.swing = aside > 0 === front ? 0.45 : -0.45;
+    }
+    const ease = 1 - Math.exp(-4 * dt);
+    for (const k of ['x', 'y', 'tall'] as const) aimed[k] += (to[k] - aimed[k]) * ease;
+    const yaw = (front === (target === 1) ? 0 : Math.PI) + this.swing;
+    cam.closeup({ x: aimed.x, y: aimed.y, z: 16, tall: aimed.tall, pitch: front ? 0.36 : 0.42, yaw });
+  }
+  private swing = 0;
+  private front = true;
+
+  /** A slanted sheet of the scoring team's colours, sweeping from left to right. */
+  private drawWipe(dt: number): void {
+    if (this.wiping <= 0) return;
+    this.wiping -= dt;
+    if (this.calm.matches || this.wiping <= 0) return;
+    const { g } = this;
+    const { width, height } = this.layout;
+    const done = 1 - this.wiping / (WIPE * 2);
+    const slant = Math.round(height * 0.3);
+    // Fully covered for a moment in the middle, when the cut happens.
+    const edge = (t: number) => Math.round(-slant - 40 + clamp(t, 0, 1) * (width + slant + 80));
+    const [back, front] = [edge((done - 0.56) / 0.44), edge(done / 0.44)];
+    const kit = this.kits[this.scored];
+    const sheet = (inset: number, color: string) => {
+      const [a, b] = [back + inset, front - inset];
+      if (b <= a) return;
+      g.fillStyle = color;
+      g.beginPath();
+      g.moveTo(a, height);
+      g.lineTo(a + slant, 0);
+      g.lineTo(b + slant, 0);
+      g.lineTo(b, height);
+      g.fill();
+    };
+    g.save();
+    sheet(0, C.ink);
+    sheet(6, kit.trim);
+    sheet(20, plate(kit));
+    g.clip();
+    const mark = logo(kit, 56, C.white);
+    const big = mark.width * (Math.min(width, height) > 440 ? 3 : 2);
+    g.drawImage(mark, Math.round((width - big) / 2), Math.round((height - big) / 2), big, big);
+    g.restore();
   }
 
   /** Where the score box floats: always the top left corner. */
@@ -426,7 +539,7 @@ export class Renderer {
   private addPlayers(w: World, m: Match | null, puck: Spot, spots: readonly Spot[], guards: readonly Spot[], dt: number, o: Overlay): void {
     const { stage } = this;
     const { figures, marks, bits } = stage;
-    const control = m ? m.control : [0, -1];
+    const control = this.film ? [-1, -1] : m ? m.control : [0, -1];
     const f = m?.fight ?? null;
     const at = f ? this.ring(w, f) : null;
     const ending = w.phase === 'over' && o.screen === 'over';
@@ -483,6 +596,8 @@ export class Renderer {
       lamp[2] = LAMP;
       // A slow, gentle swell: fast red flashes over a wide area can harm some people.
       lamp[3] = this.calm.matches ? 0.5 : 0.5 + 0.2 * Math.sin(this.clock * 6);
+      // From behind the net the lamp itself is right by the camera, so only show its light.
+      if (this.film && !this.front) return;
       if (lit) bits.glow(CENTER_X, y, LAMP, 26, RED, 1);
       bits.dot(CENTER_X, y, LAMP, 4, RED, 1);
     }
@@ -707,7 +822,8 @@ export class Renderer {
       if (!m) this.practiceBoard(w);
       else if (o.screen !== 'over') this.scoreboard(m);
     }
-    if (o.screen === 'play') {
+    if (m && this.film) this.goalBar(m, this.film, o);
+    else if (o.screen === 'play') {
       if (m) this.announce(m, o);
       else if (w.phase === 'goal') this.banner(w.puck.y < CENTER_Y ? 'GOAL!' : 'WRONG NET!', C.red, w.puck.y < CENTER_Y ? 7 : 4);
       const opening = m && m.period === 1 && m.clock === MATCH.periodTime && w.score[0] + w.score[1] === 0;
@@ -726,6 +842,21 @@ export class Renderer {
     }
   }
 
+  /** Whose goal the replay is showing. */
+  private goalBar(m: Match, film: Replay, o: Overlay): void {
+    const { inset, view, pads } = this.layout;
+    const kit = this.kits[film.side];
+    const slot = film.scorer % 3;
+    // Clear of rounded corners, unless the thumb controls are underneath.
+    const low = view.y + view.h < this.layout.height ? 0 : inset.bottom;
+    const r = { x: view.x + inset.left, y: view.y + view.h - 28 - low, w: view.w - inset.left - inset.right, h: 28 };
+    const [one, two] = [label(PLAYER_KEYS[0].b1), label(PLAYER_KEYS[1].b1)];
+    const keys = m.people[1] ? `${one} OR ${two}` : [one, two][o.soloSet]!;
+    const known = film.scorer >= 0;
+    goalBar(this.g, r, kit, known ? `GOAL  ${numberOf(kit, slot)} ${kit.players[slot]}` : `${kit.name} GOAL`,
+      pads ? 'TAP TO SKIP' : `${keys} SKIPS`, this.calm.matches || Math.floor(this.menuClock * 2) % 2 === 0);
+  }
+
   private scoreboard(m: Match): void {
     const { g, layout } = this;
     const { score } = m.world;
@@ -739,7 +870,8 @@ export class Renderer {
         kits: this.kits, score, shots: m.world.shots, period: m.period, periodName: periodName(m.period), time, hot,
         extra: out ? { side: out.side === 0 ? 1 as const : 0 as const, time: clockText(out.out) } : null,
         note: this.note(m), puck: owner ? owner.side : -1,
-        goal: m.world.phase === 'goal' && Math.floor(this.clock * 3) % 2 === 0 ? this.scored : -1,
+        goal: m.world.phase === 'goal' && Math.floor(this.menuClock * 3) % 2 === 0 ? this.scored : -1,
+        replay: this.film !== null,
       };
       const r = this.boardAt;
       g.globalAlpha = this.boardFade;
@@ -778,7 +910,7 @@ export class Renderer {
     const clock = `${isOvertime(m) ? 'OT' : periodName(m.period)} ${time}`;
     const style = { size: 2, wide: 1.5, shadow: C.ink };
     const [cw, sw, h] = [Math.max(154, textWidth(clock, 3) + 14), 154, 44];
-    const top = layout.pads ? 10 + layout.inset.top : layout.height - h - 14;
+    const top = layout.pads ? 10 + layout.inset.top : layout.height - h - 14 - (this.film ? 30 : 0);
     const left = layout.pads ? Math.round((layout.width - cw - sw - 10) / 2) : 14 + layout.inset.left;
     const right = layout.pads ? left + cw + 10 : layout.width - sw - 16 - layout.inset.right;
     const base = layout.pads ? top : top + h - 24;
@@ -1178,7 +1310,9 @@ export class Renderer {
       g.arc(Math.round(cx), Math.round(cy), r, 0, 7);
       g.fill();
     };
-    if (!fight) {
+    // Over the rink, they would cover a replay. The pause button stays.
+    const hidden = this.film && !layout.upright;
+    if (!fight && !hidden) {
       disc(x, y, stick.r + 2, 'rgba(255, 255, 255, 0.35)');
       disc(x, y, stick.r, 'rgba(8, 8, 12, 0.6)');
       const knob = stick.r * 0.46;
@@ -1195,7 +1329,7 @@ export class Renderer {
     };
     const ready = me ? me.burstWait <= 0 : true;
     if (fight) button(b2, 'PUNCH', C.red, touch.holding(2), true);
-    else {
+    else if (!hidden) {
       button(b2, has ? 'SHOOT' : 'HIT', C.red, touch.holding(2), !facing && (has || ready));
       button(b1, has || facing ? 'PASS' : m ? 'SWAP' : 'POKE', C.blue, touch.holding(1), true);
       if (me && me.charge > SHOT.tapTime) {

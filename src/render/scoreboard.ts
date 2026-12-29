@@ -25,6 +25,8 @@ export interface Scores {
   puck: number;
   /** Who has just scored, or -1. */
   goal: number;
+  /** While a goal is being shown again. */
+  replay: boolean;
 }
 
 type G = CanvasRenderingContext2D;
@@ -112,8 +114,8 @@ function broadcast(g: G, { x, y, w, h }: Rect, s: Scores): void {
   drawText(g, s.extra ? `${s.kits[s.extra.side].name} 3 ON 2` : s.note, x + 6, y + 3, WHITE, { shadow: INK });
   if (s.extra) drawText(g, s.extra.time, x + w - 6, y + 3, WHITE, { align: 1, shadow: INK });
   else {
-    fill(g, x + w - 36, y + 4, 5, 5, '#f03040');
-    drawText(g, 'LIVE', x + w - 6, y + 3, WHITE, { align: 1, shadow: INK });
+    if (!s.replay) fill(g, x + w - 36, y + 4, 5, 5, '#f03040');
+    drawText(g, s.replay ? 'REPLAY' : 'LIVE', x + w - 6, y + 3, s.replay ? GOLD : WHITE, { align: 1, shadow: INK });
   }
   const body = y + top;
   fill(g, x, body, w, row * 2, INK);
@@ -252,4 +254,21 @@ export function lineup(g: G, { x, y, w, h }: Rect, kit: Kit, numbers: readonly s
     drawText(g, name, left + 18 * size, at, i === out ? '#707890' : WHITE, { size });
     if (i) fill(g, x + head + each * i, y + 4, 1, h - 8, '#50586c');
   });
+}
+
+/** Along the bottom of a replay: whose goal it was, and how to move on. */
+export function goalBar(g: G, { x, y, w, h }: Rect, kit: Kit, text: string, skip: string, lit: boolean): void {
+  const wide = w > 560;
+  const size = wide ? 2 : 1;
+  const head = textWidth('REPLAY', size) + 22 + size * 6;
+  fill(g, x, y - 1, w, 1, INK);
+  slab(g, x, y, w, h, plate(kit));
+  fill(g, x, y + h - 2, w, 2, kit.trim);
+  slab(g, x, y, head, h, NIGHT);
+  const mid = y + Math.round(h / 2) - 1;
+  if (lit) fill(g, x + 8, mid - size * 3, size * 5, size * 5, '#f03040');
+  drawText(g, 'REPLAY', x + 12 + size * 6, mid - Math.round(size * 3.5), GOLD, { size, shadow: INK });
+  badge(g, kit, x + head + 16, mid, 20);
+  drawText(g, text, x + head + 32, mid - Math.round(size * 3.5), WHITE, { size, shadow: INK });
+  drawText(g, skip, x + w - 8, mid - 3, WHITE, { align: 1, shadow: INK });
 }

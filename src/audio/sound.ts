@@ -210,6 +210,18 @@ export class Sound {
     this.tone('square', chosen ? 660 : 440, chosen ? 880 : 440, chosen ? 0.09 : 0.03, 0.06);
   }
 
+  /** The swipe before and after a replay. */
+  whoosh(): void {
+    if (!this.ctx || this.muted) return;
+    this.hiss(0.3, 900, 0.3);
+    this.hiss(0.18, 2600, 0.12);
+  }
+
+  /** The crowd again, as the puck goes in on the replay. */
+  roar(): void {
+    if (this.ctx && !this.muted) this.swell(0.14, 0.6);
+  }
+
   private envelope(volume: number, seconds: number): GainNode {
     const ctx = this.ctx!;
     const g = ctx.createGain();
