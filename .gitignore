@@ -2,6 +2,3 @@ node_modules
 dist
 *.local
 .DS_Store
-
-# Recordings that may not be ours to give away. The game makes its own sounds without them.
-src/audio/recorded/

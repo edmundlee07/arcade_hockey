@@ -67,3 +67,6 @@ npm run dev
 Every change to `main` is checked and then published to GitHub Pages. This needs
 switching on once: in the repository's Settings, open Pages and set the source to
 GitHub Actions.
+
+The two recordings in `src/audio/recorded/` are used with permission and are not
+covered by the MIT licence.

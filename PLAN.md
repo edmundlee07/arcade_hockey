@@ -99,7 +99,7 @@ Everything here is only for show. None of it can change how a match goes.
 - **Fire.** Full-power shots burn. So does anyone with two goals in a match.
 - **Sounds of a real rink.** Worked out by the game as it starts, so there is
   still nothing to download. The skating, crowd and horns were shaped to match
-  measurements of real ones; no recording is in the game. A stride is a hard bite,
+  measurements of real ones; only the skating and crowd are recordings. A stride is a hard bite,
   an edge that rings and slides about, low crunches, and the other foot touching
   down behind it. Skating is quiet and clearest for whoever is being steered.
   Sticks call for passes and work the puck, never at a steady beat. A hit is
@@ -107,11 +107,10 @@ Everything here is only for show. None of it can change how a match goes.
   near them. The crowd is thousands blurred into one, different in each ear. A
   goal takes it a second to build and then it stays up. The bench bangs its sticks
   on the boards for a good play.
-- **Real skating and crowds, if they are there.** Recordings in `src/audio/recorded/`
-  (`skates.mp3`, `crowd.mp3`) are used in place of the made ones. That folder is left
-  out of the project on purpose: a recording goes in only once we know it is ours
-  to share. The crowd is one steady nine seconds; its roars and cheers are the same
-  nine seconds, swelling.
+- **Real skating and crowds.** The recordings in `src/audio/recorded/` (`skates.mp3`,
+  `crowd.mp3`) are used in place of the made ones. The crowd is one steady nine
+  seconds; its roars and cheers are the same nine seconds, swelling. Without the
+  files the game makes its own.
 - **A goal horn for each team**, all our own (`src/audio/horns.ts`). Boston: a ship
   in the harbour. Chicago: two barks and a howl. Detroit: a big truck. Montreal:
   hoo, hoo-hoo, hoooo. New York: an express train. Toronto: the steam whistle at

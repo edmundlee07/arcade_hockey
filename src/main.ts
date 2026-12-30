@@ -37,7 +37,7 @@ const anyTeam = (not?: TeamId): TeamId => {
 };
 const known = (id: string | null): TeamId | undefined => TEAM_IDS.find((t) => t === id);
 
-/** Recordings to use in place of our own sounds. They are only on some computers: see .gitignore. */
+/** Recordings to use in place of our own sounds. The game makes its own if there are none. */
 const files = import.meta.glob<string>('./audio/recorded/*.mp3', { eager: true, query: '?inline', import: 'default' });
 const sound = new Sound(Object.fromEntries(Object.entries(files).map(([path, address]) => [path.slice(path.lastIndexOf('/') + 1, -4), address])));
 sound.mode = SOUND_MODES.find((m) => m === load('sound')) ?? 'on';
