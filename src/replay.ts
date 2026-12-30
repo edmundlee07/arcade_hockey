@@ -32,7 +32,7 @@ export class Replay {
   playing = false;
   /** The copy to draw. */
   world!: World;
-  /** Who scored, and which skater touched it last for them, or -1. */
+  /** Which side scored, and which skater, or -1. */
   side: Side = 0;
   scorer = -1;
 
@@ -42,7 +42,6 @@ export class Replay {
   /** Which step the goal was, or -1. */
   private goal = -1;
   private shown = false;
-  private readonly touched: [number, number] = [-1, -1];
   private head = 0;
   /** Seconds until the cut back, once it is on its way out. */
   private leaving = -1;
@@ -54,12 +53,10 @@ export class Replay {
       return;
     }
     if (this.goal >= 0 && this.count > this.goal + AFTER) return;
-    const { owner } = w.puck;
-    if (owner >= 0) this.touched[w.skaters[owner]!.side] = owner;
     if (w.phase === 'goal' && this.goal < 0) {
       this.goal = this.count;
       this.side = w.puck.y < CENTER_Y ? 0 : 1;
-      this.scorer = this.touched[this.side];
+      this.scorer = w.goal.by;
     }
     const size = w.skaters.length * SKATER.length + GOALIE.length * 2 + PUCK.length + 1;
     let f = this.film[this.count % LENGTH];
@@ -76,7 +73,6 @@ export class Replay {
     this.playing = this.shown = false;
     this.count = 0;
     this.goal = this.leaving = -1;
-    this.touched.fill(-1);
   }
 
   /** True once there is a goal to show that hasn't been shown. */

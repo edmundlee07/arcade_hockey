@@ -170,7 +170,7 @@ layout(location=1) in vec4 aBall;
 layout(location=2) in float aMat;
 uniform vec3 uSpot;
 uniform vec2 uTurn, uLean, uDots;
-uniform float uSnap, uSize, uTall;
+uniform float uSnap, uSize, uTall, uHand;
 uniform int uPass;
 uniform vec3 uColors[${MATERIALS}];
 out vec2 vAt;
@@ -189,14 +189,16 @@ vec4 snap(vec4 p) {
   return p;
 }
 void main() {
-  vec3 b = aBall.xyz * uSize;
-  float r = aBall.w * uSize;
+  // Left-handed players are built the other way round. Their clothes are painted on afterwards.
+  vec4 ball = aBall * vec4(1.0, uHand, 1.0, 1.0);
+  vec3 b = ball.xyz * uSize;
+  float r = ball.w * uSize;
   vec3 p = uSpot + vec3(b.x * uTurn.x - b.y * uTurn.y, b.x * uTurn.y + b.y * uTurn.x, b.z * uTall);
   p.xy += uLean * b.z;
   vAt = aCorner;
   vMat = int(aMat);
   vColor = uColors[vMat];
-  vBall = aBall;
+  vBall = ball;
   if (uPass == ${Pass.Shadow}) {
     // Laid flat on the ice, away from the lights.
     p = vec3(p.xy + b.z * vec2(0.36, -0.1) + aCorner * r * vec2(1.0, 0.8), 0.3);
@@ -229,6 +231,8 @@ uniform mat3 uBack;
 /** Where the chest and head are, and their size, and which way is up for them. */
 uniform vec4 uChest, uHead;
 uniform vec2 uChestUp, uHeadUp;
+/** How far the shoulders are turned, as cosine and sine. */
+uniform vec2 uTwist;
 /** Which squares of the big picture hold the sweater and the face, in dots. */
 uniform vec4 uCells;
 in vec2 vAt;
@@ -286,19 +290,28 @@ void main() {
       vec3 b = within(q, uHead, uHeadUp);
       c = look(uCells.zw + vec2(who, 0.0), vec2(0.5 - b.x / ${FACE}.0, (${FACE_TOP.toFixed(1)} - b.y) / ${FACE}.0), ${CELL / 2}.0, ${FACE}.0);
     } else {
+      vec2 off = q.xy - uChest.xy;
+      q.xy = uChest.xy + vec2(off.x * uTwist.x - off.y * uTwist.y, off.x * uTwist.y + off.y * uTwist.x);
       vec3 b = within(q, uChest, uChestUp);
       float side = b.z < 0.0 ? 1.0 : -1.0;
       c = look(uCells.xy + vec2(who + (b.z < 0.0 ? ${CELL * 4}.0 : 0.0), 0.0), vec2(0.5 + side * b.x / ${CLOTH}.0, (${CLOTH_TOP.toFixed(1)} - b.y) / ${CLOTH}.0), ${CELL}.0, ${CLOTH}.0);
       // Cloth hangs smoothly over the balls inside it.
-      n = normalize(mix(n, normalize(without(vec3(b.x / 64.0, 0.02, b.z / 17.0), uChestUp)), 0.75));
+      vec3 hang = normalize(without(vec3(b.x / 64.0, 0.02, b.z / 17.0), uChestUp));
+      hang.xy = vec2(hang.x * uTwist.x + hang.y * uTwist.y, hang.y * uTwist.x - hang.x * uTwist.y);
+      n = normalize(mix(n, hang, 0.75));
     }
   } else if (vMat == ${M.Helmet} && uSeat == 0.0) {
     // One smooth shell, not a bunch of balls.
     n = normalize(vBall.xyz + vec3(n.xy, n.z / uTall) * vBall.w - uHead.xyz - without(vec3(0.0, 0.8, -0.7), uHeadUp) * uHead.w);
   }
+  if (vMat == ${M.Face} && uSeat == 0.0) {
+    // Rounded as one head, so the jaw and cheeks don't crease where balls meet.
+    vec3 whole = normalize(vBall.xyz + vec3(n.xy, n.z / uTall) * vBall.w - uHead.xyz + without(vec3(0.0, 0.0, 0.6), uHeadUp) * uHead.w);
+    n = normalize(mix(n, whole, 0.65));
+  }
   // Three flat tones of strong colour, lit from the upper left. Close up, they
   // meet in a checkered edge.
-  if (vMat == ${M.Pad}) n = normalize(n + vec3(1.0, 0.0, 0.0));
+  if (vMat == ${M.Pad}) n = normalize(n + vec3(2.0, 0.0, 0.0));
   float lit = dot(n, uBack * vec3(${LIGHT.join(', ')}));
   float soft = uClose && uFancy ? (dither - 0.5) * 0.13 : 0.0;
   // Crests stay clear of the darkest shadow, and white pads are never very dark.
@@ -455,6 +468,8 @@ export interface Figure {
   y: number;
   z: number;
   angle: number;
+  /** 1 shoots right-handed, -1 left-handed. */
+  hand: number;
   leanX: number;
   leanY: number;
   size: number;
@@ -760,10 +775,10 @@ export class Stage {
 
   add(
     shape: Shape, kit: 0 | 1 | 2, who: number, x: number, y: number, z: number, angle: number,
-    { leanX = 0, leanY = 0, size = 1, mood = Mood.Calm, onIce = true }: Partial<Pick<Figure, 'leanX' | 'leanY' | 'size' | 'mood' | 'onIce'>> = {},
+    { leanX = 0, leanY = 0, size = 1, mood = Mood.Calm, onIce = true, hand = 1 }: Partial<Pick<Figure, 'leanX' | 'leanY' | 'size' | 'mood' | 'onIce' | 'hand'>> = {},
   ): void {
     const f = (this.list[this.used++] ??= {} as Figure);
-    Object.assign(f, { shape, kit, who, x, y, z, angle, leanX, leanY, size, mood, onIce });
+    Object.assign(f, { shape, kit, who, x, y, z, angle, leanX, leanY, size, mood, onIce, hand });
     if (!this.fancy && onIce) this.marks.disc(x + 3, y - 1, 10 * size, [0.36, 0.5, 0.86], 0.5);
   }
 
@@ -900,8 +915,8 @@ export class Stage {
     gl.bindTexture(gl.TEXTURE_2D, this.pictures.outfits);
     gl.bindVertexArray(this.balls);
     gl.bindBuffer(gl.ARRAY_BUFFER, this.ballData);
-    const place = (name: string, f: Frame) => {
-      gl.uniform4f(p.at(`u${name}`), ...f.at, f.size);
+    const place = (name: string, f: Frame, hand: number) => {
+      gl.uniform4f(p.at(`u${name}`), f.at[0], f.at[1] * hand, f.at[2], f.size);
       gl.uniform2f(p.at(`u${name}Up`), ...f.up);
     };
     for (let i = 0; i < this.used; i++) {
@@ -916,6 +931,7 @@ export class Stage {
       gl.uniform2f(p.at('uTurn'), cos, sin);
       gl.uniform2f(p.at('uLean'), flat ? 0 : f.leanX, flat ? 0 : f.leanY);
       gl.uniform1f(p.at('uSize'), f.size);
+      gl.uniform1f(p.at('uHand'), f.hand);
       if (pass === Pass.Solid) {
         [cam.right, cam.up, cam.ahead].forEach((v, k) => {
           const way = k === 2 ? -1 : 1;
@@ -924,8 +940,10 @@ export class Stage {
           this.back[k * 3 + 2] = v[2] * way;
         });
         gl.uniformMatrix3fv(p.at('uBack'), false, this.back);
-        place('Chest', shape.chest);
-        place('Head', shape.head);
+        place('Chest', shape.chest, f.hand);
+        const twist = shape.chest.turn * f.hand;
+        gl.uniform2f(p.at('uTwist'), Math.cos(twist), Math.sin(twist));
+        place('Head', shape.head, f.hand);
         gl.uniform1f(p.at('uSeat'), f.shape === this.figures.bench ? SEAT : 0);
         const far = flat ? 1 : 0;
         const [sweater, face] = f.kit === 2 ? [STAFF_ROW + 1, STAFF_ROW] : [rowOf(f.kit) + far, rowOf(f.kit) + 2];

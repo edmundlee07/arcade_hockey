@@ -28,6 +28,8 @@ interface Look {
   hair: string;
   eyes: string;
   beard: '' | 'stubble' | 'full' | 'goatee' | 'moustache';
+  /** Most players, and most of these, hold the stick on their left. */
+  shoots?: 'right';
   /** Little extras. */
   mark?: 'scar' | 'freckles' | 'plaster' | 'black';
 }
@@ -39,7 +41,7 @@ const EYES = { blue: '#3070c8', green: '#308050', brown: '#603818' };
 /** Centre, left wing, right wing and goalie, in the same order as `players`. */
 const LOOKS: Record<string, readonly [Look, Look, Look, Look]> = {
   PRIVATEERS: [
-    { skin: SKIN.pale, hair: HAIR.red, eyes: EYES.green, beard: 'full' },
+    { skin: SKIN.pale, hair: HAIR.red, eyes: EYES.green, beard: 'full', shoots: 'right' },
     { skin: SKIN.dark, hair: HAIR.black, eyes: EYES.brown, beard: 'goatee' },
     { skin: SKIN.fair, hair: HAIR.brown, eyes: EYES.blue, beard: 'stubble', mark: 'scar' },
     { skin: SKIN.fair, hair: HAIR.sand, eyes: EYES.blue, beard: '' },
@@ -47,31 +49,31 @@ const LOOKS: Record<string, readonly [Look, Look, Look, Look]> = {
   HOUNDS: [
     { skin: SKIN.fair, hair: HAIR.sand, eyes: EYES.blue, beard: 'moustache' },
     { skin: SKIN.pale, hair: HAIR.brown, eyes: EYES.brown, beard: '', mark: 'plaster' },
-    { skin: SKIN.brown, hair: HAIR.black, eyes: EYES.brown, beard: 'stubble' },
+    { skin: SKIN.brown, hair: HAIR.black, eyes: EYES.brown, beard: 'stubble', shoots: 'right' },
     { skin: SKIN.pale, hair: HAIR.black, eyes: EYES.green, beard: '' },
   ],
   MOTORS: [
     { skin: SKIN.brown, hair: HAIR.black, eyes: EYES.brown, beard: 'full' },
-    { skin: SKIN.fair, hair: HAIR.brown, eyes: EYES.green, beard: 'moustache' },
+    { skin: SKIN.fair, hair: HAIR.brown, eyes: EYES.green, beard: 'moustache', shoots: 'right' },
     { skin: SKIN.pale, hair: HAIR.sand, eyes: EYES.blue, beard: '', mark: 'black' },
     { skin: SKIN.dark, hair: HAIR.black, eyes: EYES.brown, beard: '' },
   ],
   OWLS: [
-    { skin: SKIN.fair, hair: HAIR.black, eyes: EYES.brown, beard: 'goatee' },
+    { skin: SKIN.fair, hair: HAIR.black, eyes: EYES.brown, beard: 'goatee', shoots: 'right' },
     { skin: SKIN.tan, hair: HAIR.brown, eyes: EYES.green, beard: 'stubble' },
     { skin: SKIN.pale, hair: HAIR.red, eyes: EYES.blue, beard: '', mark: 'freckles' },
     { skin: SKIN.fair, hair: HAIR.grey, eyes: EYES.blue, beard: '' },
   ],
   PIGEONS: [
     { skin: SKIN.tan, hair: HAIR.black, eyes: EYES.brown, beard: 'stubble' },
-    { skin: SKIN.pale, hair: HAIR.red, eyes: EYES.blue, beard: 'moustache', mark: 'freckles' },
+    { skin: SKIN.pale, hair: HAIR.red, eyes: EYES.blue, beard: 'moustache', mark: 'freckles', shoots: 'right' },
     { skin: SKIN.dark, hair: HAIR.black, eyes: EYES.brown, beard: '', mark: 'plaster' },
     { skin: SKIN.fair, hair: HAIR.brown, eyes: EYES.green, beard: '' },
   ],
   BEAVERS: [
     { skin: SKIN.pale, hair: HAIR.sand, eyes: EYES.green, beard: 'full', mark: 'black' },
     { skin: SKIN.fair, hair: HAIR.grey, eyes: EYES.blue, beard: 'stubble' },
-    { skin: SKIN.brown, hair: HAIR.black, eyes: EYES.brown, beard: 'full' },
+    { skin: SKIN.brown, hair: HAIR.black, eyes: EYES.brown, beard: 'full', shoots: 'right' },
     { skin: SKIN.tan, hair: HAIR.brown, eyes: EYES.brown, beard: '' },
   ],
 };
@@ -86,6 +88,8 @@ export const STAFF: readonly { suit: string; trousers: string; look: Look }[] = 
 /** Which row of the big picture has their faces. Their clothes are on the next one. */
 export const STAFF_ROW = 6;
 
+/** Which side a player holds the stick on: 1 is the right, -1 the left. */
+export const handOf = (kit: Kit, who: number): 1 | -1 => (lookOf(kit, who).shoots === 'right' ? 1 : -1);
 export const lookOf = (kit: Kit, who: number): Look => LOOKS[kit.name]![who]!;
 
 const hexOf = (c: readonly number[]): string => `#${c.map((v) => Math.round(Math.max(0, Math.min(255, v))).toString(16).padStart(2, '0')).join('')}`;
@@ -237,102 +241,142 @@ const SMALL = CELL / 2;
 function face(g: G, look: Look, mood: number): void {
   const box = boxOn(g);
   const { skin, hair, eyes } = look;
-  const dark = blend(skin, '#602818', 0.35);
-  const deep = blend(skin, '#401010', 0.6);
-  const light = blend(skin, '#fff0d8', 0.4);
-  const brow = blend(hair, '#101010', 0.35);
+  // Two steps of shadow and one of light, all warm.
+  const dark = blend(skin, '#702c20', 0.26);
+  const deep = blend(skin, '#401010', 0.52);
+  const light = blend(skin, '#fff0d8', 0.32);
+  const flush = blend(skin, '#d84838', 0.24);
+  const brow = blend(hair, '#181010', 0.35);
   const S = SMALL;
+  /** The same on both sides. `x` is counted from the outside in. */
+  const pair = (x: number, y: number, w: number, h: number, color: string) => {
+    box(x, y, w, h, color);
+    box(S - x - w, y, w, h, color);
+  };
   box(0, 0, S, S, skin);
-  // Rounded cheeks, darker towards the ears and under the jaw.
+  // Temples, hollow cheeks below the cheekbones, and a shadow under the jaw.
   for (let y = 0; y < S; y++) {
-    const wide = y < 20 ? 3 : 3 + Math.round((y - 20) * 0.55);
-    box(0, y, wide, 1, dark);
-    box(S - wide - 1, y, wide + 1, 1, dark);
+    const wide = y < 13 ? 4 : y < 18 ? 3 : 3 + Math.round((y - 18) * 0.5);
+    pair(0, y, wide, 1, dark);
   }
-  box(7, 20, 4, 2, blend(skin, '#e05040', 0.28));
-  box(21, 20, 4, 2, blend(skin, '#e05040', 0.28));
+  pair(4, 21, 3, 1, dark);
+  pair(5, 22, 3, 1, dark);
+  pair(6, 23, 2, 1, dark);
+  // Light on the forehead, cheekbones and chin.
+  box(12, 6, 8, 2, light);
+  pair(6, 18, 5, 1, light);
+  pair(5, 19, 5, 1, flush);
+  pair(6, 20, 3, 1, flush);
 
   // Beards go on before the mouth.
   const chin = (x: number, y: number) => ((x - 16) / 12.5) ** 2 + ((y - 19) / 12) ** 2 < 1;
   if (look.beard) {
-    const fuzz = look.beard === 'stubble' ? blend(skin, hair, 0.42) : hair;
+    const fuzz = look.beard === 'stubble' ? blend(skin, hair, 0.24) : hair;
     for (let y = 18; y < S; y++) for (let x = 1; x < S; x++) {
       const [ax, ay] = [Math.abs(x - 15.5), y];
-      const lip = ay > 21 && ay < 24 && ax < 7;
-      const jaw = ay > 27 || (ax > 8 && ay > 19) || (ax > 6 && ay > 24);
-      const covers = look.beard === 'moustache' ? lip || (ax > 5 && ax < 8 && ay < 27 && ay > 21)
-        : look.beard === 'goatee' ? lip || (ax > 5 && ax < 8 && ay > 21) || (ay > 27 && ax < 8) : lip || jaw;
+      const lip = ay > 21 && ay < 24 && ax < 6.5 - (ay === 22 ? 1 : 0) && ax > 0.6;
+      const jaw = ay > 27 || (ax > 9 && ay > 19) || (ax > 7 && ay > 23);
+      const covers = look.beard === 'moustache' ? lip || (ax > 5 && ax < 7 && ay < 26 && ay > 22)
+        : look.beard === 'goatee' ? lip || (ax > 5 && ax < 7 && ay > 22) || (ay > 26 && ax < 7) : lip || jaw;
       if (!covers || (look.beard === 'stubble' && (x + y) % 2)) continue;
-      box(x, y, 1, 1, look.beard === 'stubble' || (x * 3 + y * 5) % 7 ? fuzz : blend(hair, '#ffffff', 0.2));
+      // Separate hairs, some catching the light.
+      const strand = (x * 3 + y * 5) % 7;
+      box(x, y, 1, 1, look.beard === 'stubble' || strand > 1 ? fuzz : blend(hair, strand ? '#000000' : '#ffffff', strand ? 0.3 : 0.18));
     }
   }
   // Sideburns.
-  box(0, 4, 4, 14, hair);
-  box(S - 4, 4, 4, 14, hair);
+  pair(0, 3, 3, 14, hair);
+  pair(3, 3, 1, 9, hair);
 
-  // Nose: lit down one side, dark down the other.
-  box(15, 14, 2, 6, light);
-  box(17, 14, 1, 6, dark);
-  box(13, 19, 6, 2, skin);
-  box(14, 19, 2, 1, light);
-  box(13, 21, 2, 1, deep);
-  box(17, 21, 2, 1, deep);
+  // Eye sockets, then the nose: a lit bridge, wings and nostrils.
+  pair(7, 13, 6, 1, dark);
+  pair(12, 14, 2, 3, dark);
+  box(15, 12, 2, 7, light);
+  box(17, 14, 1, 5, dark);
+  box(14, 18, 4, 2, skin);
+  box(14, 18, 2, 1, light);
+  pair(12, 19, 1, 2, dark);
+  pair(13, 20, 2, 1, deep);
+  // Lines from the nose to the corners of the mouth.
+  pair(10, 21, 1, 1, dark);
+  pair(9, 22, 1, 2, dark);
+  if (look.beard !== 'full' && look.beard !== 'moustache' && look.beard !== 'goatee') box(15, 21, 2, 2, dark);
 
   for (const side of [-1, 1]) {
     const x = side < 0 ? 7 : 20;
     if (mood === Mood.Hurt) {
       // Screwed shut, and one of them swelling.
-      box(x, 15, 5, 1, deep);
-      box(x + (side < 0 ? 4 : 0), 14, 1, 3, deep);
-      box(x, 16, 5, 2, side < 0 ? '#8c4878' : dark);
+      box(x, 16, 5, 1, deep);
+      box(x + (side < 0 ? 4 : 0), 15, 1, 1, deep);
+      box(x, 17, 5, 2, side < 0 ? blend(skin, '#803070', 0.5) : dark);
     } else {
-      const open = mood === Mood.Shout ? 4 : 3;
-      box(x - 1, 14, 7, 1, '#281418');
-      box(x, 15, 5, open - 1, '#f8f8f4');
-      box(x + 1 + (side < 0 ? 1 : 0), 15, 2, open - 1, eyes);
-      box(x + 1 + (side < 0 ? 1 : 0), 15, 1, open - 1, '#101014');
-      box(x, 14 + open, 5, 1, dark);
+      const open = mood === Mood.Shout ? 3 : 2;
+      const top = mood === Mood.Shout ? 14 : 15;
+      // Lashes, the white, a round iris with a pupil, and lower lids.
+      box(x, top - 1, 5, 1, '#2c1814');
+      box(x, top, 5, open, '#f0ece4');
+      box(x + 1, top, 3, open, eyes);
+      box(x + 2, top, 1, open, '#0c0c10');
+      if (mood === Mood.Shout) box(x + 1, top, 1, 1, blend(eyes, '#ffffff', 0.55));
+      box(x + (side < 0 ? 0 : 4), top, 1, 1, blend('#f0ece4', dark, 0.5));
+      box(x, top + open, 5, 1, dark);
+      if (mood !== Mood.Shout) box(x + 1, top + open + 1, 3, 1, blend(skin, dark, 0.5));
     }
-    // Brows slope down to the nose when they are angry, and up when shouting.
+    // Brows arch, slope down to the nose when they are angry, and lift when shouting.
     for (let i = 0; i < 7; i++) {
       const inner = side < 0 ? i : 6 - i;
-      const tilt = mood === Mood.Grit ? inner * 0.45 : mood === Mood.Shout ? -1 - inner * 0.15 : mood === Mood.Hurt ? 1 : inner > 4 ? 0.6 : 0;
-      box(x - 1 + i, 11 + Math.round(tilt), 1, 2, brow);
+      const tilt = mood === Mood.Grit ? inner * 0.42 : mood === Mood.Shout ? -1.2 : mood === Mood.Hurt ? 2 - inner * 0.25 : inner === 0 ? 1 : 0;
+      box(x - 1 + i, 11 + Math.round(tilt), 1, inner === 0 || inner === 6 ? 1 : 2, brow);
     }
   }
+  // A frown between the brows.
+  if (mood === Mood.Grit) pair(14, 12, 1, 2, deep);
 
-  const lip = blend(skin, '#a02830', 0.5);
+  const lip = blend(skin, '#a83840', 0.42);
+  const line = blend(skin, '#401014', 0.72);
   if (mood === Mood.Shout) {
     box(11, 23, 10, 5, '#481018');
-    box(12, 23, 8, 2, '#ffffff');
+    box(12, 23, 8, 2, '#f4f0e8');
     // Every hockey team has a gap or two.
     if (hair !== HAIR.sand) box(14, 23, 1, 2, '#481018');
-    box(13, 27, 6, 1, '#d05058');
-    box(11, 28, 10, 1, lip);
+    box(13, 26, 6, 1, '#c85058');
+    box(12, 22, 8, 1, lip);
+    box(12, 28, 8, 1, lip);
   } else if (mood === Mood.Grit || mood === Mood.Hurt) {
-    box(11, 23, 10, 4, '#481018');
-    box(12, 24, 8, 2, '#f0ece0');
+    box(12, 23, 8, 1, lip);
+    box(11, 24, 10, 3, line);
+    box(12, 24, 8, 2, '#ece6d8');
     for (const x of [14, 16, 18]) box(x, 24, 1, 2, '#a8a090');
-    if (mood === Mood.Hurt) box(19, 26, 2, 4, '#c02028');
+    box(12, 27, 8, 1, lip);
+    if (mood === Mood.Hurt) box(19, 27, 1, 3, '#b02028');
   } else {
-    box(11, 24, 10, 1, '#682028');
-    box(12, 25, 8, 1, lip);
-    box(20, 23, 1, 1, '#682028');
+    // A thin upper lip, a fuller lower one, and a shadow under it.
+    box(13, 23, 2, 1, lip);
+    box(17, 23, 2, 1, lip);
+    box(11, 24, 10, 1, line);
+    box(13, 25, 6, 1, lip);
+    box(14, 26, 4, 1, dark);
   }
-  if (!look.beard) box(13, 28, 6, 1, dark);
+  if (!look.beard || look.beard === 'moustache') {
+    box(14, 28, 4, 1, light);
+    box(13, 30, 6, 1, dark);
+  }
 
   if (look.mark === 'scar') {
-    box(22, 17, 1, 2, light);
-    box(23, 19, 1, 3, light);
+    box(23, 18, 1, 2, light);
+    box(24, 20, 1, 3, light);
+    box(25, 20, 1, 2, dark);
+    // Straight through the eyebrow.
+    box(23, 11, 1, 2, light);
   } else if (look.mark === 'freckles') {
-    for (const [x, y] of [[7, 18], [9, 19], [11, 18], [21, 18], [23, 19], [25, 18], [8, 21], [24, 21]] as const) box(x, y, 1, 1, blend(skin, '#a04010', 0.5));
+    for (const [x, y] of [[7, 18], [9, 19], [11, 18], [21, 18], [23, 19], [25, 18], [8, 21], [24, 21], [14, 17], [18, 18]] as const) box(x, y, 1, 1, blend(skin, '#a04010', 0.42));
   } else if (look.mark === 'plaster') {
     box(12, 16, 8, 2, '#f0dcc0');
     box(15, 16, 2, 2, '#d8bc98');
   } else if (look.mark === 'black') {
     // Grease under the eyes, to keep off the glare of the lights.
-    box(7, 19, 5, 2, '#201c20');
-    box(20, 19, 5, 2, '#201c20');
+    pair(7, 19, 5, 1, '#241c1c');
+    pair(8, 20, 4, 1, '#241c1c');
   }
   // Nothing outside the jaw but shadow, and the strap of the helmet.
   for (let y = 18; y < S; y++) for (let x = 0; x < S; x++) if (!chin(x + 0.5, y + 0.5) && y > 27) box(x, y, 1, 1, deep);

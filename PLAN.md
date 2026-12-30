@@ -65,6 +65,12 @@ NHL '94 on the Genesis put nearly everything on two buttons, and we do the same.
 - **Hits:** a check at speed sends the other player sprawling and frees the
   puck.
 - **No stoppages:** no offside, icing or penalties.
+- **Scoring by the book:** the whole puck has to cross the line, and before the
+  horn. Up to two assists, for the last teammates to touch it. A shot counts
+  only if it goes in or the goalie has to stop it.
+- **Sticks and hands:** some players shoot left and some right, and carry the
+  puck on that side. A stick is one rigid piece: a pose places the stick, and
+  the hands go where they grip it (`src/render/body.ts`).
 - **Target score:** 6 to 10 goals a match between both teams.
 
 ### Fights

@@ -31,9 +31,10 @@ function makeGoalie(side: Side): Goalie {
 export function createWorld(sides: readonly Side[], seed = 1): World {
   const w: World = {
     time: 0, phase: 'play', phaseTime: 0, score: [0, 0], shots: [0, 0],
+    chain: [], last: [-1, -1], goal: { by: -1, assists: [] }, tally: sides.map(() => 0),
     skaters: sides.map(makeSkater),
     goalies: [makeGoalie(0), makeGoalie(1)],
-    puck: { x: CENTER_X, y: CENTER_Y, vx: 0, vy: 0, z: 0, vz: 0, owner: -1, heldBy: -1, passTo: -1, shot: false },
+    puck: { x: CENTER_X, y: CENTER_Y, vx: 0, vy: 0, z: 0, vz: 0, owner: -1, heldBy: -1, passTo: -1, shot: false, stopped: false },
     trail: [], seed: seed >>> 0, events: [],
   };
   resetPositions(w);
@@ -50,7 +51,9 @@ export function resetPositions(w: World): void {
     s.y = CENTER_Y + (s.side === 0 ? 34 : -34);
   }
   for (const g of w.goalies) Object.assign(g, makeGoalie(g.side), { quick: g.quick });
-  Object.assign(w.puck, { x: CENTER_X, y: CENTER_Y, vx: 0, vy: 0, z: 14, vz: 0, owner: -1, heldBy: -1, passTo: -1, shot: false });
+  Object.assign(w.puck, { x: CENTER_X, y: CENTER_Y, vx: 0, vy: 0, z: 14, vz: 0, owner: -1, heldBy: -1, passTo: -1, shot: false, stopped: false });
+  w.chain = [];
+  w.last = [-1, -1];
   w.trail = Array.from({ length: TRAIL_LENGTH }, () => ({ x: CENTER_X, y: CENTER_Y }));
   emit(w, 'faceoff', CENTER_X, CENTER_Y, 0);
 }
@@ -359,7 +362,6 @@ function shoot(w: World, s: Skater, input: Input, oneTimer: boolean): void {
     const pick = Math.abs(input.x) > 0.1 ? clamp(input.x * 2.2, -1, 1) : random(w) * 2 - 1;
     const aim = pick * (NET.halfWidth - NET.postRadius - PUCK.radius - 1.5);
     angle = Math.atan2(line - p.y, CENTER_X + aim - p.x);
-    w.shots[s.side]++;
     // Skating sideways shouldn't drag an aimed shot off target.
     const carryX = s.vx * SHOT.carry;
     const carryY = s.vy * SHOT.carry;
@@ -371,6 +373,7 @@ function shoot(w: World, s: Skater, input: Input, oneTimer: boolean): void {
   angle += (random(w) + random(w) - 1) * spread;
   release(w, s, angle, speed);
   p.shot = true;
+  p.stopped = false;
   for (const g of w.goalies) {
     g.hesitate = random(w) * GOALIE.hesitation + (oneTimer ? GOALIE.oneTimerDelay : 0);
     g.misread = (random(w) + random(w) - 1) * GOALIE.misread;
@@ -597,6 +600,11 @@ function blockPuck(w: World, g: Goalie): boolean {
 
   g.saving = 0.3;
   const fromFront = nY * out > 0;
+  if (p.shot && fromFront) {
+    // Off target or off the post doesn't count as a shot. Making the goalie stop it does.
+    w.shots[other(g.side)]++;
+    p.stopped = true;
+  }
   emit(w, 'save', p.x, p.y, speed / 600);
   if (fromFront && speed < GOALIE.catchSpeed) {
     p.heldBy = g.side;
@@ -643,16 +651,34 @@ function pickup(w: World): void {
   p.owner = best;
   p.passTo = -1;
   p.shot = false;
+  p.stopped = false;
   w.skaters[best]!.safe = STICK.safeTime;
+  touch(w, best);
   p.z = 0;
   p.vz = 0;
   emit(w, 'pickup', p.x, p.y, speed / 400);
+}
+
+/** Remembers who has had the puck, to know who scored and who set it up. */
+export function touch(w: World, index: number): void {
+  const { side } = w.skaters[index]!;
+  const same = w.chain.length > 0 && w.skaters[w.chain[0]!]!.side === side;
+  w.chain = [index, ...(same ? w.chain.filter((i) => i !== index) : [])].slice(0, 3);
+  w.last[side] = index;
 }
 
 /** The puck went into the net that `net` defends. */
 function score(w: World, net: Side): void {
   const by = other(net);
   w.score[by]++;
+  // Every goal is a shot on goal, unless it trickled in off a save already counted.
+  if (!w.puck.stopped) w.shots[by]++;
+  w.puck.stopped = false;
+  // Knocked in by the other side, it goes to whoever touched it last for these.
+  const scorer = w.last[by];
+  const clean = w.chain[0] === scorer;
+  w.goal = { by: scorer, assists: clean ? w.chain.slice(1) : [] };
+  if (scorer >= 0) w.tally[scorer]!++;
   w.phase = 'goal';
   w.phaseTime = GOAL_PAUSE;
   w.puck.shot = false;

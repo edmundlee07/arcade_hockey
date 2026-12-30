@@ -89,6 +89,8 @@ export interface Puck {
   passTo: number;
   /** True from a shot until it is saved, caught or slows down. */
   shot: boolean;
+  /** True once the latest shot has been stopped by a goalie, so it isn't counted twice. */
+  stopped: boolean;
 }
 
 export type EventType =
@@ -135,7 +137,16 @@ export interface World {
   /** Seconds left in the current phase, where it has a limit. */
   phaseTime: number;
   score: [number, number];
+  /** Shots on goal: only those that went in, or that the goalie had to stop. */
   shots: [number, number];
+  /** Who has had the puck since the other side last did, latest first. */
+  chain: number[];
+  /** The last skater on each side to have it, or -1. */
+  last: [number, number];
+  /** Who the latest goal goes to, or -1, and up to two teammates who set it up. */
+  goal: { by: number; assists: number[] };
+  /** Goals by each skater. */
+  tally: number[];
   skaters: Skater[];
   goalies: [Goalie, Goalie];
   puck: Puck;

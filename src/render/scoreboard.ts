@@ -257,7 +257,7 @@ export function lineup(g: G, { x, y, w, h }: Rect, kit: Kit, numbers: readonly s
 }
 
 /** Along the bottom of a replay: whose goal it was, and how to move on. */
-export function goalBar(g: G, { x, y, w, h }: Rect, kit: Kit, text: string, skip: string, lit: boolean): void {
+export function goalBar(g: G, { x, y, w, h }: Rect, kit: Kit, text: string, more: string, skip: string, lit: boolean): void {
   const wide = w > 560;
   const size = wide ? 2 : 1;
   const head = textWidth('REPLAY', size) + 22 + size * 6;
@@ -271,4 +271,7 @@ export function goalBar(g: G, { x, y, w, h }: Rect, kit: Kit, text: string, skip
   badge(g, kit, x + head + 16, mid, 20);
   drawText(g, text, x + head + 32, mid - Math.round(size * 3.5), WHITE, { size, shadow: INK });
   drawText(g, skip, x + w - 8, mid - 3, WHITE, { align: 1, shadow: INK });
+  // Who set it up, where there is room for it.
+  const from = x + head + 32 + textWidth(text, size) + 14;
+  if (more && from + textWidth(more) + 14 < x + w - 8 - textWidth(skip)) drawText(g, more, from, mid - 3, WHITE, { shadow: INK });
 }

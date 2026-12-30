@@ -5,12 +5,15 @@ import { lookOf } from '../src/render/outfit';
 import { textWidth } from '../src/render/text';
 import { layoutFor } from '../src/render/layout';
 import { describe, expect, it } from 'vitest';
-import { GOAL_PAUSE, MATCH, NET, RINK, STEP } from '../src/data/tuning';
+import { withoutHidden } from '../src/render/hidden';
+import { BLADE, drawSkater, joint, M, Mold, Pose, SHAFT, SHIN, stickAt, THIGH } from '../src/render/body';
+import type { P3 } from '../src/render/body';
+import { GOAL_PAUSE, MATCH, NET, PUCK, RINK, STEP } from '../src/data/tuning';
 import { CENTER_X, CENTER_Y, crossesGoal, goalLineY } from '../src/sim/rink';
 import { createMatch, stepMatch } from '../src/sim/match';
 import type { Match } from '../src/sim/match';
 import { Replay, WIPE } from '../src/replay';
-import { createWorld, step } from '../src/sim/world';
+import { createWorld, step, touch } from '../src/sim/world';
 import { dekeRate, input, run, scoringRate, withPuck } from './helpers';
 
 const speedOf = (b: { vx: number; vy: number }) => Math.hypot(b.vx, b.vy);
@@ -386,6 +389,119 @@ describe('players', () => {
         expect(textWidth(name)).toBeLessThanOrEqual(42);
       });
       expect(new Set([0, 1, 2, 3].map((who) => numberOf(kit, who))).size).toBe(4);
+    }
+  });
+});
+
+describe('sticks and bones', () => {
+  const far = (a: P3, b: P3) => Math.hypot(a[0] - b[0], a[1] - b[1], a[2] - b[2]);
+  const poses = [...Array.from({ length: 12 }, (_, i) => i / 2), ...Object.values(Pose).filter((p) => p >= Pose.Glide)];
+
+  it('keeps every shaft one straight line of the same length, from knob to heel', () => {
+    for (const pose of poses) {
+      const mold = new Mold();
+      drawSkater(mold, pose);
+      const shaft: P3[] = [];
+      for (let i = 0; i < mold.balls.length; i += 5) {
+        if (mold.balls[i + 4] === M.Wood) shaft.push([mold.balls[i]!, mold.balls[i + 1]!, mold.balls[i + 2]!]);
+      }
+      const [top, heel] = [shaft[0]!, shaft.at(-1)!];
+      expect(far(top, heel)).toBeCloseTo(SHAFT, 4);
+      // Going by way of any point in between is no further.
+      for (const p of shaft) expect(far(top, p) + far(p, heel)).toBeCloseTo(SHAFT, 4);
+    }
+  });
+
+  it('sets the blade at the same angle however the stick is held', () => {
+    for (const way of [[1, 0, -1.7], [0.7, -0.5, 0.5], [-0.5, 0.6, 0.6], [0, 0.3, 1]] as P3[]) {
+      const k = stickAt([0, 0, 0], way);
+      expect(k.dir[0] * k.blade[0] + k.dir[1] * k.blade[1] + k.dir[2] * k.blade[2]).toBeCloseTo(0.5, 5);
+      expect(far(k.heel, k.toe)).toBeCloseTo(BLADE, 5);
+    }
+  });
+
+  it('bends knees and elbows without stretching the bones', () => {
+    const [a, b] = [[0, 0, 16], [4, 3, 5]] as [P3, P3];
+    const knee = joint(a, b, THIGH, SHIN, [1, 0, 0]);
+    expect(far(a, knee)).toBeCloseTo(THIGH, 5);
+    expect(far(knee, b)).toBeCloseTo(SHIN, 5);
+    expect(knee[0]).toBeGreaterThan(4);
+  });
+});
+
+describe('leaving out what nobody can see', () => {
+  it('drops only balls covered on every side', () => {
+    const big = [0, 0, 0, 3, M.Jersey];
+    const inside = [0.5, 0, 0, 1, M.Skin];
+    const poking = [2.5, 0, 0, 1, M.Skin];
+    expect(withoutHidden([...inside, ...big, ...poking])).toEqual([...big, ...poking]);
+  });
+
+  it('keeps every part of a skater that shows', () => {
+    const mold = new Mold();
+    drawSkater(mold, 0);
+    const kept = withoutHidden(mold.balls);
+    expect(kept.length).toBeLessThan(mold.balls.length * 0.95);
+    // Wherever a ball was taken out, others still cover it, to within a dot.
+    for (let i = 0; i < mold.balls.length; i += 5) {
+      const [x, y, z, size] = mold.balls.slice(i, i + 4) as [number, number, number, number];
+      for (const [dx, dy, dz] of [[1, 0, 0], [-1, 0, 0], [0, 1, 0], [0, -1, 0], [0, 0, 1], [0, 0, -1]] as const) {
+        const at: P3 = [x + dx * size, y + dy * size, z + dz * size];
+        let gap = Infinity;
+        for (let j = 0; j < kept.length; j += 5) gap = Math.min(gap, Math.hypot(kept[j]! - at[0], kept[j + 1]! - at[1], kept[j + 2]! - at[2]) - kept[j + 3]!);
+        expect(gap).toBeLessThan(0.4);
+      }
+    }
+  });
+});
+
+describe('scoring', () => {
+  const line = goalLineY(1);
+
+  it('needs the whole puck over the line', () => {
+    expect(crossesGoal(CENTER_X, line + 5, CENTER_X, line - PUCK.radius + 0.1, 1)).toBe(false);
+    expect(crossesGoal(CENTER_X, line + 5, CENTER_X, line - PUCK.radius - 0.1, 1)).toBe(true);
+  });
+
+  it('gives assists to the last two teammates, and none after the other side had it', () => {
+    const goal = (...touches: number[]) => {
+      const w = createWorld([0, 0, 0, 1, 1, 1]);
+      w.skaters.forEach((s, i) => Object.assign(s, { x: 40, y: 200 + i * 60 }));
+      for (const i of touches) touch(w, i);
+      Object.assign(w.goalies[1], { x: CENTER_X - 200, y: -500 });
+      Object.assign(w.puck, { x: CENTER_X, y: line + 20, vx: 0, vy: -400, z: 0 });
+      for (let i = 0; i < 12; i++) step(w, []);
+      expect(w.score).toEqual([1, 0]);
+      expect(w.shots).toEqual([1, 0]);
+      return w.goal;
+    };
+    expect(goal(4, 0, 1, 2)).toEqual({ by: 2, assists: [1, 0] });
+    expect(goal(0, 1, 0)).toEqual({ by: 0, assists: [1] });
+    expect(goal(1, 4, 2)).toEqual({ by: 2, assists: [] });
+    // Put in their own net: it goes to the last attacker, unassisted.
+    expect(goal(1, 2, 4)).toEqual({ by: 2, assists: [] });
+  });
+
+  it('counts a shot only when the goalie stops it or it goes in', () => {
+    const shot = (x: number) => {
+      const w = createWorld([0]);
+      w.skaters[0]!.x = 40;
+      Object.assign(w.puck, { x, y: line + 60, vx: 0, vy: -500, z: 0, shot: true });
+      for (let i = 0; i < 15; i++) step(w, []);
+      return [w.shots[0], w.score[0]];
+    };
+    expect(shot(CENTER_X)).toEqual([1, 0]);
+    expect(shot(CENTER_X + NET.halfWidth + 12)).toEqual([0, 0]);
+  });
+
+  it('never has more goals than shots', () => {
+    for (let seed = 1; seed <= 6; seed++) {
+      const m = createMatch([false, false], 'normal', seed * 31);
+      while (m.world.phase !== 'over') stepMatch(m, [input(), input()]);
+      const { shots, score, tally } = m.world;
+      expect(shots[0]).toBeGreaterThanOrEqual(score[0]);
+      expect(shots[1]).toBeGreaterThanOrEqual(score[1]);
+      expect(tally.reduce((a, b) => a + b, 0)).toBe(score[0] + score[1]);
     }
   });
 });

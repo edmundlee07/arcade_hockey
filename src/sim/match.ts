@@ -5,7 +5,7 @@ import { FIGHT, LEVELS, MATCH, RINK, STEP, STRENGTH } from '../data/tuning';
 import type { Level } from '../data/tuning';
 import { CENTER_X, CENTER_Y } from './rink';
 import type { Input, Side, World } from './types';
-import { active, createWorld, emit, random, resetPositions, step } from './world';
+import { active, createWorld, emit, random, resetPositions, step, touch } from './world';
 
 export interface Fight {
   /** The fighters, one from each side, and who is ahead: -1 (side 0) to 1 (side 1). */
@@ -40,7 +40,7 @@ export interface Match {
   react: [number, number];
   /** Input for each skater, reused every step. */
   inputs: Input[];
-  /** Goals and one-timer counts for the final screen. */
+  /** One-timers and hits by each side. */
   oneTimers: [number, number];
   hits: [number, number];
   /** The skater taking each face-off. */
@@ -186,6 +186,7 @@ function faceoff(m: Match, players: readonly [Input, Input]): void {
   p.vx = Math.cos(angle) * 170;
   p.vy = Math.sin(angle) * 170;
   p.passTo = target;
+  touch(w, m.centre[winner]);
   for (const side of SIDES) {
     const centre = w.skaters[m.centre[side]]!;
     centre.swing = 0.2;
@@ -205,8 +206,8 @@ function play(m: Match, players: readonly [Input, Input]): void {
     const i = m.control[side];
     if (i >= 0) Object.assign(m.inputs[i]!, players[side]);
   }
-  const ready = w.puck.owner >= 0 && w.skaters[w.puck.owner]!.ready > 0 ? w.skaters[w.puck.owner]!.side : -1;
   w.skaters.forEach((s, i) => (s.eager = m.control[s.side] === i));
+  const ready = w.puck.owner >= 0 && w.skaters[w.puck.owner]!.ready > 0 ? w.skaters[w.puck.owner]!.side : -1;
   step(w, m.inputs);
   if (ready >= 0 && w.puck.shot) m.oneTimers[ready as Side]++;
 
@@ -221,10 +222,10 @@ function play(m: Match, players: readonly [Input, Input]): void {
   stirUp(m);
   if (w.phase !== 'play') return;
   m.clock += isOvertime(m) ? STEP : -STEP;
-  // A shot already on its way still counts.
+  // As in real hockey, the whole puck has to be in before the horn.
   if (!isOvertime(m) && m.clock <= 0) {
     m.clock = 0;
-    if (!w.puck.shot) endPeriod(m);
+    endPeriod(m);
   }
 }
 

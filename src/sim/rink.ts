@@ -1,4 +1,4 @@
-import { NET, RINK } from '../data/tuning';
+import { NET, PUCK, RINK } from '../data/tuning';
 import type { Side } from './types';
 
 export interface Body {
@@ -109,10 +109,10 @@ export function collideNetBox(b: Body, radius: number, side: Side): void {
   else bounce(b, 0, 1, u + radius, 0);
 }
 
-/** True if moving from (x0,y0) to (x1,y1) goes into the net from the front. */
+/** True if moving from (x0,y0) to (x1,y1) takes the whole puck over the goal line, from the front. */
 export function crossesGoal(x0: number, y0: number, x1: number, y1: number, side: Side): boolean {
-  const line = goalLineY(side);
   const out = outward(side);
+  const line = goalLineY(side) - out * PUCK.radius;
   const before = (y0 - line) * out;
   const after = (y1 - line) * out;
   if (before < 0 || after >= 0) return false;

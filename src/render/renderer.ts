@@ -13,8 +13,8 @@ import type { GameEvent, Goalie, Input, Side, Skater, World } from '../sim/types
 import { anySeat, lampY, LAMP } from './arena';
 import { Camera, dotsFor } from './camera';
 import { Effects } from './effects';
-import { Mood } from './outfit';
-import { BODY, Brawl, CARD, CARD_FOOT, Pose, portrait, rgb, Save } from './figure';
+import { handOf, Mood } from './outfit';
+import { BODY, Brawl, CARD, CARD_FOOT, CARRY_TURN, Pose, portrait, rgb, Save } from './figure';
 import { layoutFor, TOP_BAR } from './layout';
 import type { Insets, Layout, Rect } from './layout';
 import { logo } from './logo';
@@ -96,6 +96,8 @@ export class Renderer {
   private hero = 0;
   private lastPhase = '';
   private readonly strides: number[] = [];
+  /** How fast each skater was going, and is gaining speed. */
+  private readonly gains: { speed: number; rate: number }[] = [];
   /** How each skater is leaning into a turn, and their last speed. */
   private readonly leans: { x: number; y: number; vx: number; vy: number }[] = [];
   private clock = 0;
@@ -519,12 +521,12 @@ export class Renderer {
     cam.track(puck.x + (me.x - puck.x) * share, puck.y + (me.y - puck.y) * share + lead, 4.5, dt, dx, dy);
   }
 
-  /** The small framed close-up: the two centres before a face-off, or the scorer. */
   /** Whether the end screen has room for the winners beside the results, rather than above them. */
   private get beside(): boolean {
     return this.layout.width > 620 && !this.layout.upright;
   }
 
+  /** The small framed close-up: the two centres before a face-off, or the scorer. */
   private drawInset(w: World, m: Match | null, spots: readonly Spot[], puck: Spot): void {
     const { closeCam } = this;
     const r = this.inset;
@@ -534,7 +536,7 @@ export class Renderer {
       closeCam.closeup({ x: CENTER_X, y: CENTER_Y, z: 20, tall: 35 - push, pitch: 0.42, yaw: 0.75 });
       name = 'FACE OFF';
     } else if (w.phase === 'goal' && this.goalFlash < 0.7) {
-      if (this.hero < 0) this.hero = nearest(w, this.scored, puck);
+      if (this.hero < 0) this.hero = w.goal.by >= 0 ? w.goal.by : nearest(w, this.scored, puck);
       const at = spots[this.hero]!;
       closeCam.closeup({ x: at.x, y: at.y, z: 27, tall: 36, pitch: 0.2, yaw: (at.x < CENTER_X ? -1 : 1) * 0.35 });
       name = 'GOAL';
@@ -570,7 +572,7 @@ export class Renderer {
         // The three winners celebrate together at centre ice, facing the camera.
         if (w.score[s.side] < w.score[s.side === 0 ? 1 : 0]) return;
         const [x, y, turn] = PODIUM[i % 3]!;
-        stage.add(figures.skater(Pose.Cheer), s.side, i % 3, CENTER_X + x, CENTER_Y + y, 0, Math.PI / 2 + turn, { size: BODY, mood: Mood.Shout });
+        stage.add(figures.skater(Pose.Cheer), s.side, i % 3, CENTER_X + x, CENTER_Y + y, 0, Math.PI / 2 + turn, { size: BODY, mood: Mood.Shout, hand: handOf(this.kits[s.side], i % 3) });
         return;
       }
       const lean = (this.leans[i] ??= { x: 0, y: 0, vx: s.vx, vy: s.vy });
@@ -586,8 +588,9 @@ export class Renderer {
       if (f && at && (f.who.includes(i) || (p.y > at.y - 12 && Math.abs(p.x - at.x) < 70))) return;
       const upright = s.down <= 0;
       const pose = this.poseOf(w, s, i, dt);
+      const hand = handOf(this.kits[s.side], i % 3);
       const mood = pose === Pose.Cheer ? Mood.Shout : !upright ? Mood.Hurt : pose === Pose.Burst || (pose >= Pose.Windup && pose <= Pose.Follow) ? Mood.Grit : Mood.Calm;
-      stage.add(figures.skater(pose), s.side, i % 3, p.x, p.y, 0, s.facing, { leanX: upright ? lean.x : 0, leanY: upright ? lean.y : 0, size: BODY, mood });
+      stage.add(figures.skater(pose), s.side, i % 3, p.x, p.y, 0, s.facing - (upright && pose !== Pose.Cheer ? hand * CARRY_TURN : 0), { leanX: upright ? lean.x : 0, leanY: upright ? lean.y : 0, size: BODY, mood, hand });
       const lining = m && m.people[s.side] && (w.phase === 'lineup' || w.phase === 'drop');
       if (lining && control[s.side] !== i) marks.star(p.x, p.y, 19, unit(positionOf(s.side, i) === 'L' ? C.gold : C.red));
       if (control[s.side] === i && active(s) && !this.menus && !f) {
@@ -663,7 +666,13 @@ export class Renderer {
 
   private poseOf(w: World, s: Skater, index: number, dt: number): number {
     const speed = Math.hypot(s.vx, s.vy);
-    const stride = (this.strides[index] = ((this.strides[index] ?? index * 1.7) + dt * (4 + speed * 0.05)) % 6);
+    // Longer, slower strides than running: about two pushes a second each side at full speed.
+    const stride = (this.strides[index] = ((this.strides[index] ?? index * 1.7) + dt * (3.5 + speed * 0.04)) % 6);
+    const gain = (this.gains[index] ??= { speed, rate: 0 });
+    if (dt > 0) {
+      gain.rate += ((speed - gain.speed) / dt - gain.rate) * (1 - Math.exp(-12 * dt));
+      gain.speed = speed;
+    }
     if (s.down > 0) return s.down > 0.95 ? Pose.Tumble : s.down > 0.3 ? Pose.Flat : Pose.Kneel;
     if (s.out > 0) return Pose.Glide;
     if (w.phase === 'goal' && s.side === this.scored) return Pose.Cheer;
@@ -672,7 +681,11 @@ export class Renderer {
     if (s.swing > 0) return s.swing > 0.14 ? Pose.Shoot : Pose.Follow;
     if (s.charge > SHOT.tapTime || s.ready > 0) return Pose.Windup;
     if (s.burst > 0) return Pose.Burst;
-    return speed < 24 ? Pose.Glide : stride;
+    if ((w.phase === 'lineup' || w.phase === 'drop') && Math.abs(s.x - CENTER_X) < 10) return Pose.Draw;
+    // Turned against the slide: a hockey stop, skates sideways.
+    if (speed > 55 && s.vx * Math.cos(s.facing) + s.vy * Math.sin(s.facing) < -0.3 * speed) return Pose.Stop;
+    // Nobody pushes while they are slowing down.
+    return speed < 24 || gain.rate < -70 ? Pose.Glide : stride;
   }
 
   private goaliePose(q: Goalie, at: Spot, puck: Spot): [angle: number, pose: number] {
@@ -878,7 +891,9 @@ export class Renderer {
     const [one, two] = [label(PLAYER_KEYS[0].b1), label(PLAYER_KEYS[1].b1)];
     const keys = m.people[1] ? `${one} OR ${two}` : [one, two][o.soloSet]!;
     const known = film.scorer >= 0;
+    const helpers = m.world.goal.assists.map((i) => kit.players[i % 3]);
     goalBar(this.g, r, kit, known ? `GOAL  ${numberOf(kit, slot)} ${kit.players[slot]}` : `${kit.name} GOAL`,
+      helpers.length ? `ASSISTS: ${helpers.join(', ')}` : known ? 'UNASSISTED' : '',
       pads ? 'TAP TO SKIP' : `${keys} SKIPS`, this.calm.matches || Math.floor(this.menuClock * 2) % 2 === 0);
   }
 
@@ -1037,6 +1052,7 @@ export class Renderer {
       const color = plate(this.kits[this.scored]);
       if (ours) this.banner('GOAL!', color, 7, this.kits[this.scored]);
       else this.banner(`${this.kits[this.scored].name} SCORE`, color, 3, this.kits[this.scored]);
+      this.credits(w, ours ? 7 : 3);
     } else if (w.phase === 'break') {
       const tied = m.period >= MATCH.periods;
       const top = layout.view.y + Math.round(layout.view.h * 0.3);
@@ -1074,7 +1090,7 @@ export class Renderer {
     const x = Math.round(mid - wide / 2);
     const name = 86;
     this.plaque({ x, y, w: wide, h: 78 });
-    const all: (readonly [string, readonly [number, number]])[] = [['GOALS', score], ['SHOTS', shots], ['HITS', m.hits], ['1-TIMERS', m.oneTimers]];
+    const all: (readonly [string, readonly [number, number]])[] = [['GOALS', score], ['SHOTS', shots], ['SAVES', [shots[1] - score[1], shots[0] - score[0]]], ['HITS', m.hits]];
     // Narrow phones only have room for three.
     const columns = wide < name + 4 * 50 ? all.slice(0, 3) : all;
     const each = (wide - name - 6) / columns.length;
@@ -1151,6 +1167,25 @@ export class Renderer {
       say(`${this.kits[f.winner].name} WIN IT!`, 2, C.gold, top + 34);
       say('LOSER SITS OUT 10 SECONDS', 1, C.white, top + 62);
     }
+  }
+
+  /** Under the big banner: who scored, how many that makes, and who set it up. */
+  private credits(w: World, size: number): void {
+    const { by, assists } = w.goal;
+    if (by < 0) return;
+    const { g, layout } = this;
+    const { view } = layout;
+    const kit = this.kits[this.scored];
+    const name = (i: number) => `${numberOf(kit, i % 3)} ${kit.players[i % 3]}`;
+    const goals = w.tally[by]!;
+    const nth = `${goals}${goals === 2 ? 'ND' : 'TH'}`;
+    const lines = [goals === 3 ? `${name(by)} - HAT TRICK!` : goals > 1 ? `${name(by)} - ${nth} GOAL` : name(by), assists.length ? `ASSISTS: ${assists.map(name).join(', ')}` : 'UNASSISTED'];
+    const big = Math.min(2, Math.max(1, Math.floor((layout.width - 24) / textWidth(lines[0]!))));
+    const wide = Math.max(textWidth(lines[0]!, big), textWidth(lines[1]!)) + 20;
+    const [x, y] = [Math.round((layout.width - wide) / 2), view.y + Math.round(view.h * 0.36) + size * 7 + 16];
+    this.plaque({ x, y, w: wide, h: big * 7 + 24 }, C.dark);
+    drawText(g, lines[0]!, layout.width / 2, y + 5, C.gold, { size: big, align: 0.5, shadow: C.ink });
+    drawText(g, lines[1]!, layout.width / 2, y + big * 7 + 12, C.white, { align: 0.5, shadow: C.ink });
   }
 
   private banner(text: string, color: string, size: number, kit?: Kit): void {
