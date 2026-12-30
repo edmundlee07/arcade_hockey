@@ -1,5 +1,7 @@
 import { Booth } from '../src/audio/booth';
 import type { Line } from '../src/audio/booth';
+import { MAKERS, RATE, SAMPLE_NAMES } from '../src/audio/samples';
+import { Sticks } from '../src/audio/sticks';
 import { GOALS, notesOf, LOSE, REST, RIFFS, THEME, WIN } from '../src/audio/music';
 import { Touch } from '../src/input/touch';
 import { kitsFor, numberOf, plate, TEAM_IDS, TEAMS } from '../src/data/teams';
@@ -330,6 +332,48 @@ describe('music', () => {
       const { notes } = notesOf(tune);
       expect(notes.every((n) => n.drum || (n.hertz > 50 && n.hertz < 2000))).toBe(true);
     }
+  });
+});
+
+describe('rink sounds', () => {
+  const run = (name: (typeof SAMPLE_NAMES)[number]) => {
+    const making = MAKERS[name].make();
+    for (;;) {
+      const { done, value } = making.next();
+      if (done) return value;
+    }
+  };
+
+  it('makes every sound loud enough, without crackling or a click at the end', () => {
+    for (const name of SAMPLE_NAMES) {
+      const data = run(name);
+      let peak = 0;
+      for (const v of data) peak = Math.max(peak, Math.abs(v));
+      expect(peak, name).toBeCloseTo(0.9, 3);
+      // Loops have no end.
+      if (name !== 'murmur' && name !== 'glide') expect(Math.abs(data.at(-1)!), name).toBeLessThan(0.03);
+      expect(data.length / RATE, name).toBeLessThan(8);
+    }
+  });
+
+  it('hears sticks through a match without changing it', () => {
+    const play = (sticks: Sticks | null) => {
+      const m = createMatch([false, false], 'normal', 21);
+      const heard = { tap: 0, tick: 0 };
+      let steps = 0;
+      for (; steps < 60 * 400 && m.world.phase !== 'over'; steps++) {
+        stepMatch(m, [NO_INPUT, NO_INPUT]);
+        for (const k of sticks?.watch(m.world, STEP) ?? []) heard[k.kind]++;
+      }
+      return { m, heard, seconds: steps * STEP };
+    };
+    const { m, heard, seconds } = play(new Sticks());
+    expect(m.world).toEqual(play(null).m.world);
+    // Now and then, not a drum roll.
+    expect(heard.tap / seconds).toBeGreaterThan(0.2);
+    expect(heard.tap / seconds).toBeLessThan(2);
+    expect(heard.tick / seconds).toBeGreaterThan(0.3);
+    expect(heard.tick / seconds).toBeLessThan(4);
   });
 });
 

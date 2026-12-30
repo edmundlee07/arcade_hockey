@@ -1,16 +1,22 @@
+import { RINK } from '../data/tuning';
 import { CENTER_X } from '../sim/rink';
 import type { GameEvent } from '../sim/types';
 import { notesOf } from './music';
 import type { Drum, Note, Tune } from './music';
+import { MAKERS, RATE, SAMPLE_NAMES } from './samples';
+import type { SampleName } from './samples';
+import type { Knock } from './sticks';
 
 export type SoundMode = 'on' | 'effects' | 'off';
 
 /** How loud the crowd is when nothing is happening, and with the puck right by a net. */
-const MURMUR = 0.035;
-const TENSE = 0.085;
+const MURMUR = 0.17;
+const TENSE = 0.4;
 
 /** Where a sound goes: seconds from now, how fast it starts, and how much of it echoes round the arena. */
 interface Way { at?: number; attack?: number; wet?: number }
+/** For made sounds: `rate` plays it faster and higher, or slower and lower. */
+interface Play { at?: number; wet?: number; rate?: number; side?: number }
 
 /** All sounds are made on the fly, so there is nothing to download. */
 export class Sound {
@@ -21,8 +27,6 @@ export class Sound {
   private noise!: AudioBuffer;
   private organ!: GainNode;
   private pipe!: PeriodicWave;
-  /** Everything but the voices goes through here, so it can be turned down for them. */
-  private bed!: GainNode;
   /** The empty space of the arena. */
   private hall!: ConvolverNode;
   private blades!: GainNode;
@@ -30,6 +34,14 @@ export class Sound {
   private side = 0;
   private base = MURMUR;
   private swelling = 0;
+  /** The made sounds, a few of each, and which was used last. */
+  private readonly made: Partial<Record<SampleName, { copies: AudioBuffer[]; last: number }>> = {};
+  private making: Generator<void> | null = null;
+  /** Where the play is. Things further away are quieter. */
+  private readonly ear = { x: CENTER_X, y: 0 };
+  /** Seconds until someone in the crowd does something, and until everybody claps along. */
+  private lone = 3;
+  private along = 12;
   /** The tune that is playing. Notes are handed over a moment before they are due. */
   private playing: { tune: Tune; notes: Note[]; seconds: number; from: number; next: number; loop: boolean } | null = null;
 
@@ -50,13 +62,14 @@ export class Sound {
     // Keeps a horn, a cheer and a hit all at once from crackling.
     const squeeze = ctx.createDynamicsCompressor();
     squeeze.threshold.value = -14;
-    squeeze.ratio.value = 5;
-    this.master.connect(squeeze).connect(ctx.destination);
-    this.bed = ctx.createGain();
-    this.bed.connect(this.master);
+    squeeze.ratio.value = 14;
+    squeeze.attack.value = 0.002;
+    const out = ctx.createGain();
+    out.gain.value = 0.85;
+    this.master.connect(squeeze).connect(out).connect(ctx.destination);
     this.hall = ctx.createConvolver();
     this.hall.buffer = echo(ctx);
-    this.hall.connect(this.bed);
+    this.hall.connect(this.master);
 
     this.noise = ctx.createBuffer(1, ctx.sampleRate * 2, ctx.sampleRate);
     const data = this.noise.getChannelData(0);
@@ -64,36 +77,45 @@ export class Sound {
 
     this.organ = ctx.createGain();
     this.organ.gain.value = 1;
-    this.organ.connect(this.bed);
+    this.organ.connect(this.master);
     this.organ.connect(this.hall);
     // Organ pipes: the note, plus quieter octaves and fifths above it.
     this.pipe = ctx.createPeriodicWave(new Float32Array(9), new Float32Array([0, 1, 0.55, 0.3, 0.28, 0, 0.12, 0, 0.1]));
 
-    // A low crowd murmur that swells for goals.
-    const murmur = ctx.createBufferSource();
-    murmur.buffer = this.noise;
-    murmur.loop = true;
-    const filter = ctx.createBiquadFilter();
-    filter.type = 'bandpass';
-    filter.frequency.value = 520;
-    filter.Q.value = 0.7;
+    // Both silent until their sounds have been made.
     this.crowd = ctx.createGain();
     this.crowd.gain.value = MURMUR;
-    murmur.connect(filter).connect(this.crowd).connect(this.bed);
-    murmur.start();
-
-    // Steel on ice, silent until somebody skates.
-    const ice = ctx.createBufferSource();
-    ice.buffer = this.noise;
-    ice.loop = true;
-    const edge = ctx.createBiquadFilter();
-    edge.type = 'bandpass';
-    edge.frequency.value = 3400;
-    edge.Q.value = 0.9;
+    this.crowd.connect(this.master);
     this.blades = ctx.createGain();
     this.blades.gain.value = 0;
-    ice.connect(edge).connect(this.blades).connect(this.bed);
-    ice.start();
+    this.blades.connect(this.master);
+    this.making = this.make(ctx);
+  }
+
+  /** True once every sound has been made, a few seconds after the first key press. */
+  get ready(): boolean {
+    return !this.ctx || !this.making;
+  }
+
+  private *make(ctx: AudioContext): Generator<void> {
+    for (const name of SAMPLE_NAMES) {
+      const set = (this.made[name] = { copies: [] as AudioBuffer[], last: -1 });
+      for (let i = 0; i < MAKERS[name].copies; i++) {
+        const data = yield* MAKERS[name].make();
+        const buffer = ctx.createBuffer(1, data.length, RATE);
+        buffer.getChannelData(0).set(data);
+        set.copies.push(buffer);
+        yield;
+      }
+      // These two never stop, only get louder and quieter.
+      const out = name === 'murmur' ? this.crowd : name === 'glide' ? this.blades : null;
+      if (!out) continue;
+      const loop = ctx.createBufferSource();
+      loop.buffer = set.copies[0]!;
+      loop.loop = true;
+      loop.connect(out);
+      loop.start();
+    }
   }
 
   get muted(): boolean {
@@ -104,11 +126,6 @@ export class Sound {
     this.mode = mode;
     if (this.ctx) this.master.gain.setTargetAtTime(this.muted ? 0 : 0.5, this.ctx.currentTime, 0.02);
     if (mode !== 'on') this.hush();
-  }
-
-  /** Turns everything down while someone is talking. */
-  duck(talking: boolean): void {
-    if (this.ctx) this.bed.gain.setTargetAtTime(talking ? 0.5 : 1, this.ctx.currentTime, talking ? 0.05 : 0.25);
   }
 
   /** Starts a tune after `wait` seconds, unless that same loop is already going. */
@@ -127,12 +144,14 @@ export class Sound {
     old.gain.setTargetAtTime(0, this.ctx.currentTime, 0.04);
     setTimeout(() => old.disconnect(), 400);
     this.organ = this.ctx.createGain();
-    this.organ.connect(this.bed);
+    this.organ.connect(this.master);
     this.organ.connect(this.hall);
   }
 
-  /** Call every frame to keep the music going. */
+  /** Call every frame, to keep the music going and finish making the sounds. */
   update(): void {
+    // One slice a frame, so that a phone never has to stop for it.
+    if (this.making?.next().done) this.making = null;
     const p = this.playing;
     if (!p || !this.ctx) return;
     const ahead = this.ctx.currentTime + 0.35;
@@ -180,65 +199,132 @@ export class Sound {
     void this.ctx?.suspend();
   }
 
+  /** Plays a made sound. Never the same copy twice running, and never at quite the same pitch. */
+  private sample(name: SampleName, volume: number, { at = 0, wet = 0, rate = 1, side = this.side }: Play = {}): void {
+    const ctx = this.ctx!;
+    const set = this.made[name];
+    if (!set?.copies.length || volume < 0.01) return;
+    set.last = (set.last + 1 + Math.floor(Math.random() * Math.max(1, set.copies.length - 1))) % set.copies.length;
+    const source = ctx.createBufferSource();
+    source.buffer = set.copies[set.last]!;
+    source.playbackRate.value = rate * (0.95 + Math.random() * 0.1);
+    const g = ctx.createGain();
+    g.gain.value = volume;
+    let last: AudioNode = source.connect(g);
+    if (side) {
+      const pan = ctx.createStereoPanner();
+      pan.pan.value = side;
+      last = g.connect(pan);
+    }
+    last.connect(this.master);
+    if (wet) {
+      const send = ctx.createGain();
+      send.gain.value = wet;
+      last.connect(send).connect(this.hall);
+    }
+    source.start(ctx.currentTime + at);
+  }
+
+  /** Points the next sounds left or right, and says how loud something there would be. */
+  private place(x: number, y: number): number {
+    this.side = Math.max(-0.7, Math.min(0.7, ((x - CENTER_X) / CENTER_X) * 0.8));
+    return Math.max(0.1, 1 / (1 + (Math.hypot(x - this.ear.x, y - this.ear.y) / 140) ** 2));
+  }
+
   /**
-   * Skating, and how close the puck is to a net from 0 to 1. Call every frame.
-   * `speed` is how fast the player being watched is going, and `push` is where
-   * they are in a stride, so each push of a skate can be heard.
+   * The rink around the play. Call every frame with how fast the player being
+   * watched is going, how close the puck is to a net from 0 to 1, and where it is.
    */
-  ice(speed: number, push: number, danger: number): void {
+  scene(dt: number, speed: number, danger: number, x: number, y: number): void {
     if (!this.ctx || this.muted) return;
+    this.ear.x = x;
+    this.ear.y = y;
     const t = this.ctx.currentTime;
-    const beat = Math.abs(Math.sin(push));
-    this.blades.gain.setTargetAtTime(speed < 30 ? 0 : Math.min(1, speed / 230) * (0.006 + 0.03 * beat ** 3), t, 0.03);
+    this.blades.gain.setTargetAtTime(speed < 30 ? 0 : Math.min(1, speed / 230) * 0.16, t, 0.08);
     this.base = MURMUR + (TENSE - MURMUR) * danger;
     if (t > this.swelling) this.crowd.gain.setTargetAtTime(this.base, t, 0.4);
+    if ((this.lone -= dt) <= 0) {
+      this.lone = 2.5 + Math.random() * 5;
+      const what = Math.random();
+      this.sample(what < 0.45 ? 'hey' : what < 0.7 ? 'whistle' : 'applause', what < 0.45 ? 0.16 : 0.07, { wet: 0.9, side: Math.random() * 1.6 - 0.8 });
+    }
+    if ((this.along -= dt) <= 0) {
+      this.along = 16 + Math.random() * 14;
+      if (danger < 0.3) this.clapAlong();
+    }
+  }
+
+  /** The building claps: one, two, one-two-three. */
+  clapAlong(): void {
+    if (!this.ctx || this.muted) return;
+    for (let bar = 0; bar < 3; bar++) {
+      for (const beat of [0, 0.5, 1, 1.25, 1.5]) this.sample('clap', 0.2 + bar * 0.06, { at: 0.1 + bar * 2 + beat, wet: 0.6, side: 0 });
+    }
+  }
+
+  /** One push of a skate, or both thrown sideways to stop. `power` is 0 to 1. */
+  skate(x: number, y: number, power: number, stopping = false): void {
+    if (!this.ctx || this.muted) return;
+    const near = this.place(x, y);
+    if (stopping) this.sample('stop', near * (0.6 + power * 0.9), { wet: 0.12, rate: 1.1 - power * 0.15 });
+    else this.sample('push', near * (0.3 + power * 0.85), { wet: 0.06, rate: 0.88 + power * 0.25 });
+  }
+
+  /** What the sticks are doing. */
+  knock(k: Knock): void {
+    if (!this.ctx || this.muted) return;
+    this.sample(k.kind, this.place(k.x, k.y) * k.power * (k.kind === 'tap' ? 2.6 : 2), { wet: k.kind === 'tap' ? 0.25 : 0.05 });
+  }
+
+  /** The bench bangs its sticks on the boards for a good play. */
+  private bench(count: number, volume: number, at: number): void {
+    for (let i = 0; i < count; i++) this.sample('tap', volume * (0.5 + Math.random() * 0.5), { at: at + i * 0.075 + Math.random() * 0.09, wet: 0.5, rate: 0.72, side: 0.55 });
   }
 
   /** `ours` is false when a goal is scored against the only person playing. */
   play(e: GameEvent, ours = true): void {
     if (!this.ctx || this.muted) return;
     const p = e.power;
-    this.side = e.type === 'punch' ? e.x * 0.3 : Math.max(-0.7, Math.min(0.7, ((e.x - CENTER_X) / CENTER_X) * 0.8));
+    const near = e.type === 'punch' ? 1 : 0.35 + 0.65 * this.place(e.x, e.y);
+    if (e.type === 'punch') this.side = e.x * 0.3;
     switch (e.type) {
       case 'shot':
-        // The crack of the stick, the thump behind it, and the puck humming away.
-        this.hiss(0.03, 2600, 0.5 + p * 0.5);
-        this.hiss(0.06 + p * 0.06, 1300 + p * 700, 0.35 + p * 0.5, { wet: 0.25 * p });
-        this.tone('triangle', 210 + p * 80, 60, 0.1, 0.5 + p * 0.5, { wet: 0.3 * p });
+        this.sample('slap', 0.6 + p * 0.9, { wet: 0.4 * p, rate: 1.2 - p * 0.25 });
+        // A full one has a boom behind it, and the puck hums away.
         if (p > 0.7) {
-          this.tone('sine', 95, 38, 0.22, 0.7, { wet: 0.3 });
-          this.hiss(0.35, 900, 0.16, { at: 0.03, attack: 0.08 });
+          this.tone('sine', 95, 38, 0.2, 0.5, { wet: 0.3 });
+          this.hiss(0.35, 900, 0.14, { at: 0.03, attack: 0.08 });
         }
         break;
       case 'pass':
-        this.hiss(0.03, 2400, 0.5);
-        this.tone('triangle', 260, 130, 0.06, 0.45);
+        this.sample('tick', 1.1 * near, { rate: 0.9 });
+        this.sample('tap', 0.6 * near, { wet: 0.1 });
         break;
       case 'pickup':
-        this.tone('triangle', 340, 200, 0.05, 0.34);
-        this.hiss(0.02, 3000, 0.25);
+        this.sample('tick', 0.9 * near);
         break;
       case 'burst':
-        this.hiss(0.09, 4200, 0.2, { attack: 0.02 });
-        this.hiss(0.11, 3400, 0.18, { at: 0.11, attack: 0.02 });
+        for (const at of [0, 0.13, 0.27]) this.sample('push', 1.1 * near, { at, rate: 1.2 });
         break;
       case 'board':
-        this.tone('sine', 130, 48, 0.15, 0.35 + p * 0.6, { wet: 0.35 });
-        this.hiss(0.05, 500, 0.3 * p + 0.1);
-        // The glass rattles after a hard one.
-        if (p > 0.35) for (let i = 0; i < 4; i++) this.hiss(0.035, 2100 + (i % 2) * 700, 0.16 * p * (1 - i * 0.2), { at: 0.04 + i * 0.045 });
+        this.sample('boards', (0.2 + p * 0.8) * near, { wet: 0.35, rate: 1.35 - p * 0.2 });
+        this.sample('tick', (0.2 + p * 0.4) * near, { rate: 0.7 });
         break;
       case 'post':
         // Bells and pipes ring at odd, uneven pitches.
         [1, 2.76, 5.4, 8.9].forEach((k, i) => this.tone('sine', 640 * k, 636 * k, 1.1 / (i + 1), (0.3 + p * 0.2) / (1 + i * 0.7), { wet: 0.5 }));
         this.hiss(0.02, 5000, 0.5);
-        this.gasp(0.5);
+        this.react('ooh', 0.5);
         break;
       case 'save':
-        this.tone('sine', 170, 55, 0.12, 0.6 + p * 0.3, { wet: 0.2 });
-        this.hiss(0.08, 700, 0.45);
-        this.hiss(0.03, 1800, 0.25);
-        if (p > 0.6) this.gasp(0.55 + p * 0.25);
+        // Rubber into a big leg pad.
+        this.sample('crunch', 0.45 + p * 0.3, { wet: 0.2, rate: 1.3 });
+        this.sample('tick', 0.4, { rate: 0.6 });
+        if (p > 0.6) {
+          this.react('ooh', 0.35 + p * 0.25);
+          this.sample('applause', 0.22, { at: 0.5, wet: 0.5, side: 0 });
+          this.bench(5, 0.2, 0.55);
+        }
         break;
       case 'faceoff':
         break;
@@ -246,51 +332,67 @@ export class Sound {
         this.side = 0;
         if (!ours) {
           this.horn([110, 138.6], 0.9, 0.09);
-          this.gasp(0.6);
+          this.react('groan', 0.6);
+          this.sample('boo', 0.28, { at: 0.8, wet: 0.7, side: 0 });
           break;
         }
         this.horn([116.5, 146.8, 174.6, 233.1], 1.7, 0.24);
-        this.cheer(3.2);
+        this.react('yeah', 0.8, 3.4);
+        this.sample('yeah', 0.4, { at: 0.9, wet: 0.8, rate: 1.08, side: 0.3 });
+        this.sample('applause', 0.5, { at: 0.35, wet: 0.5, side: -0.2 });
+        this.bench(14, 0.3, 0.5);
         break;
       case 'bump':
-        this.tone('sine', 115, 46, 0.12, 0.3 + p * 0.5, { wet: 0.15 });
-        this.hiss(0.05, 420, 0.2 + p * 0.3);
+        this.sample('crunch', (0.3 + p * 0.6) * near, { wet: 0.12, rate: 1.25 });
+        this.sample('tap', 0.2 * near);
         break;
-      case 'hit':
-        // A deep thump, crunching pads, then glass and a gasp from the seats.
-        this.tone('sine', 150, 28, 0.38, 1.1, { wet: 0.5 });
-        this.tone('square', 90, 40, 0.09, 0.3);
-        this.hiss(0.14, 340, 0.95, { wet: 0.4 });
-        this.hiss(0.06, 1500, 0.5);
-        for (let i = 0; i < 5; i++) this.hiss(0.04, 1900 + (i % 2) * 900, 0.2 - i * 0.03, { at: 0.07 + i * 0.05, wet: 0.3 });
-        this.gasp(0.8);
+      case 'hit': {
+        // Shoulder, breath, stick and body, in the order they happen.
+        const edge = Math.min(e.x, RINK.width - e.x, e.y, RINK.height - e.y);
+        this.sample('crunch', 1.3, { wet: 0.45, rate: 0.92 });
+        this.tone('sine', 120, 30, 0.34, 0.75, { wet: 0.4 });
+        this.sample('oof', 0.7, { at: 0.05, wet: 0.15 });
+        if (edge < 75) this.sample('boards', 0.95, { at: 0.03, wet: 0.45, rate: 0.95 });
+        this.sample('clatter', 0.8, { at: 0.2, wet: 0.3 });
+        this.sample('crunch', 0.4, { at: 0.34, wet: 0.2, rate: 1.15 });
+        this.sample('slide', 0.5, { at: 0.36, wet: 0.1 });
+        this.react('ooh', 0.75);
+        this.sample('yeah', 0.22, { at: 0.75, wet: 0.7, side: 0 });
+        this.sample('applause', 0.25, { at: 0.9, wet: 0.5, side: 0 });
+        this.bench(8, 0.26, 0.6);
         break;
+      }
       case 'punch':
-        this.tone('sine', 210, 60, 0.09, 0.75);
-        this.hiss(0.05, 900, 0.65);
-        this.hiss(0.09, 2400, 0.12, { attack: 0.05 });
+        this.sample('crunch', 1.1, { wet: 0.15, rate: 1.4 });
+        this.tone('sine', 210, 60, 0.09, 0.45);
+        if (Math.random() < 0.4) this.sample('oof', 0.4, { at: 0.03, rate: 1.1 });
         break;
       case 'gloves':
         this.side = 0;
         // A boxing bell, twice.
         for (const at of [0, 0.22]) [1, 2.4, 3.9].forEach((k, i) => this.tone('sine', 880 * k, 876 * k, 0.8 / (i + 1), 0.22 / (i + 1), { at, wet: 0.4 }));
-        this.swell(0.26, 6);
+        this.react('yeah', 0.5, 6);
+        // Two sticks and four gloves, dropped.
+        this.sample('clatter', 0.5, { at: 0.1, side: -0.3 });
+        this.sample('clatter', 0.45, { at: 0.24, side: 0.3 });
         break;
       case 'return':
         this.tone('triangle', 520, 780, 0.12, 0.2);
         this.tone('triangle', 780, 1040, 0.12, 0.2, { at: 0.12 });
         break;
       case 'steal':
-        this.tone('triangle', 460, 170, 0.07, 0.45);
-        this.hiss(0.04, 2200, 0.35);
+        this.sample('tap', 1.1 * near, { rate: 1.15 });
+        this.sample('tick', 0.9 * near, { at: 0.04 });
         break;
       case 'drop':
         this.whistle();
+        this.sample('tap', 0.45, { at: 0.08, rate: 0.8 });
         break;
       case 'horn':
         this.side = 0;
         this.horn([146.8, 185, 220], 1.5, 0.17);
-        this.swell(0.14, 1.5);
+        this.swell(0.45, 2);
+        this.sample('applause', 0.4, { at: 0.5, wet: 0.5 });
         break;
       case 'hold':
         this.whistle(0.5);
@@ -322,44 +424,10 @@ export class Sound {
     }
   }
 
-  /** A crowd going "ooh": a dozen voices sliding down through the shape of a mouth. */
-  private gasp(volume: number): void {
-    this.voices(volume * 0.11, 0.9, [330, 820], 1.12, 0.8);
-    this.swell(0.06 + volume * 0.12, 0.7);
-  }
-
-  /** And going "yeah", with clapping. */
-  private cheer(seconds: number): void {
-    this.voices(0.12, 1.5, [620, 1750], 0.9, 1.1);
-    this.swell(0.34, seconds);
-    this.hiss(seconds, 1500, 0.1, { attack: 0.25 });
-    for (let i = 0; i < 46; i++) this.hiss(0.02, 1100 + Math.random() * 1500, 0.07 * Math.random() + 0.02, { at: 0.2 + Math.random() * seconds * 0.8 });
-  }
-
-  /** `from` and `to` are where their pitch starts and ends, against where each voice sits. */
-  private voices(volume: number, seconds: number, mouth: readonly number[], from: number, to: number): void {
-    const ctx = this.ctx!;
-    const t = ctx.currentTime;
-    const out = this.envelope(volume, seconds, { attack: 0.12, wet: 0.8 });
-    const shapes = mouth.map((f) => {
-      const shape = ctx.createBiquadFilter();
-      shape.type = 'bandpass';
-      shape.frequency.value = f;
-      shape.Q.value = 4;
-      shape.connect(out);
-      return shape;
-    });
-    for (let i = 0; i < 12; i++) {
-      const o = ctx.createOscillator();
-      const pitch = (i % 3 ? 135 : 235) * (0.85 + Math.random() * 0.35);
-      const late = t + Math.random() * 0.12;
-      o.type = 'sawtooth';
-      o.frequency.setValueAtTime(pitch * from, late);
-      o.frequency.linearRampToValueAtTime(pitch * to, late + seconds);
-      for (const shape of shapes) o.connect(shape);
-      o.start(late);
-      o.stop(t + seconds + 0.1);
-    }
+  /** Everybody in the building at once. */
+  private react(how: 'ooh' | 'yeah' | 'groan', volume: number, seconds = 1): void {
+    this.sample(how, volume, { at: 0.07, wet: 0.7, side: 0 });
+    this.swell(0.3 + volume * 0.45, seconds);
   }
 
   /** The last seconds of a period. */
@@ -409,12 +477,11 @@ export class Sound {
   roar(): void {
     if (!this.ctx || this.muted) return;
     this.side = 0;
-    this.voices(0.09, 1.1, [620, 1750], 0.9, 1.1);
-    this.swell(0.16, 0.7);
+    this.react('yeah', 0.45);
   }
 
   /** Shapes a sound over time, places it left or right, and lets some of it echo. */
-  private envelope(volume: number, seconds: number, { at = 0, attack = 0, wet = 0 }: Way = {}, out: AudioNode = this.bed): GainNode {
+  private envelope(volume: number, seconds: number, { at = 0, attack = 0, wet = 0 }: Way = {}, out: AudioNode = this.master): GainNode {
     const ctx = this.ctx!;
     const g = ctx.createGain();
     const t = ctx.currentTime + Math.max(0, at);
@@ -469,8 +536,8 @@ export class Sound {
     const t = this.ctx!.currentTime;
     this.crowd.gain.cancelScheduledValues(t);
     this.crowd.gain.setTargetAtTime(Math.max(to, this.base), t, 0.06);
-    this.crowd.gain.setTargetAtTime(this.base, t + seconds, 0.5);
-    this.swelling = t + seconds + 1;
+    this.crowd.gain.setTargetAtTime(this.base, t + seconds, 0.7);
+    this.swelling = t + seconds + 1.5;
   }
 }
 

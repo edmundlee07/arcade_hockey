@@ -89,11 +89,10 @@ NHL '94 on the Genesis put nearly everything on two buttons, and we do the same.
 
 Everything here is only for show. None of it can change how a match goes.
 
-- **Two commentators, Max and Sam.** Max calls the play and Sam adds a word
-  after the big moments, using the real names of the players and teams. They
-  speak with the voices already on the device, so there is nothing to download,
-  and every line is shown along the bottom too. A device with no voices still
-  gets the captions. ANNOUNCERS in the menu: ON, TEXT or OFF.
+- **Two commentators, Max and Sam**, in captions along the bottom. Max calls the
+  play and Sam adds a word after the big moments, using the real names of the
+  players and teams. COMMENTARY in the menu turns them off. *(They could speak
+  at first. That was taken out.)*
 - **Hits.** The match stops for a blink, the camera jumps in, a ring spreads
   over the ice and a word bursts out beside it. The player on the ice sees stars.
 - **Face-offs.** Both teams' colours slam together, the two centres' names
@@ -102,9 +101,16 @@ Everything here is only for show. None of it can change how a match goes.
 - **Goals.** The letters of GOAL! slam down one at a time, with fireworks,
   spotlights and confetti in team colours. A third goal brings hats onto the ice.
 - **Fire.** Full-power shots burn. So does anyone with two goals in a match.
-- **Sound.** Arena echo, rattling glass, a crowd that goes "ooh" and gets louder
-  near a net, a real-sounding whistle and horn, skates on the ice, drums behind
-  the organ, three goal songs, and a countdown for the last five seconds.
+- **Sounds of a real rink.** Worked out by the game as it starts, so there is
+  still nothing to download. Each push of a skate is heard as it is seen, louder
+  the nearer it is, and a hard stop sprays and shudders. Sticks knock on the ice
+  before a face-off, call for passes and work the puck from side to side. A hit
+  is shoulder, breath, dropped stick and a slide, with the boards and glass if it
+  is near them. The crowd is made of separate voices: it talks, goes "ooh",
+  roars, groans, boos and claps along, and gets louder near a net. The bench
+  bangs its sticks on the boards for a good play.
+- **And of an arcade.** Drums behind the organ, three goal songs, and a countdown
+  for the last five seconds.
 - **Transitions.** Team colours before a match, frost between periods, a sweep
   of the scorer's colours around replays. Menus and team cards slide in.
 - People who ask their device for less movement get the words and captions

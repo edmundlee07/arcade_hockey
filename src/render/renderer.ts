@@ -1,7 +1,7 @@
 import type { Line } from '../audio/booth';
 import { kitOf, kitsFor, numberOf, plate, TEAM_IDS } from '../data/teams';
 import type { Kit, TeamId } from '../data/teams';
-import { FIGHT, MATCH, NET, SHOT, SKATER } from '../data/tuning';
+import { FIGHT, MATCH, NET, SHOT, SKATER, STEP } from '../data/tuning';
 import { keyLabel as label, PLAYER_KEYS } from '../input/keyboard';
 import type { Touch } from '../input/touch';
 import { WIPE } from '../replay';
@@ -103,6 +103,10 @@ export class Renderer {
   /** Who the camera goes to after a goal. */
   private hero = 0;
   private lastPhase = '';
+  /** Called as a skate digs in, so that what is heard matches what is seen. */
+  onBlade: (x: number, y: number, power: number, stopping: boolean) => void = () => {};
+  /** Which foot each skater last pushed with, and whether they are stopping. */
+  private readonly feet: { left: boolean; stopping: number }[] = [];
   private readonly strides: number[] = [];
   /** How fast each skater was going, and is gaining speed. */
   private readonly gains: { speed: number; rate: number }[] = [];
@@ -377,15 +381,24 @@ export class Renderer {
       }
       const { x, y } = inputs[i]!;
       const speed = Math.hypot(s.vx, s.vy);
+      const feet = (this.feet[i] ??= { left: false, stopping: 0 });
+      const left = Math.sin((this.strides[i] ?? 0) * 1.05) > 0;
+      const braking = speed > 80 && s.vx * x + s.vy * y < -30;
+      if (braking && feet.stopping <= 0) this.onBlade(s.x, s.y, clamp(speed / 200, 0, 1), true);
+      // Once for each stop, however long it takes.
+      feet.stopping = braking ? 0.35 : feet.stopping - STEP;
+      // They only push while they want to go somewhere.
+      if (left !== feet.left && speed > 24 && !braking && x * x + y * y > 0.05) this.onBlade(s.x, s.y, clamp(speed / 190, 0.25, 1) * (s.burst > 0 ? 1 : 0.8), false);
+      feet.left = left;
       const from = this.prevSkaters[i];
       if (from && speed > 25 && Math.hypot(s.x - from.x, s.y - from.y) < 12) {
         // Two blades, pushing in turn, so each cut comes and goes.
-        const foot = Math.sin((this.strides[i] ?? 0) * 1.05) > 0 ? 3 : -3;
+        const foot = left ? 3 : -3;
         const [dx, dy] = [(-s.vy / speed) * foot, (s.vx / speed) * foot];
         const hard = s.vx * x + s.vy * y < 0 || s.burst > 0;
         this.stage.cut(from.x + dx, from.y + dy, s.x + dx, s.y + dy, hard ? 1 : 0.5);
       }
-      if (speed > 80 && s.vx * x + s.vy * y < -30) this.effects.spray(s.x, s.y + 2, s.vx, s.vy, 2);
+      if (braking) this.effects.spray(s.x, s.y + 2, s.vx, s.vy, 2);
       if (s.burst > 0) this.effects.spray(s.x - s.vx * 0.04, s.y - s.vy * 0.04, -s.vx * 0.3, -s.vy * 0.3, 2);
     });
     const p = w.puck;
