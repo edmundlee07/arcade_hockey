@@ -1,11 +1,14 @@
 import type { Kit } from '../data/teams';
 import { RINK } from '../data/tuning';
 import { CENTER_Y } from '../sim/rink';
-import { buildArena, CHEER_SHIFT, CORNER, ICE_ROWS, paintBoards, paintCrowd, paintHome, paintIce, paintStuff, seatsAt } from './arena';
+import {
+  buildArena, CHEER_SHIFT, CORNER, ICE_ROWS, paintBoards, paintCrowd, paintHome, paintIce, paintPennants, paintRibbon, paintStuff, RIBBON_WIDE, seatsAt,
+} from './arena';
 import type { ArenaMeshes } from './arena';
 import type { Camera } from './camera';
-import { Figures, MATERIALS, paletteOf } from './figure';
-import type { Shape } from './figure';
+import { CLOTH_TOP, FACE_TOP, Figures, M, MATERIALS, palettesOf, SEAT } from './figure';
+import type { Frame, Shape } from './figure';
+import { ATLAS, CELL, CLOTH, FACE, Mood, paintOutfits, rowOf, STAFF_ROW } from './outfit';
 
 /**
  * The rink and players, drawn by the graphics card with no 3D library.
@@ -45,7 +48,7 @@ const MESH_VS = `#version 300 es
 layout(location=0) in vec3 aAt;
 layout(location=1) in vec2 aUv;
 layout(location=2) in vec4 aColor;
-uniform float uHop, uTime;
+uniform float uHop, uTime, uWave;
 uniform vec2 uShift;
 out vec3 vAt;
 out vec2 vUv;
@@ -53,8 +56,17 @@ out vec4 vColor;
 ${PLACE}
 void main() {
   vec3 p = aAt;
+  if (aColor.a < -0.5) {
+    // Fans along the sides turn to face the camera. The high one sees them leaning back.
+    int n = int(-aColor.a - 0.5);
+    float wide = (n & 1) == 0 ? -6.5 : 6.5;
+    p.xy += uRight.xy * wide;
+    if (n > 1) p += vec3(normalize(uAhead.xy) * mix(3.0, 19.0, smoothstep(0.5, 0.8, -uAhead.z)), mix(27.0, 21.0, smoothstep(0.5, 0.8, -uAhead.z)));
+  }
   // Fans bob up and down in little groups.
   p.z += floor(uHop * abs(sin(uTime * 8.0 + floor(aAt.x * 0.05) * 1.7 + floor(aAt.y * 0.05) * 2.3)));
+  // Cloth ripples in the draught.
+  p.y += uWave * sin(uTime * 2.6 + aAt.x * 0.075 + aAt.z * 0.05);
   vAt = aAt;
   vUv = aUv + uShift;
   vColor = aColor;
@@ -62,7 +74,7 @@ void main() {
 }`;
 
 /** What a mesh is, for the shader below. */
-const Kind = { Solid: 0, Picture: 1, Ice: 2, Screen: 3, Boards: 4 } as const;
+const Kind = { Solid: 0, Picture: 1, Ice: 2, Screen: 3, Boards: 4, Lights: 5 } as const;
 
 const MESH_FS = `#version 300 es
 precision highp float;
@@ -99,6 +111,14 @@ void main() {
   else if (vColor.a > 1.5) c = texture(uStuff, vec3(vUv, floor(vColor.a - 1.5)));
   if (c.a < 0.5) discard;
   c.rgb *= vColor.rgb;
+  if (uKind == ${Kind.Lights}) {
+    // Rows of separate lamps, once they are big enough to see.
+    vec2 lamp = fract(vUv * vec2(${RIBBON_WIDE}.0, 32.0));
+    float size = 1.0 / max(1e-4, fwidth(vUv.x) * ${RIBBON_WIDE}.0);
+    if (size > 2.5 && (lamp.x < 0.24 || lamp.y < 0.24)) c.rgb *= 0.55;
+    color = vec4(c.rgb * 1.1, 0.0);
+    return;
+  }
   if (uFancy) {
     if (uKind == ${Kind.Ice}) {
       // Fresh cuts from tonight's skating.
@@ -138,6 +158,11 @@ void main() { color = vec4(vDeep, 0.0, 0.0, 1.0); }`;
 /** Most corners of new cuts kept between two pictures. */
 const CUTS = 512;
 
+/** What a pass over the players is for. */
+const Pass = { Solid: 0, Shadow: 1, Mirror: 2 } as const;
+/** Lights hang above and to the left of every camera. */
+const LIGHT = [-0.42, 0.62, 0.66] as const;
+
 /** Each ball is a flat square facing the camera, shaded to look round. */
 const BALL_VS = `#version 300 es
 layout(location=0) in vec2 aCorner;
@@ -145,11 +170,16 @@ layout(location=1) in vec4 aBall;
 layout(location=2) in float aMat;
 uniform vec3 uSpot;
 uniform vec2 uTurn, uLean, uDots;
-uniform float uSnap, uShadow, uSize, uTall;
+uniform float uSnap, uSize, uTall;
+uniform int uPass;
 uniform vec3 uColors[${MATERIALS}];
 out vec2 vAt;
-out vec3 vColor;
 out vec2 vDeep;
+flat out vec3 vColor;
+flat out vec4 vBall;
+flat out int vMat;
+/** Dots of the picture to each unit of the figure. */
+flat out float vFine;
 ${PLACE}
 /** Moves whole players to the nearest dot, so their pixels don't flicker as they skate. */
 vec4 snap(vec4 p) {
@@ -164,33 +194,69 @@ void main() {
   vec3 p = uSpot + vec3(b.x * uTurn.x - b.y * uTurn.y, b.x * uTurn.y + b.y * uTurn.x, b.z * uTall);
   p.xy += uLean * b.z;
   vAt = aCorner;
-  vColor = uColors[int(aMat)];
-  if (uShadow > 0.5) {
+  vMat = int(aMat);
+  vColor = uColors[vMat];
+  vBall = aBall;
+  if (uPass == ${Pass.Shadow}) {
     // Laid flat on the ice, away from the lights.
     p = vec3(p.xy + b.z * vec2(0.36, -0.1) + aCorner * r * vec2(1.0, 0.8), 0.3);
     gl_Position = snap(show(see(p)));
     vDeep = vec2(1.0, 0.0);
     return;
   }
+  if (uPass == ${Pass.Mirror}) {
+    // Upside down under the ice, but only where there is ice to see it in.
+    p.z = -p.z;
+    vec2 seen = uAt.xy + (p.xy - uAt.xy) * uAt.z / (uAt.z - p.z);
+    vec2 over = max(abs(seen - vec2(${(RINK.width / 2).toFixed(1)}, ${CENTER_Y.toFixed(1)})) - vec2(${(RINK.width / 2 - 16).toFixed(1)}, ${(RINK.height / 2 - 16).toFixed(1)}), 0.0);
+    if (over.x + over.y > 0.0) r = 0.0;
+  }
   vec3 v = see(p);
   vDeep = vec2(v.z, r);
+  vFine = uDots.y * uSize / (2.0 * uSpread.y * v.z);
   gl_Position = snap(show(vec3(v.xy + aCorner * r, v.z)));
 }`;
 
 const BALL_FS = `#version 300 es
 precision highp float;
-uniform float uShadow;
+precision highp int;
+uniform sampler2D uOutfit;
+uniform int uPass;
+uniform bool uFancy, uClose;
+uniform float uTall, uSeat;
+/** Turns directions from the camera's into the figure's own. */
+uniform mat3 uBack;
+/** Where the chest and head are, and their size, and which way is up for them. */
+uniform vec4 uChest, uHead;
+uniform vec2 uChestUp, uHeadUp;
+/** Which squares of the big picture hold the sweater and the face, in dots. */
+uniform vec4 uCells;
 in vec2 vAt;
-in vec3 vColor;
 in vec2 vDeep;
+flat in vec3 vColor;
+flat in vec4 vBall;
+flat in int vMat;
+flat in float vFine;
 out vec4 color;
 ${PATTERN}
+/** Right, up and ahead, measured from the middle of the chest or head. */
+vec3 within(vec3 q, vec4 at, vec2 up) {
+  q -= at.xyz;
+  return vec3(q.y, q.x * up.x + q.z * up.y, q.x * up.y - q.z * up.x) / at.w;
+}
+vec3 without(vec3 b, vec2 up) { return vec3(b.y * up.x + b.z * up.y, b.x, b.y * up.y - b.z * up.x); }
+vec3 look(vec2 from, vec2 at, float size, float units) {
+  // Smaller copies of the picture are used from further away.
+  float lod = uClose ? clamp(floor(log2(size / units / vFine) + 0.6), 0.0, 2.0) : 0.0;
+  return textureLod(uOutfit, (from + clamp(at, 0.04, 0.96) * size) / ${ATLAS}.0, lod).rgb;
+}
 void main() {
   float d = dot(vAt, vAt);
   if (d > 1.0) discard;
-  if (uShadow > 0.5) {
+  float dither = pattern();
+  if (uPass == ${Pass.Shadow}) {
     // Checkered blue, like every shadow in the 16-bit games.
-    if (pattern() > 0.5) discard;
+    if (dither > 0.5) discard;
     color = vec4(0.41, 0.59, 0.88, 0.0);
     gl_FragDepth = gl_FragCoord.z;
     return;
@@ -198,9 +264,58 @@ void main() {
   float h = sqrt(1.0 - d);
   float z = vDeep.x - h * vDeep.y;
   gl_FragDepth = ((${F} + ${N}) / (${F} - ${N}) - 2.0 * ${F} * ${N} / ((${F} - ${N}) * z)) * 0.5 + 0.5;
-  // Three flat tones of strong colour, lit from the upper left.
-  float lit = dot(vec3(vAt, h), vec3(-0.42, 0.62, 0.66));
-  vec3 c = lit > 0.42 ? vColor : lit > 0.08 ? vColor * 0.76 : vColor * 0.5;
+  if (uPass == ${Pass.Mirror}) {
+    // Fainter the higher up it is.
+    if (dither > 0.44 - vBall.z * 0.009) discard;
+    color = vec4(mix(vColor * 0.8, vec3(0.72, 0.8, 0.95), 0.45), 0.0);
+    return;
+  }
+  vec3 n = uBack * vec3(vAt, h);
+  vec3 c = vColor;
+  bool skin = vMat == ${M.Skin} || vMat == ${M.Face};
+  if (vMat == ${M.Sweater} || vMat == ${M.Face}) {
+    // Where this dot is on the figure, and so on its picture.
+    vec3 q = vBall.xyz + vec3(n.xy, n.z / uTall) * vBall.w;
+    float who = 0.0;
+    if (uSeat > 0.0) {
+      float seat = clamp(floor(q.y / uSeat + 0.5), -3.0, 3.0);
+      q.y -= seat * uSeat;
+      who = mod(seat + 6.0, 3.0) * ${CELL}.0;
+    }
+    if (vMat == ${M.Face}) {
+      vec3 b = within(q, uHead, uHeadUp);
+      c = look(uCells.zw + vec2(who, 0.0), vec2(0.5 - b.x / ${FACE}.0, (${FACE_TOP.toFixed(1)} - b.y) / ${FACE}.0), ${CELL / 2}.0, ${FACE}.0);
+    } else {
+      vec3 b = within(q, uChest, uChestUp);
+      float side = b.z < 0.0 ? 1.0 : -1.0;
+      c = look(uCells.xy + vec2(who + (b.z < 0.0 ? ${CELL * 4}.0 : 0.0), 0.0), vec2(0.5 + side * b.x / ${CLOTH}.0, (${CLOTH_TOP.toFixed(1)} - b.y) / ${CLOTH}.0), ${CELL}.0, ${CLOTH}.0);
+      // Cloth hangs smoothly over the balls inside it.
+      n = normalize(mix(n, normalize(without(vec3(b.x / 64.0, 0.02, b.z / 17.0), uChestUp)), 0.75));
+    }
+  } else if (vMat == ${M.Helmet} && uSeat == 0.0) {
+    // One smooth shell, not a bunch of balls.
+    n = normalize(vBall.xyz + vec3(n.xy, n.z / uTall) * vBall.w - uHead.xyz - without(vec3(0.0, 0.8, -0.7), uHeadUp) * uHead.w);
+  }
+  // Three flat tones of strong colour, lit from the upper left. Close up, they
+  // meet in a checkered edge.
+  if (vMat == ${M.Pad}) n = normalize(n + vec3(1.0, 0.0, 0.0));
+  float lit = dot(n, uBack * vec3(${LIGHT.join(', ')}));
+  float soft = uClose && uFancy ? (dither - 0.5) * 0.13 : 0.0;
+  // Crests stay clear of the darkest shadow, and white pads are never very dark.
+  if (vMat == ${M.Sweater}) lit = max(lit, 0.16);
+  if (lit + soft < 0.42) {
+    bool deep = lit + soft < 0.08;
+    // Shadows on skin are warm. The rest are cool, from the light off the ice.
+    c *= vMat == ${M.Pad} || vMat == ${M.White} ? (deep ? vec3(0.7, 0.71, 0.82) : vec3(0.86, 0.87, 0.93)) : skin ? (deep ? vec3(0.62, 0.42, 0.42) : vec3(0.85, 0.71, 0.68)) : (deep ? vec3(0.47, 0.47, 0.6) : vec3(0.74, 0.74, 0.82));
+    // The far row of roof lights catches the tops of shoulders and helmets.
+    if (uClose && uFancy && h < 0.42 && n.z > 0.5) c = mix(c, vec3(0.75, 0.85, 1.0), 0.35);
+  }
+  if (vMat == ${M.Helmet} || vMat == ${M.Skate} || vMat == ${M.Steel} || (vMat == ${M.Face} && uCells.z >= 192.0 && uCells.z < 256.0 && uCells.w < ${STAFF_ROW * CELL}.0)) {
+    // Polished things shine.
+    float shine = dot(n, uBack * normalize(vec3(${LIGHT[0]}, ${LIGHT[1]}, ${LIGHT[2]} + 1.0)));
+    if (shine > 0.985) c = mix(c, vec3(1.0), 0.65);
+    else if (shine + soft * 0.3 > 0.93) c = mix(c, vec3(0.85, 0.92, 1.0), 0.16);
+  }
   color = vec4(c, 1.0);
 }`;
 
@@ -330,7 +445,12 @@ export class Quads {
 /** One player, or anything else made of balls. */
 export interface Figure {
   shape: Shape;
-  kit: 0 | 1;
+  /** Which team, or 2 for coaches and officials. */
+  kit: 0 | 1 | 2;
+  /** Which player: centre, left wing, right wing or goalie. */
+  who: number;
+  /** The look on their face, from `Mood`. */
+  mood: number;
   x: number;
   y: number;
   z: number;
@@ -350,6 +470,8 @@ interface Shapes { vao: WebGLVertexArrayObject; count: number }
 export class Stage {
   /** Turned off if the device can't keep up: shaped shadows, reflections, skate marks and coloured light. */
   fancy = true;
+  /** Keeps cloth and lights still, for people who prefer less movement. */
+  calm = false;
   readonly figures = new Figures();
   /** Marks on the ice, drawn under the players, and loose bits drawn over them. */
   readonly marks = new Quads();
@@ -359,7 +481,7 @@ export class Stage {
   private gl!: WebGL2RenderingContext;
   private meshes!: Record<keyof ArenaMeshes, Shapes>;
   private programs!: Record<'mesh' | 'ball' | 'quad' | 'final' | 'wear', Program>;
-  private pictures!: Record<'ice' | 'boards' | 'fans' | 'stuff' | 'wear', WebGLTexture>;
+  private pictures!: Record<'ice' | 'boards' | 'fans' | 'stuff' | 'wear' | 'outfits' | 'ribbon' | 'pennants', WebGLTexture>;
   private balls!: WebGLVertexArrayObject;
   private ballData!: WebGLBuffer;
   private quadVao!: WebGLVertexArrayObject;
@@ -380,7 +502,7 @@ export class Stage {
   private depth!: WebGLTexture;
   private width = 0;
   private height = 0;
-  private palettes: readonly Float32Array[] = [];
+  private palettes: readonly (readonly Float32Array[])[] = [];
   private kits!: readonly [Kit, Kit];
   private alive = false;
 
@@ -397,6 +519,7 @@ export class Stage {
     canvas.addEventListener('webglcontextrestored', () => {
       this.build();
       this.dress(this.kits);
+      this.finish();
       this.fit(this.width, this.height);
     });
   }
@@ -456,7 +579,7 @@ export class Stage {
       gl.vertexAttribDivisor(i + 1, 1);
     });
 
-    this.pictures = { ice: gl.createTexture()!, boards: this.picture(paintBoards(), undefined, true), fans: gl.createTexture()!, stuff: this.stuff(), wear: gl.createTexture()! };
+    this.pictures = { ice: gl.createTexture()!, boards: gl.createTexture()!, ribbon: gl.createTexture()!, pennants: gl.createTexture()!, fans: gl.createTexture()!, stuff: this.stuff(), wear: gl.createTexture()!, outfits: gl.createTexture()! };
     this.buildWear();
     this.target = gl.createFramebuffer()!;
     this.image = gl.createTexture()!;
@@ -570,13 +693,37 @@ export class Stage {
     return texture;
   }
 
-  /** Puts both teams' colours on the players and fans. */
+  /** Repainting that still has to be done, a little each frame. */
+  private chores: Generator<void, void> | null = null;
+
+  /** Puts both teams' colours on the players at once, and on the arena over the next few frames. */
   dress(kits: readonly [Kit, Kit]): void {
+    const first = !this.kits;
     this.kits = kits;
     if (!this.works) return;
-    this.palettes = kits.map(paletteOf);
-    this.picture(paintCrowd(kits), this.pictures.fans);
+    this.palettes = palettesOf(kits);
+    this.picture(paintOutfits(kits), this.pictures.outfits);
+    this.chores = this.decorate(kits);
+    if (first) this.finish();
+  }
+
+  /** Does whatever repainting is left, all in one go. */
+  private finish(): void {
+    while (this.chores && !this.chores.next().done);
+    this.chores = null;
+  }
+
+  private *decorate(kits: readonly [Kit, Kit]): Generator<void, void> {
+    // Someone flicking through the teams shouldn't have to wait for each crowd.
+    for (let i = 0; i < 8; i++) yield;
     this.picture(paintHome((this.bareIce ??= paintIce()), kits[0]), this.pictures.ice, true);
+    yield;
+    this.picture(paintBoards(kits[0]), this.pictures.boards, true);
+    yield;
+    this.picture(paintRibbon(kits), this.pictures.ribbon);
+    this.picture(paintPennants(kits[0]), this.pictures.pennants, true);
+    yield;
+    this.picture(yield* paintCrowd(kits), this.pictures.fans);
   }
 
   /** Makes room for the largest picture needed, in dots. */
@@ -602,22 +749,21 @@ export class Stage {
     this.used = 0;
     this.marks.count = this.bits.count = 0;
     for (const team of [0, 1] as const) {
-      this.add(this.figures.bench, team, -32, CENTER_Y + (team === 0 ? 67 : -67), 0, 0, 0, 0, 1, false);
+      const y = CENTER_Y + (team === 0 ? 67 : -67);
+      this.add(this.figures.bench, team, 0, -32, y, 0, 0, { onIce: false });
+      // A coach behind each bench, and somebody to open the penalty box door.
+      this.add(this.figures.standing, 2, team, -40, y + 8, 2, 0, { onIce: false });
+      this.add(this.figures.seated, 2, 2 + team, RINK.width + 33, CENTER_Y + (team ? -7 : 7), 0, Math.PI, { onIce: false });
+      this.add(this.figures.standing, 2, 3 - team, RINK.width + 26, CENTER_Y + (team ? -62 : 62), 0, Math.PI, { onIce: false });
     }
   }
 
-  add(shape: Shape, kit: 0 | 1, x: number, y: number, z: number, angle: number, leanX = 0, leanY = 0, size = 1, onIce = true): void {
+  add(
+    shape: Shape, kit: 0 | 1 | 2, who: number, x: number, y: number, z: number, angle: number,
+    { leanX = 0, leanY = 0, size = 1, mood = Mood.Calm, onIce = true }: Partial<Pick<Figure, 'leanX' | 'leanY' | 'size' | 'mood' | 'onIce'>> = {},
+  ): void {
     const f = (this.list[this.used++] ??= {} as Figure);
-    f.shape = shape;
-    f.kit = kit;
-    f.x = x;
-    f.y = y;
-    f.z = z;
-    f.angle = angle;
-    f.leanX = leanX;
-    f.leanY = leanY;
-    f.size = size;
-    f.onIce = onIce;
+    Object.assign(f, { shape, kit, who, x, y, z, angle, leanX, leanY, size, mood, onIce });
     if (!this.fancy && onIce) this.marks.disc(x + 3, y - 1, 10 * size, [0.36, 0.5, 0.86], 0.5);
   }
 
@@ -630,6 +776,7 @@ export class Stage {
   render(cam: Camera, time: number, cheer: number, box: readonly [number, number, number, number]): void {
     if (!this.works || !this.alive) return;
     const { gl, meshes, pictures } = this;
+    if (this.chores?.next().done) this.chores = null;
     this.drawCuts();
     gl.bindFramebuffer(gl.FRAMEBUFFER, this.target);
     gl.viewport(0, 0, cam.width, cam.height);
@@ -647,16 +794,31 @@ export class Stage {
     this.drawMesh(cam, meshes.boards, Kind.Boards, { image: pictures.boards });
     const fans = { image: pictures.fans, hop: cheer * 5, time, shift: cheer > 0.3 && Math.floor(time * 6) % 2 === 0 ? CHEER_SHIFT : 0 };
     this.drawMesh(cam, meshes.fans, Kind.Picture, fans);
-    this.drawMesh(cam, meshes.flags, Kind.Picture, { image: pictures.fans, hop: cheer * 3, time });
+    const wave = this.calm ? 0 : 1.6;
+    this.drawMesh(cam, meshes.flags, Kind.Picture, { image: pictures.fans, hop: cheer * 3, time, wave });
+    this.drawMesh(cam, meshes.ribbon, Kind.Lights, { image: pictures.ribbon, shift: cheer > 0.3 ? 0.5 : 0, slide: this.calm ? 0 : (time * 0.018) % 1 });
+    // The high playing camera is up among the rafters, so it leaves them out.
+    if (!cam.playing) {
+      this.drawMesh(cam, meshes.roof, Kind.Solid);
+      this.drawMesh(cam, meshes.pennants, Kind.Picture, { image: pictures.pennants, time, wave: wave * 1.5 });
+    }
     // Leave out the seats at the near end if the camera has come down among them.
     if (cam.playing || cam.at[2] > seatsAt(cam.at[1] - RINK.height) + 30) {
       this.drawMesh(cam, meshes.nearSteps, Kind.Solid);
       this.drawMesh(cam, meshes.nearFans, Kind.Picture, fans);
     }
     this.drawMesh(cam, meshes.ice, Kind.Ice, { image: pictures.ice });
-    if (this.fancy) this.drawBalls(cam, true);
+    if (this.fancy && !cam.playing) {
+      // Reflections show only where the ice is in front of them.
+      gl.depthFunc(gl.GREATER);
+      gl.depthMask(false);
+      this.drawBalls(cam, Pass.Mirror);
+      gl.depthFunc(gl.LESS);
+      gl.depthMask(true);
+    }
+    if (this.fancy) this.drawBalls(cam, Pass.Shadow);
     this.drawQuads(cam, this.marks);
-    this.drawBalls(cam, false);
+    this.drawBalls(cam, Pass.Solid);
     this.drawMesh(cam, meshes.screens, Kind.Screen);
     this.drawQuads(cam, this.bits);
 
@@ -692,7 +854,7 @@ export class Stage {
     gl.uniform2f(p.at('uGrid'), cam.grid[0], cam.grid[1]);
   }
 
-  private drawMesh(cam: Camera, shapes: Shapes, kind: number, o: { image?: WebGLTexture; hop?: number; time?: number; shift?: number } = {}): void {
+  private drawMesh(cam: Camera, shapes: Shapes, kind: number, o: { image?: WebGLTexture; hop?: number; time?: number; shift?: number; slide?: number; wave?: number } = {}): void {
     const { gl } = this;
     const p = this.programs.mesh;
     this.use(p, cam);
@@ -702,7 +864,8 @@ export class Stage {
     gl.uniform1f(p.at('uHop'), o.hop ?? 0);
     gl.uniform1f(p.at('uTime'), o.time ?? 0);
     gl.uniform2f(p.at('uPuck'), this.puck[0], this.puck[1]);
-    gl.uniform2f(p.at('uShift'), 0, o.shift ?? 0);
+    gl.uniform1f(p.at('uWave'), o.wave ?? 0);
+    gl.uniform2f(p.at('uShift'), o.slide ?? 0, o.shift ?? 0);
     // Each kind of sampler needs its own place, used or not.
     gl.uniform1i(p.at('uImage'), 0);
     gl.uniform1i(p.at('uWear'), 1);
@@ -717,34 +880,62 @@ export class Stage {
     gl.drawArrays(gl.TRIANGLES, 0, shapes.count);
   }
 
-  private drawBalls(cam: Camera, shadow: boolean): void {
+  private readonly back = new Float32Array(9);
+
+  private drawBalls(cam: Camera, pass: number): void {
     const { gl } = this;
     const p = this.programs.ball;
+    // In the playing view, players move by whole dots and turn in sixteen steps.
+    const flat = cam.playing;
     this.use(p, cam);
-    gl.uniform1f(p.at('uShadow'), shadow ? 1 : 0);
+    gl.uniform1i(p.at('uPass'), pass);
+    gl.uniform1i(p.at('uFancy'), this.fancy ? 1 : 0);
+    gl.uniform1i(p.at('uClose'), flat ? 0 : 1);
     gl.uniform2f(p.at('uDots'), cam.width, cam.height);
-    gl.uniform1f(p.at('uSnap'), cam.playing ? 1 : 0);
+    gl.uniform1f(p.at('uSnap'), flat ? 1 : 0);
     // From high up, players are drawn a little taller, as sprites were, so you
     // see their legs and faces and not just helmets.
-    gl.uniform1f(p.at('uTall'), cam.playing ? 1.5 : 1);
+    gl.uniform1f(p.at('uTall'), flat ? 1.5 : 1);
+    gl.uniform1i(p.at('uOutfit'), 0);
+    gl.bindTexture(gl.TEXTURE_2D, this.pictures.outfits);
     gl.bindVertexArray(this.balls);
     gl.bindBuffer(gl.ARRAY_BUFFER, this.ballData);
-    let kit = -1;
+    const place = (name: string, f: Frame) => {
+      gl.uniform4f(p.at(`u${name}`), ...f.at, f.size);
+      gl.uniform2f(p.at(`u${name}Up`), ...f.up);
+    };
     for (let i = 0; i < this.used; i++) {
       const f = this.list[i]!;
-      if (!f.onIce && shadow) continue;
-      if (f.kit !== kit) gl.uniform3fv(p.at('uColors'), this.palettes[(kit = f.kit)]!);
-      // In the playing view they move by whole dots and turn in sixteen steps.
-      const flat = cam.playing;
+      if (!f.onIce && pass !== Pass.Solid) continue;
+      // Simpler shapes will do from far away, for shadows, and on slow devices.
+      const shape = flat || !this.fancy || pass !== Pass.Solid ? f.shape : f.shape.fine ?? f.shape;
       const angle = flat ? Math.round(f.angle / TURN) * TURN : f.angle;
+      const [cos, sin] = [Math.cos(angle), Math.sin(angle)];
+      gl.uniform3fv(p.at('uColors'), this.palettes[f.kit]![f.who]!);
       gl.uniform3f(p.at('uSpot'), f.x, f.y, f.z);
-      gl.uniform2f(p.at('uTurn'), Math.cos(angle), Math.sin(angle));
+      gl.uniform2f(p.at('uTurn'), cos, sin);
       gl.uniform2f(p.at('uLean'), flat ? 0 : f.leanX, flat ? 0 : f.leanY);
       gl.uniform1f(p.at('uSize'), f.size);
-      const from = f.shape.first * 20;
+      if (pass === Pass.Solid) {
+        [cam.right, cam.up, cam.ahead].forEach((v, k) => {
+          const way = k === 2 ? -1 : 1;
+          this.back[k * 3] = (v[0] * cos + v[1] * sin) * way;
+          this.back[k * 3 + 1] = (v[1] * cos - v[0] * sin) * way;
+          this.back[k * 3 + 2] = v[2] * way;
+        });
+        gl.uniformMatrix3fv(p.at('uBack'), false, this.back);
+        place('Chest', shape.chest);
+        place('Head', shape.head);
+        gl.uniform1f(p.at('uSeat'), f.shape === this.figures.bench ? SEAT : 0);
+        const far = flat ? 1 : 0;
+        const [sweater, face] = f.kit === 2 ? [STAFF_ROW + 1, STAFF_ROW] : [rowOf(f.kit) + far, rowOf(f.kit) + 2];
+        const col = f.who + (f.kit === 2 ? 0 : far * 4);
+        gl.uniform4f(p.at('uCells'), f.who * CELL, sweater * CELL, (col + (f.mood % 2) / 2) * CELL, (face + (f.mood >> 1) / 2) * CELL);
+      }
+      const from = shape.first * 20;
       gl.vertexAttribPointer(1, 4, gl.FLOAT, false, 20, from);
       gl.vertexAttribPointer(2, 1, gl.FLOAT, false, 20, from + 16);
-      gl.drawArraysInstanced(gl.TRIANGLE_STRIP, 0, 4, f.shape.count);
+      gl.drawArraysInstanced(gl.TRIANGLE_STRIP, 0, 4, shape.count);
     }
   }
 

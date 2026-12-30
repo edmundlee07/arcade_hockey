@@ -97,6 +97,18 @@ again in slow motion before the next face-off, from in front of the net or behin
 it in turn. It takes about four seconds, and either button, Enter or a tap skips it.
 It plays back recorded positions, so it never affects the match.
 
+### Players and arena
+
+Every player has their own face, hair and skin, with four expressions: calm, shouting,
+gritted teeth and hurt. Sweaters carry the team's crest, a name bar and a number, and each
+team has its own cut. Goalies wear painted masks. Faces and sweaters are painted by code
+onto one picture and wrapped round the players. Each player is built twice: plainly for
+the high playing view, and in detail for close-ups.
+
+The arena has two decks, a ring of moving lights that changes when someone scores, warm
+boxes, pennants, coaches, officials, photographers and made-up signs on the boards. Ice
+reflections, rafters and detailed players only appear in close-ups, to keep play smooth.
+
 ### Screens
 
 Startup screen (any key or a tap) → title → 1 or 2 players (Easy, Normal or Hard against the computer) → pick teams

@@ -1,6 +1,8 @@
 import { notesOf, LOSE, REST, RIFFS, THEME, WIN } from '../src/audio/music';
 import { Touch } from '../src/input/touch';
-import { kitsFor, plate, TEAM_IDS, TEAMS } from '../src/data/teams';
+import { kitsFor, numberOf, plate, TEAM_IDS, TEAMS } from '../src/data/teams';
+import { lookOf } from '../src/render/outfit';
+import { textWidth } from '../src/render/text';
 import { layoutFor } from '../src/render/layout';
 import { describe, expect, it } from 'vitest';
 import { GOAL_PAUSE, MATCH, NET, RINK, STEP } from '../src/data/tuning';
@@ -372,6 +374,19 @@ describe('thumb controls', () => {
     t.move(1, 80, 670, pads);
     t.read(out);
     expect(out.y).toBeCloseTo(1);
+  });
+});
+
+describe('players', () => {
+  it('all have a face, a number of their own, and a name that fits on their back', () => {
+    for (const id of TEAM_IDS) {
+      const kit = TEAMS[id];
+      kit.players.forEach((name, who) => {
+        expect(lookOf(kit, who).skin).toMatch(/^#/);
+        expect(textWidth(name)).toBeLessThanOrEqual(42);
+      });
+      expect(new Set([0, 1, 2, 3].map((who) => numberOf(kit, who))).size).toBe(4);
+    }
   });
 });
 

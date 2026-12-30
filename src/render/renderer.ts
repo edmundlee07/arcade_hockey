@@ -1,4 +1,4 @@
-import { kitOf, kitsFor, plate, TEAM_IDS } from '../data/teams';
+import { kitOf, kitsFor, numberOf, plate, TEAM_IDS } from '../data/teams';
 import type { Kit, TeamId } from '../data/teams';
 import { FIGHT, MATCH, NET, SHOT, SKATER } from '../data/tuning';
 import { keyLabel as label, PLAYER_KEYS } from '../input/keyboard';
@@ -13,6 +13,7 @@ import type { GameEvent, Goalie, Input, Side, Skater, World } from '../sim/types
 import { anySeat, lampY, LAMP } from './arena';
 import { Camera, dotsFor } from './camera';
 import { Effects } from './effects';
+import { Mood } from './outfit';
 import { BODY, Brawl, CARD, CARD_FOOT, Pose, portrait, rgb, Save } from './figure';
 import { layoutFor, TOP_BAR } from './layout';
 import type { Insets, Layout, Rect } from './layout';
@@ -343,6 +344,7 @@ export class Renderer {
     if (film) this.follow(film, puck, passed);
     else this.direct(w, m, puck, spots, dt, o);
     this.stage.begin();
+    this.stage.calm = this.calm.matches;
     this.stage.puckAt[0] = puck.x;
     this.stage.puckAt[1] = puck.y;
     this.addPlayers(w, m, puck, spots, guards, dt, o);
@@ -568,7 +570,7 @@ export class Renderer {
         // The three winners celebrate together at centre ice, facing the camera.
         if (w.score[s.side] < w.score[s.side === 0 ? 1 : 0]) return;
         const [x, y, turn] = PODIUM[i % 3]!;
-        stage.add(figures.skater(Pose.Cheer), s.side, CENTER_X + x, CENTER_Y + y, 0, Math.PI / 2 + turn, 0, 0, BODY);
+        stage.add(figures.skater(Pose.Cheer), s.side, i % 3, CENTER_X + x, CENTER_Y + y, 0, Math.PI / 2 + turn, { size: BODY, mood: Mood.Shout });
         return;
       }
       const lean = (this.leans[i] ??= { x: 0, y: 0, vx: s.vx, vy: s.vy });
@@ -583,7 +585,9 @@ export class Renderer {
       // In a fight, the fighters are drawn apart, and nobody blocks the view.
       if (f && at && (f.who.includes(i) || (p.y > at.y - 12 && Math.abs(p.x - at.x) < 70))) return;
       const upright = s.down <= 0;
-      stage.add(figures.skater(this.poseOf(w, s, i, dt)), s.side, p.x, p.y, 0, s.facing, upright ? lean.x : 0, upright ? lean.y : 0, BODY);
+      const pose = this.poseOf(w, s, i, dt);
+      const mood = pose === Pose.Cheer ? Mood.Shout : !upright ? Mood.Hurt : pose === Pose.Burst || (pose >= Pose.Windup && pose <= Pose.Follow) ? Mood.Grit : Mood.Calm;
+      stage.add(figures.skater(pose), s.side, i % 3, p.x, p.y, 0, s.facing, { leanX: upright ? lean.x : 0, leanY: upright ? lean.y : 0, size: BODY, mood });
       const lining = m && m.people[s.side] && (w.phase === 'lineup' || w.phase === 'drop');
       if (lining && control[s.side] !== i) marks.star(p.x, p.y, 19, unit(positionOf(s.side, i) === 'L' ? C.gold : C.red));
       if (control[s.side] === i && active(s) && !this.menus && !f) {
@@ -596,10 +600,10 @@ export class Renderer {
     w.goalies.forEach((q, i) => {
       const p = guards[i]!;
       const [angle, pose] = this.goaliePose(q, p, puck);
-      stage.add(figures.goalie(pose), q.side, p.x, p.y, 0, angle, 0, 0, 1.05);
+      stage.add(figures.goalie(pose), q.side, 3, p.x, p.y, 0, angle, { size: 1.05 });
     });
     if (f && at) this.addFight(f, at);
-    else if (w.puck.z < 60) stage.add(figures.puck, 0, puck.x, puck.y, w.puck.z, 0, 0, 0, 1.05);
+    else if (w.puck.z < 60) stage.add(figures.puck, 0, 0, puck.x, puck.y, w.puck.z, 0, { size: 1.05 });
     const lamp = stage.lamp;
     lamp[3] = 0;
     if (dt > 0 && !this.calm.matches && Math.random() < (this.cheer > 0 ? 0.5 : w.phase === 'lineup' || w.phase === 'drop' ? 0.2 : 0.02)) {
@@ -639,7 +643,8 @@ export class Renderer {
       const angle = side === 0 ? 0.35 : Math.PI - 0.35;
       // The winner turns to the crowd.
       const turn = pose === Brawl.Win ? Math.PI / 2 : angle;
-      stage.add(stage.figures.fighter(pose), side, at.x + dir * (step + jolt) + f.bar * 7 + circle, at.y, 0, turn);
+      const mood = pose === Brawl.Win ? Mood.Shout : pose === Brawl.Hurt || pose === Brawl.Beaten ? Mood.Hurt : Mood.Grit;
+      stage.add(stage.figures.fighter(pose), side, f.who[side]! % 3, at.x + dir * (step + jolt) + f.bar * 7 + circle, at.y, 0, turn, { mood });
     }
     if (f.stage === 'intro') {
       const t = FIGHT.intro - f.time;
@@ -1486,7 +1491,7 @@ export class Renderer {
       card = portrait(kit, step % 6, (side === 0 ? 1.2 : 1.9) + (step / 48) * Math.PI * 2);
       this.cards.set(key, card);
     }
-    g.drawImage(card, Math.round(px) - CARD, r.y + 92 - CARD_FOOT * 2, CARD * 2, CARD * 2);
+    g.drawImage(card, Math.round(px) - CARD / 2, r.y + 92 - CARD_FOOT);
     drawText(g, '<', r.x + 7, r.y + 52, C.white, { size: 2, shadow: C.ink });
     drawText(g, '>', r.x + r.w - 7, r.y + 52, C.white, { size: 2, align: 1, shadow: C.ink });
 
@@ -1674,7 +1679,3 @@ function mix(a: Spot, b: Spot, t: number): Spot {
 
 /** Which position a skater plays: L and R are their own left and right. */
 const positionOf = (side: Side, index: number): string => (side ? 'CRL' : 'CLR')[index % 3]!;
-
-/** Every team has its own sweater numbers. */
-const numberOf = (kit: Kit, slot: number): string =>
-  String(((kit.name.charCodeAt(slot) * 7 + slot * 31) % 97) + 2).padStart(2, '0');

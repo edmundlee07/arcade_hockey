@@ -113,6 +113,17 @@ function covers(p: Part, x: number, y: number): boolean {
   return odd;
 }
 
+/** The smallest box a part fits in: left, top, right and bottom. */
+function bounds({ oval, line }: Part): readonly [number, number, number, number] {
+  if (oval) {
+    const [x, y, rx, ry = rx] = oval;
+    return [x - rx, y - ry, x + rx, y + ry];
+  }
+  if (!line) return [0, 0, 32, 32];
+  const [xs, ys] = [line.filter((_, i) => i % 2 === 0), line.filter((_, i) => i % 2)];
+  return [Math.min(...xs), Math.min(...ys), Math.max(...xs), Math.max(...ys)];
+}
+
 const done = new Map<string, HTMLCanvasElement>();
 
 /** A badge `size` dots across, in flat colours. `edge` is an outline one dot wide outside that. */
@@ -121,7 +132,8 @@ export function logo(of: Kit | null, size: number, edge = '#08080c'): HTMLCanvas
   const key = `${name}${size}${edge}`;
   const found = done.get(key);
   if (found) return found;
-  const parts = BADGES[name]!.filter((p) => !p.fine || size >= 26);
+  // Topmost first, with the box each fits in, so most can be skipped quickly.
+  const parts = BADGES[name]!.filter((p) => !p.fine || size >= 26).map((p) => ({ ...p, box: bounds(p) })).reverse();
   const wide = size + 2;
   const dots: string[] = new Array(wide * wide).fill('');
   // Each dot takes the colour that covers most of it.
@@ -133,7 +145,12 @@ export function logo(of: Kit | null, size: number, edge = '#08080c'): HTMLCanvas
         for (const u of tries) {
           const [x, y] = [((i + u) * 32) / size, ((j + v) * 32) / size];
           let color = '';
-          for (const p of parts) if (covers(p, x, y)) color = p.color === 'cut' ? '' : p.color;
+          for (const p of parts) {
+            const [x0, y0, x1, y1] = p.box;
+            if (x < x0 || x > x1 || y < y0 || y > y1 || !covers(p, x, y)) continue;
+            color = p.color === 'cut' ? '' : p.color;
+            break;
+          }
           votes.set(color, (votes.get(color) ?? 0) + 1);
         }
       }
