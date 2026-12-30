@@ -13,7 +13,7 @@ hidden behind an option.
 
 | Topic | Decision |
 |---|---|
-| Opponents | Computer, or a second player on the same screen |
+| Opponents | Computer. A second player on the same screen is built, but off the menu for now (`TWO_PLAYERS` in `data/tuning.ts`) |
 | Device | Computer first, played entirely on the keyboard. Phones next, so it is built light from the start |
 | Teams on ice | 3 skaters each, plus a goalie |
 | Look | Mid-90s console hockey: pale lavender ice, soft pink lines, thick panelled boards, checkered shadows, stars with sweater numbers, grey score boxes, square pixels. Drawn in real 3D underneath |
@@ -146,6 +146,11 @@ suggestions and easy to change.
 | New York Pigeons | 4 | 4 | 2 | 2 | Counter-attack |
 | Toronto Beavers | 3 | 3 | 3 | 3 | Balanced |
 
+Every team has a home, an away and an alternate jersey (`data/teams.ts`). Away is white, and
+the alternates have colours of their own: treasure gold, midnight, bare steel, winter sky, old
+copper and deep woods. Two jerseys that look alike can't meet: the computer changes. The rink,
+crowd and score box always keep each team's usual colours.
+
 Badges are drawn in code (`render/logo.ts`), so they work at any size: on the score
 box, team cards, crowd banners and centre ice. The score box has five styles
 (`render/scoreboard.ts`), changed with B or from the pause menu.
@@ -169,7 +174,7 @@ reflections, rafters and detailed players only appear in close-ups, to keep play
 
 ### Screens
 
-Startup screen (any key or a tap) → title → 1 or 2 players (Easy, Normal or Hard against the computer) → pick teams
+Startup screen (any key or a tap) → title → pick teams and a level (Easy, Normal or Hard) → pick jerseys
 → eight seconds of loading screen showing everyone's controls (Enter or a tap skips it)
 → match → the winners celebrating beside a table of numbers, with **Rematch** already selected. From the
 title to the first face-off should take under 15 seconds.

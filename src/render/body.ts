@@ -7,7 +7,7 @@ import { STICK } from '../data/tuning';
  * Bones and sticks keep their length and shape in every pose. Hands go to the
  * stick, never the other way round, so a shaft is always one straight line.
  */
-export const Pose = { Stride: 0, Glide: 6, Windup: 7, Shoot: 8, Follow: 9, Burst: 10, Cheer: 11, Tumble: 12, Flat: 13, Kneel: 14, Stop: 15, Draw: 16, Pass: 17, Poke: 18, Rest: 19, Slump: 20, Fist: 21, Hug: 22 } as const;
+export const Pose = { Stride: 0, Glide: 6, Windup: 7, Shoot: 8, Follow: 9, Burst: 10, Cheer: 11, Tumble: 12, Flat: 13, Kneel: 14, Stop: 15, Draw: 16, Pass: 17, Poke: 18, Rest: 19, Slump: 20, Fist: 21, Hug: 22, Stand: 23 } as const;
 /** Ways of skating. `Free` has one hand on the stick, and `Left` and `Right` cross one skate over the other to turn. */
 export const Gait = { Both: 0, Free: 1, Left: 2, Right: 3, Back: 4 } as const;
 /** Close-up fighters: bare-headed and bare-handed. */
@@ -408,6 +408,11 @@ export function drawSkater(s: Mold, pose: number, gait: number = Gait.Both): voi
     hip = [-0.9, 0, 20.5];
     [twist, bend] = [pose === Pose.Hug ? 0 : 0.12, 0.24];
     feet = [{ at: [0.8, -3.8, 3], turn: -0.2 }, { at: [-0.4, 3.8, 3], turn: 0.25 }];
+  } else if (pose === Pose.Stand) {
+    // Straight-backed and square, as in a team photo.
+    hip = [-0.6, 0, 20.9];
+    [twist, bend] = [0, 0.04];
+    feet = [{ at: [0.4, -4.4, 3], turn: -0.3 }, { at: [0.4, 4.4, 3], turn: 0.3 }];
   } else if (pose === Pose.Slump) {
     // Bent over with the stick across the knees.
     hip = [-4.2, 0, 19.6];
@@ -457,6 +462,10 @@ export function drawSkater(s: Mold, pose: number, gait: number = Gait.Both): voi
     // Across the front of the legs.
     stick = stickAt([7, -6, 23], [0.1, 0.9, -0.42]);
     lower = 0.42;
+  } else if (pose === Pose.Stand) {
+    // Held low in front, with the blade resting on the ice.
+    stick = stickAt([5.3, -5.1, 25.7], [0.2, 0.55, -0.81]);
+    lower = 0.42;
   } else if (pose === Pose.Slump) {
     stick = stickAt([7.6, -9.2, 14.4], [0, 1, 0.01], [1, 0, 0]);
     lower = 0.6;
@@ -475,7 +484,7 @@ export function drawSkater(s: Mold, pose: number, gait: number = Gait.Both): voi
   const loose = (free || gait === Gait.Back) && striding;
   const high = pose === Pose.Cheer || pose === Pose.Hug;
   // The shoulder over the lower hand drops with it.
-  const dip = high || sad || pose === Pose.Windup || pose === Pose.Rest || loose ? 0 : 0.8;
+  const dip = high || sad || pose === Pose.Windup || pose === Pose.Rest || pose === Pose.Stand || loose ? 0 : 0.8;
   const shoulder = (side: number): P3 => add(chest, side * Math.sin(twist) * 6, side * Math.cos(twist) * 6, 0.9 - side * dip);
   const [left, right] = [shoulder(-1), shoulder(1)];
   s.ball(left, 3.1, M.Sweater);

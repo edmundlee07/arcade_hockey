@@ -10,7 +10,9 @@ export interface Kit {
   /** Thin edges between the other two. */
   third: string;
   /** The pattern of the sweater. */
-  cut: 'yoke' | 'shoulders' | 'racing' | 'plain' | 'sash' | 'hoops';
+  cut: 'yoke' | 'shoulders' | 'racing' | 'plain' | 'sash' | 'hoops' | 'barber' | 'chevron';
+  /** Numbers and their edges, where the usual choice is hard to read. */
+  ink?: readonly [string, string];
   pants: string;
   helmet: string;
   gloves: string;
@@ -67,11 +69,71 @@ export const TEAM_IDS = Object.keys(TEAMS) as TeamId[];
 export const kitOf = (id: TeamId): Kit => TEAMS[id];
 export const plate = (kit: Kit): string => kit.plate ?? kit.jersey;
 
-/** What both teams wear. If the colours are too alike, the visitors change to white. */
-export function kitsFor([home, away]: readonly [TeamId, TeamId]): [Kit, Kit] {
+export const WEARS = ['home', 'away', 'alternate'] as const;
+export type Wear = (typeof WEARS)[number];
+type Uniform = Pick<Kit, 'jersey' | 'trim' | 'third' | 'cut' | 'pants' | 'helmet' | 'gloves' | 'ink'>;
+
+const WHITE = '#f4f4f8';
+/** The other two sweaters of each team. The usual one is worn at home. */
+const UNIFORMS: Record<TeamId, Record<Exclude<Wear, 'home'>, Uniform>> = {
+  privateers: {
+    away: { jersey: WHITE, trim: '#f8b818', third: '#24242c', cut: 'yoke', pants: '#101014', helmet: WHITE, gloves: '#24242c' },
+    // Treasure gold, with old leather.
+    alternate: { jersey: '#eca820', trim: '#4c2c18', third: '#f4e8c8', cut: 'barber', pants: '#4c2c18', helmet: '#4c2c18', gloves: '#4c2c18', ink: ['#4c2c18', '#f4e8c8'] },
+  },
+  hounds: {
+    away: { jersey: WHITE, trim: '#b80c20', third: '#101014', cut: 'shoulders', pants: '#101014', helmet: WHITE, gloves: '#b80c20' },
+    // Out at midnight.
+    alternate: { jersey: '#1c1c24', trim: '#c01024', third: '#e8dcb8', cut: 'chevron', pants: '#101014', helmet: '#1c1c24', gloves: '#c01024', ink: ['#e8dcb8', '#c01024'] },
+  },
+  motors: {
+    away: { jersey: WHITE, trim: '#e01828', third: '#20222c', cut: 'racing', pants: '#c01020', helmet: WHITE, gloves: '#e01828' },
+    // Bare steel, before the paint goes on.
+    alternate: { jersey: '#8c98a8', trim: '#20222c', third: '#e01828', cut: 'racing', pants: '#20222c', helmet: '#20222c', gloves: '#e01828', ink: ['#f4f4f0', '#20222c'] },
+  },
+  owls: {
+    away: { jersey: WHITE, trim: '#d01830', third: '#2848b8', cut: 'plain', pants: '#182c80', helmet: WHITE, gloves: '#d01830', ink: ['#182c80', WHITE] },
+    // A clear winter sky.
+    alternate: { jersey: '#84b4e8', trim: '#d01830', third: '#f4f4f0', cut: 'barber', pants: '#182c80', helmet: '#84b4e8', gloves: '#d01830' },
+  },
+  pigeons: {
+    away: { jersey: WHITE, trim: '#1c4cc8', third: '#e02838', cut: 'sash', pants: '#1c4cc8', helmet: WHITE, gloves: '#1c4cc8', ink: ['#1c4cc8', WHITE] },
+    // The green of an old copper statue.
+    alternate: { jersey: '#349880', trim: '#142850', third: '#e8a060', cut: 'sash', pants: '#142850', helmet: '#142850', gloves: '#142850', ink: ['#f4f4f0', '#142850'] },
+  },
+  beavers: {
+    away: { jersey: WHITE, trim: '#14389c', third: '#90b0e0', cut: 'hoops', pants: '#14389c', helmet: WHITE, gloves: '#14389c' },
+    // Deep woods and cut timber.
+    alternate: { jersey: '#1c5c34', trim: '#ecdcb4', third: '#7c4c28', cut: 'chevron', pants: '#54341c', helmet: '#1c5c34', gloves: '#7c4c28' },
+  },
+};
+
+const dressed = (id: TeamId, wear: Wear): Kit => (wear === 'home' ? TEAMS[id] : { ...TEAMS[id], ...UNIFORMS[id][wear] });
+
+/** Whether two sweaters are too close in colour to tell apart at a glance. */
+function clash(a: string, b: string): boolean {
+  const part = (hex: string, i: number) => parseInt(hex.slice(i, i + 2), 16);
+  return Math.hypot(...[1, 3, 5].map((i) => part(a, i) - part(b, i))) < 115;
+}
+
+/** What the visitors may wear against a home team in this. There is always something. */
+export const wearsFor = ([home, away]: readonly [TeamId, TeamId], mine: Wear): Wear[] =>
+  WEARS.filter((wear) => !clash(dressed(home, mine).jersey, dressed(away, wear).jersey));
+
+/** The usual colours of both teams, for the rink, the crowd and the score box. */
+export function coloursFor([home, away]: readonly [TeamId, TeamId]): [Kit, Kit] {
   const [a, b] = [kitOf(home), kitOf(away)];
-  if (a.tone !== b.tone) return [a, b];
-  return [a, { ...b, jersey: '#f4f4f8', helmet: '#f4f4f8', trim: b.jersey, third: b.trim === '#ffffff' ? b.second : b.trim, gloves: b.second, plate: b.second }];
+  return [a, a.tone === b.tone ? { ...b, plate: b.second } : b];
+}
+
+/** What both teams wear. If the visitors' choice is too like the home team's, they change. */
+export function kitsFor(teams: readonly [TeamId, TeamId], [mine, theirs]: readonly [Wear, Wear] = ['home', 'home']): [Kit, Kit] {
+  const free = wearsFor(teams, mine);
+  const [a, b] = coloursFor(teams);
+  return [
+    { ...dressed(teams[0], mine), plate: plate(a) },
+    { ...dressed(teams[1], free.includes(theirs) ? theirs : free[0]!), plate: plate(b) },
+  ];
 }
 
 /** Every team has its own sweater numbers. */

@@ -531,6 +531,9 @@ export class Stage {
   private height = 0;
   private palettes: readonly (readonly Float32Array[])[] = [];
   private kits!: readonly [Kit, Kit];
+  /** What the arena is painted in, and whether that has to be done again. */
+  private colours: readonly [Kit, Kit] | null = null;
+  private lost = false;
   private alive = false;
 
   constructor(canvas: HTMLCanvasElement) {
@@ -545,7 +548,8 @@ export class Stage {
     });
     canvas.addEventListener('webglcontextrestored', () => {
       this.build();
-      this.dress(this.kits);
+      this.lost = true;
+      this.dress(this.kits, this.colours!);
       this.finish();
       this.fit(this.width, this.height);
     });
@@ -728,14 +732,19 @@ export class Stage {
   /** Repainting that still has to be done, a little each frame. */
   private chores: Generator<void, void> | null = null;
 
-  /** Puts both teams' colours on the players at once, and on the arena over the next few frames. */
-  dress(kits: readonly [Kit, Kit]): void {
+  /** Puts sweaters on the players at once, and both teams' usual colours on the arena over the next few frames. */
+  dress(kits: readonly [Kit, Kit], colours: readonly [Kit, Kit]): void {
     const first = !this.kits;
+    // New sweaters on the same teams leave the arena as it is.
+    const same = !!this.colours && !this.lost && colours.every((kit, i) => kit.name === this.colours![i]!.name);
     this.kits = kits;
+    this.colours = colours;
     if (!this.works) return;
     this.palettes = palettesOf(kits);
     this.picture(paintOutfits(kits), this.pictures.outfits);
-    this.chores = this.decorate(kits);
+    if (same) return;
+    this.lost = false;
+    this.chores = this.decorate(colours);
     if (first) this.finish();
   }
 

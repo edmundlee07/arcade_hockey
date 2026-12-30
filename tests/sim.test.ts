@@ -4,7 +4,7 @@ import { Sticks } from '../src/audio/sticks';
 import { GOALS, notesOf, LOSE, REST, RIFFS, THEME, WIN } from '../src/audio/music';
 import { ACTIONS, canUse, changeKey, keyLabel, PLAYER_KEYS, setKeys } from '../src/input/keyboard';
 import { Touch } from '../src/input/touch';
-import { kitsFor, numberOf, plate, TEAM_IDS, TEAMS } from '../src/data/teams';
+import { kitsFor, numberOf, plate, TEAM_IDS, TEAMS, WEARS, wearsFor } from '../src/data/teams';
 import { lookOf } from '../src/render/outfit';
 import { textWidth } from '../src/render/text';
 import { layoutFor } from '../src/render/layout';
@@ -592,6 +592,10 @@ describe('skating stance', () => {
     }
   });
 
+  it('stands up straight on the team cards', () => {
+    expect(Math.abs(measure(Pose.Stand).lean)).toBeLessThan(5);
+  });
+
   it('never stretches an arm or a leg to reach the stick or the ice', () => {
     const upright = Object.values(Pose).filter((p) => p >= Pose.Glide && ![Pose.Tumble, Pose.Flat, Pose.Kneel, Pose.Fist].includes(p as 12));
     const all = [...upright.map((p) => measure(p)), ...Object.values(Gait).flatMap((gait) => Array.from({ length: 12 }, (_, i) => measure(i / 2, gait)))];
@@ -680,16 +684,32 @@ describe('scoring', () => {
 });
 
 describe('team colours', () => {
+  const rgb = (hex: string) => [1, 3, 5].map((i) => parseInt(hex.slice(i, i + 2), 16));
+  const apart = (a: string, b: string) => Math.hypot(...rgb(a).map((v, i) => v - rgb(b)[i]!));
+
   it('never look alike', () => {
-    const rgb = (hex: string) => [1, 3, 5].map((i) => parseInt(hex.slice(i, i + 2), 16));
-    const apart = (a: string, b: string) => Math.hypot(...rgb(a).map((v, i) => v - rgb(b)[i]!));
     for (const home of TEAM_IDS) {
       for (const away of TEAM_IDS) {
         if (home === away) continue;
-        const [a, b] = kitsFor([home, away]);
-        expect(apart(a.jersey, b.jersey), `${home} ${away} sweaters`).toBeGreaterThan(110);
-        expect(apart(plate(a), plate(b)), `${home} ${away} score box`).toBeGreaterThan(90);
+        for (const mine of WEARS) {
+          expect(wearsFor([home, away], mine).length, `${home} ${mine} ${away}`).toBeGreaterThan(0);
+          for (const theirs of WEARS) {
+            const [a, b] = kitsFor([home, away], [mine, theirs]);
+            expect(apart(a.jersey, b.jersey), `${home} ${mine} ${away} ${theirs} sweaters`).toBeGreaterThan(110);
+            expect(apart(plate(a), plate(b)), `${home} ${away} score box`).toBeGreaterThan(90);
+          }
+        }
       }
+    }
+  });
+
+  it('gives every team three different sweaters, and always wears the one you picked', () => {
+    for (const id of TEAM_IDS) {
+      const other = TEAM_IDS.find((t) => t !== id)!;
+      const kits = WEARS.map((wear) => kitsFor([id, other], [wear, 'home'])[0]);
+      for (const [i, j] of [[0, 1], [0, 2], [1, 2]] as const) expect(apart(kits[i]!.jersey, kits[j]!.jersey), id).toBeGreaterThan(100);
+      expect(kits[0]!.jersey).toBe(TEAMS[id].jersey);
+      expect(new Set(kits.map((k) => k.name)).size).toBe(1);
     }
   });
 });

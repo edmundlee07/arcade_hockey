@@ -134,6 +134,9 @@ export const GOALIE = {
   reboundBounce: 0.42,
 };
 
+/** Whether two people can play on one keyboard. It all still works, but is off the menu for now. */
+export const TWO_PLAYERS: boolean = false;
+
 /** The controls are shown for this long before each match. */
 export const LOADING = 8;
 

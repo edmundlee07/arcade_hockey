@@ -1,4 +1,4 @@
-import { numberOf } from '../data/teams';
+import { numberOf, plate } from '../data/teams';
 import type { Kit } from '../data/teams';
 import { logo } from './logo';
 import { rgb } from './palette';
@@ -143,6 +143,19 @@ function cloth(g: G, kit: Kit, simple: boolean, plain = false): void {
     }
   } else if (kit.cut === 'hoops') {
     box(0, 11, S, 3, trim);
+  } else if (kit.cut === 'barber') {
+    // Bands all the way down.
+    for (let y = 6; y < 40; y += 12) {
+      box(0, y, S, 6, trim);
+      if (!simple) for (const edge of [y - 1, y + 6]) box(0, edge, S, 1, third);
+    }
+  } else if (kit.cut === 'chevron') {
+    // A wide V from shoulder to shoulder.
+    for (let x = 0; x < S; x++) {
+      const y = Math.round(39 - Math.abs(x - 31.5) * 0.95);
+      box(x, y - 7, 1, 7, trim);
+      if (!simple) for (const edge of [y - 9, y]) box(x, edge, 1, 2, third);
+    }
   }
   // Stripes round the bottom.
   if (simple) {
@@ -217,7 +230,8 @@ function back(g: G, kit: Kit, who: number): void {
 }
 
 /** Number and edge colours that show up on this sweater. */
-function lettering(kit: Kit): [ink: string, edge: string] {
+function lettering(kit: Kit): readonly [ink: string, edge: string] {
+  if (kit.ink) return kit.ink;
   const clear = (c: string) => Math.abs(bright(c) - bright(kit.jersey)) > 70;
   const ink = clear(kit.trim) ? kit.trim : clear(kit.third) ? kit.third : bright(kit.jersey) > 128 ? '#101018' : '#ffffff';
   const edge = ink === kit.third ? kit.trim : kit.third;
@@ -470,7 +484,7 @@ function suit(g: G, person: (typeof STAFF)[number], kit: Kit, behind: boolean): 
     box(32 - half - 3, y, 3, 1, blend(person.suit, '#ffffff', 0.18));
     box(32 + half, y, 3, 1, blend(person.suit, '#ffffff', 0.18));
   }
-  box(30, 2, 5, 26, kit.tone === 'black' ? kit.trim : kit.jersey);
-  box(29, 2, 7, 4, kit.tone === 'black' ? kit.trim : kit.jersey);
+  box(30, 2, 5, 26, plate(kit));
+  box(29, 2, 7, 4, plate(kit));
   for (const y of [38, 48]) box(33, y, 2, 2, '#101014');
 }

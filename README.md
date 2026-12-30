@@ -8,11 +8,13 @@ the odd fight. See [PLAN.md](PLAN.md) for the thinking behind it.
 
 | | Skate | With the puck | Without the puck |
 |---|---|---|---|
-| Player 1 | W A S D | Space shoot (hold for power), N pass | Space hit, N switch player or poke |
-| Player 2 | Arrow keys | L shoot (hold for power), K pass | L hit, K switch player or poke |
+| Main keys | W A S D | Space shoot (hold for power), N pass | Space hit, N switch player or poke |
+| Spare keys | Arrow keys | L shoot (hold for power), K pass | L hit, K switch player or poke |
 | Phone | Left thumb | Red shoot (hold for power), blue pass | Red hit, blue swap player or poke |
 
-- Playing alone on a keyboard, either set of keys works.
+- Both sets of keys work at once, so use whichever feels better.
+- Pick a team, then its home, away or alternate jersey. The computer's can be changed too,
+  to anything that stands out from yours.
 - Hold left or right while you shoot to pick a corner.
 - Press shoot while a pass is on its way for a one-timer, the best shot there is.
 - At a face-off, press pass as soon as the puck drops.

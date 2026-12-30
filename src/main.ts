@@ -3,13 +3,13 @@ import { Sound } from './audio/sound';
 import type { SoundMode } from './audio/sound';
 import { HORNS, lengthOf } from './audio/horns';
 import { Sticks } from './audio/sticks';
-import { TEAM_IDS } from './data/teams';
-import type { TeamId } from './data/teams';
-import { LOADING, STEP } from './data/tuning';
+import { TEAM_IDS, WEARS, wearsFor } from './data/teams';
+import type { TeamId, Wear } from './data/teams';
+import { LOADING, STEP, TWO_PLAYERS } from './data/tuning';
 import type { Level } from './data/tuning';
 import { ACTIONS, canUse, changeKey, Keyboard, keyLabel, PLAYER_KEYS, setKeys } from './input/keyboard';
 import { Touch } from './input/touch';
-import { ACTION_NAMES, Renderer } from './render/renderer';
+import { ACTION_NAMES, KEY_SETS, Renderer } from './render/renderer';
 import { BOARDS } from './render/scoreboard';
 import type { Overlay, Sweep } from './render/renderer';
 import { Replay, WIPE } from './replay';
@@ -47,6 +47,8 @@ let level: Level = LEVEL_NAMES.find((l) => l === load('level')) ?? 'easy';
 /** Who is on the ice. */
 let teams: [TeamId, TeamId] = ['privateers', 'owls'];
 let picks: [TeamId, TeamId] = [known(load('team')) ?? 'privateers', 'owls'];
+/** The sweaters asked for: yours, and the other team's. */
+let wears: [Wear, Wear] = [WEARS.find((w) => w === load('wear')) ?? 'home', 'home'];
 let match: Match | null = createMatch([false, false], 'normal', seed(), 'normal', ['privateers', 'owls']);
 let world: World = match!.world;
 const players: [Input, Input] = [blank(), blank()];
@@ -73,7 +75,7 @@ let looking = true;
 
 const overlay: Overlay = {
   screen: 'start', menu: null, touch: matchMedia('(pointer: coarse)').matches, hints: [null, null], soloSet: 0,
-  loaded: 0, stats: null, held: new Set(), picks, two: false, asking: null, note: '',
+  loaded: 0, stats: null, held: new Set(), picks, wears, two: false, asking: null, note: '',
 };
 renderer.setTouch(overlay.touch);
 renderer.onBlade = (x, y, power, stopping, who) => {
@@ -97,20 +99,34 @@ function menuItems(): Item[] {
   const main: Item = { text: 'MAIN MENU', pick: () => start('demo') };
   switch (overlay.screen) {
     case 'title': return [
-      { text: overlay.touch ? 'PLAY' : '1 PLAYER', pick: () => openTeams(false) },
-      ...(overlay.touch ? [] : [{ text: '2 PLAYERS', pick: () => openTeams(true) }]),
+      { text: overlay.touch || !TWO_PLAYERS ? 'PLAY' : '1 PLAYER', pick: () => openTeams(false) },
+      ...(overlay.touch || !TWO_PLAYERS ? [] : [{ text: '2 PLAYERS', pick: () => openTeams(true) }]),
       { text: 'PRACTICE', pick: () => start('practice') },
       ...changing,
       audio,
     ];
     case 'teams': {
-      const begin = () => start(overlay.two ? 'two' : 'one');
+      const begin = () => go('jerseys', 2);
       return [
         { text: '', pick: begin, step: (by) => changeTeam(0, by) },
         { text: '', pick: begin, step: (by) => changeTeam(1, by) },
         ...(overlay.two ? [] : [{ text: `LEVEL  < ${level.toUpperCase()} >`, pick: begin, step: changeLevel }]),
-        { text: 'FACE OFF!', pick: begin },
+        { text: 'PICK JERSEYS', pick: begin },
         { text: 'BACK', pick: () => go('title') },
+      ];
+    }
+    case 'jerseys': {
+      const begin = () => start(overlay.two ? 'two' : 'one');
+      return [
+        { text: '', pick: begin, step: (by) => changeWear(0, by) },
+        { text: '', pick: begin, step: (by) => changeWear(1, by) },
+        { text: 'FACE OFF!', pick: begin },
+        { text: 'BACK', pick: backToTeams },
+        // Each of your sweaters can be clicked too. Keys never land on these.
+        ...WEARS.map((wear) => ({ text: '', pick: () => {
+          wearMine(wear);
+          menuIndex = 2;
+        } })),
       ];
     }
     case 'paused': return [
@@ -165,9 +181,27 @@ function openTeams(two: boolean, fresh = true): void {
   overlay.two = two;
   if (fresh) picks = [picks[0], anyTeam(picks[0])];
   overlay.picks = picks;
+  backToTeams();
+}
+
+function backToTeams(): void {
   go('teams');
-  menuIndex = items.findIndex((i) => i.text === 'FACE OFF!');
+  menuIndex = items.findIndex((i) => i.text === 'PICK JERSEYS');
   showMenu();
+}
+
+function wearMine(wear: Wear): void {
+  wears = [wear, wears[1]];
+  overlay.wears = wears;
+  save('wear', wear);
+}
+
+function changeWear(side: Side, by: -1 | 1): void {
+  if (side === 0) return wearMine(WEARS[(WEARS.indexOf(wears[0]) + by + WEARS.length) % WEARS.length]!);
+  // The other team can only change into something that stands out from yours.
+  const free = wearsFor(picks, wears[0]);
+  const at = Math.max(0, free.indexOf(wears[1]));
+  overlay.wears = wears = [wears[0], free[(at + by + free.length) % free.length]!];
 }
 
 function changeTeam(side: Side, by: -1 | 1): void {
@@ -240,8 +274,8 @@ function giveKey(code: string): void {
   const action = ACTIONS[square >> 1]!;
   const swapped = changeKey(player, action, code);
   askForKey(null, swapped
-    ? `SWAPPED WITH PLAYER ${swapped[0] + 1} ${ACTION_NAMES[swapped[1]]}`
-    : `PLAYER ${player + 1} ${ACTION_NAMES[action]} IS NOW ${name}`);
+    ? `SWAPPED WITH ${KEY_SETS[swapped[0]]!}: ${ACTION_NAMES[swapped[1]]}`
+    : `${ACTION_NAMES[action]} IS NOW ${name}`);
   sound.tick(true);
 }
 
@@ -262,7 +296,7 @@ function start(next: Mode, stay = false, quick = false): void {
   if (!stay && !showKeys) sound.hush();
   replay.forget();
   hold = 0;
-  renderer.setTeams(teams);
+  renderer.setTeams(teams, demo ? undefined : wears);
   renderer.reset();
   renderer.remember(world);
   behind = 0;
@@ -328,7 +362,8 @@ function onKey(code: string): void {
     return;
   }
   // Everything else is a menu.
-  const picking = overlay.screen === 'teams';
+  const dressing = overlay.screen === 'jerseys';
+  const picking = overlay.screen === 'teams' || dressing;
   const move = code === 'ArrowDown' || code === 'KeyS' ? 1 : code === 'ArrowUp' || code === 'KeyW' ? -1 : 0;
   const side = code === 'ArrowRight' || code === 'KeyD' ? 1 : code === 'ArrowLeft' || code === 'KeyA' ? -1 : 0;
   const changing = overlay.screen === 'keys';
@@ -337,7 +372,8 @@ function onKey(code: string): void {
     sound.tick();
     showMenu();
   } else if (move) {
-    do menuIndex = (menuIndex + move + items.length) % items.length;
+    const lines = dressing ? 4 : items.length;
+    do menuIndex = menuIndex < lines ? (menuIndex + move + lines) % lines : 2;
     while (picking && overlay.two && menuIndex < 2);
     sound.tick();
     showMenu();
@@ -346,6 +382,7 @@ function onKey(code: string): void {
   // Space also shoots, and nobody mashing it at the horn wants a rematch yet.
   else if (code === 'Enter' || (code === 'Space' && (overlay.screen !== 'over' || performance.now() - arrived > 1200))) choose(menuIndex);
   else if (pause && overlay.screen === 'paused') go('play');
+  else if (pause && dressing) backToTeams();
   else if (pause && picking) go('title');
   else if (pause && changing) closeKeys();
 }
@@ -591,7 +628,7 @@ function frame(now: number): void {
     }
   }
   if (overlay.screen === 'loading') getReady(dt);
-  if (overlay.screen === 'title' || overlay.screen === 'teams' || overlay.screen === 'loading') sound.music(THEME, true);
+  if (overlay.screen === 'title' || overlay.screen === 'teams' || overlay.screen === 'jerseys' || overlay.screen === 'loading') sound.music(THEME, true);
   sound.update();
   listen(running ? dt : 0);
   renderer.draw(world, match, Math.min(1, behind / STEP), running ? dt : 0, overlay, touch);
