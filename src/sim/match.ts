@@ -1,9 +1,10 @@
 import { thinkAll } from '../ai/players';
 import { kitOf } from '../data/teams';
 import type { TeamId } from '../data/teams';
-import { FIGHT, LEVELS, MATCH, RINK, STEP, STRENGTH } from '../data/tuning';
+import { FIGHT, LEVELS, MATCH, RINK, SKATER, STEP, STRENGTH } from '../data/tuning';
 import type { Level } from '../data/tuning';
 import { CENTER_X, CENTER_Y } from './rink';
+import { NO_INPUT } from './types';
 import type { Input, Side, World } from './types';
 import { active, createWorld, emit, random, resetPositions, step, touch } from './world';
 
@@ -207,6 +208,7 @@ function play(m: Match, players: readonly [Input, Input]): void {
     if (i >= 0) Object.assign(m.inputs[i]!, players[side]);
   }
   w.skaters.forEach((s, i) => (s.eager = m.control[s.side] === i));
+  if (w.phase === 'goal') celebrate(m);
   const ready = w.puck.owner >= 0 && w.skaters[w.puck.owner]!.ready > 0 ? w.skaters[w.puck.owner]!.side : -1;
   step(w, m.inputs);
   if (ready >= 0 && w.puck.shot) m.oneTimers[ready as Side]++;
@@ -227,6 +229,24 @@ function play(m: Match, players: readonly [Input, Input]): void {
     m.clock = 0;
     endPeriod(m);
   }
+}
+
+/** After a goal, computer teammates skate over to the scorer, and everyone else stops playing. */
+function celebrate(m: Match): void {
+  const w = m.world;
+  const hero = w.skaters[w.goal.by];
+  w.skaters.forEach((s, i) => {
+    if (m.control[s.side] === i) return;
+    const input = m.inputs[i]!;
+    Object.assign(input, NO_INPUT);
+    if (!hero || s === hero || s.side !== hero.side || !active(s)) return;
+    const [dx, dy] = [hero.x - s.x, hero.y - s.y];
+    const d = Math.hypot(dx, dy);
+    if (d < SKATER.radius * 2 + 4) return;
+    const pace = Math.min(1, d / 50) / d;
+    input.x = dx * pace;
+    input.y = dy * pace;
+  });
 }
 
 /** Counts hits, and lets a big one boil over into a fight. */

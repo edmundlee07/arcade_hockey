@@ -1,5 +1,5 @@
 import type { Kit } from '../data/teams';
-import { BODY, drawBench, drawFighter, drawGoalie, drawPuck, drawSkater, drawStaff, M, MATERIALS, Mold, Pose, SEAT } from './body';
+import { BODY, drawBench, drawFighter, drawGoalie, drawPuck, drawSkater, drawStaff, Gait, M, MATERIALS, Mold, Pose, Save, SEAT } from './body';
 import type { Frame, P3 } from './body';
 import { ATLAS, CELL, CLOTH, FACE, lookOf, paintOutfits, STAFF } from './outfit';
 import { withoutHidden } from './hidden';
@@ -7,7 +7,7 @@ import { rgb } from './palette';
 import { makeCanvas } from './text';
 
 export { BODY, M, MATERIALS, Pose, rgb, SEAT };
-export { Brawl, CARRY, Save } from './body';
+export { Brawl, CARRY, Gait, Save } from './body';
 export type { Frame };
 
 /**
@@ -22,6 +22,8 @@ export type { Frame };
 
 /** Steps in one full stride. */
 const STRIDES = 12;
+/** And in a crossover, or going backwards. */
+const TURNS = 8;
 /** Which part of the ball list a pose is, and where its sweater and face go. */
 export interface Shape { first: number; count: number; chest: Frame; head: Frame; fine: Shape | null }
 
@@ -32,9 +34,8 @@ export class Figures {
   readonly puck: Shape;
   readonly standing: Shape;
   readonly seated: Shape;
-  private readonly strides: Shape[] = [];
-  /** Skating hard without the puck, one hand on the stick. */
-  private readonly sprints: Shape[] = [];
+  /** The strides of each way of skating. */
+  private readonly gaits: Shape[][] = [];
   private readonly skaters: Shape[] = [];
   private readonly goalies: Shape[] = [];
   private readonly fighters: Shape[] = [];
@@ -57,10 +58,12 @@ export class Figures {
       return shape;
     };
     const add = (draw: () => void, trim = false): Shape => Object.assign(once(draw, false, 0.45, trim), { fine: once(draw, true, 0.27, trim) });
-    for (let i = 0; i < STRIDES; i++) this.strides.push(add(() => drawSkater(s, (i / STRIDES) * 6), true));
-    for (let i = 0; i < STRIDES; i++) this.sprints.push(add(() => drawSkater(s, (i / STRIDES) * 6, true), true));
-    for (let pose = Pose.Glide; pose <= Pose.Draw; pose++) this.skaters[pose] = add(() => drawSkater(s, pose), true);
-    for (let pose = 0; pose < 6; pose++) this.goalies.push(add(() => drawGoalie(s, pose), true));
+    for (const gait of Object.values(Gait)) {
+      const n = gait === Gait.Both || gait === Gait.Free ? STRIDES : TURNS;
+      this.gaits[gait] = Array.from({ length: n }, (_, i) => add(() => drawSkater(s, (i / n) * 6, gait), true));
+    }
+    for (let pose = Pose.Glide; pose <= Pose.Hug; pose++) this.skaters[pose] = add(() => drawSkater(s, pose), true);
+    for (let pose = 0; pose <= Save.Beaten; pose++) this.goalies.push(add(() => drawGoalie(s, pose), true));
     // Fights are only ever seen up close.
     for (let pose = 0; pose < 6; pose++) this.fighters.push(once(() => drawFighter(s, pose), true, 0.2, true));
     this.bench = add(() => drawBench(s));
@@ -96,8 +99,10 @@ export class Figures {
   }
 
   /** Below 6 is a point in the stride, and can be a fraction. */
-  skater(pose: number, free = false): Shape {
-    return pose < 6 ? (free ? this.sprints : this.strides)[Math.floor((pose / 6) * STRIDES) % STRIDES]! : this.skaters[pose]!;
+  skater(pose: number, gait: number = Gait.Both): Shape {
+    if (pose >= 6) return this.skaters[pose]!;
+    const strides = this.gaits[gait]!;
+    return strides[Math.floor((pose / 6) * strides.length) % strides.length]!;
   }
 
   goalie(pose: number): Shape {

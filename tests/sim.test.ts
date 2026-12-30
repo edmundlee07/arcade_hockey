@@ -6,7 +6,7 @@ import { textWidth } from '../src/render/text';
 import { layoutFor } from '../src/render/layout';
 import { describe, expect, it } from 'vitest';
 import { withoutHidden } from '../src/render/hidden';
-import { BLADE, drawSkater, joint, LIE, M, Mold, Pose, SHAFT, SHIN, stickAt, THIGH } from '../src/render/body';
+import { BLADE, drawSkater, Gait, joint, LIE, M, Mold, Pose, SHAFT, SHIN, stickAt, THIGH } from '../src/render/body';
 import type { P3 } from '../src/render/body';
 import { GOAL_PAUSE, MATCH, NET, PUCK, RINK, STEP } from '../src/data/tuning';
 import { CENTER_X, CENTER_Y, crossesGoal, goalLineY } from '../src/sim/rink';
@@ -14,6 +14,7 @@ import { createMatch, stepMatch } from '../src/sim/match';
 import type { Match } from '../src/sim/match';
 import { Replay, WIPE } from '../src/replay';
 import { createWorld, step, touch } from '../src/sim/world';
+import { NO_INPUT } from '../src/sim/types';
 import { dekeRate, input, run, scoringRate, withPuck } from './helpers';
 
 const speedOf = (b: { vx: number; vy: number }) => Math.hypot(b.vx, b.vy);
@@ -393,6 +394,25 @@ describe('players', () => {
   });
 });
 
+describe('after a goal', () => {
+  it('brings computer teammates to the scorer, and stops everyone else playing', () => {
+    const m = createMatch([false, false], 'normal', 5);
+    const w = m.world;
+    while (w.phase !== 'play') stepMatch(m, [NO_INPUT, NO_INPUT]);
+    w.skaters.forEach((s, i) => Object.assign(s, { x: 120 + i * 45, y: 300 + (i % 2) * 90, vx: 0, vy: 0 }));
+    w.goal = { by: 1, assists: [] };
+    w.phase = 'goal';
+    w.phaseTime = 2;
+    w.puck.owner = -1;
+    const gap = (i: number) => Math.hypot(w.skaters[i]!.x - w.skaters[1]!.x, w.skaters[i]!.y - w.skaters[1]!.y);
+    const before = w.skaters.map((s) => [s.x, s.y]);
+    for (let i = 0; i < 90; i++) stepMatch(m, [NO_INPUT, NO_INPUT]);
+    expect(w.phase).toBe('goal');
+    for (const mate of [0, 2]) expect(gap(mate)).toBeLessThan(32);
+    for (const i of [3, 4, 5]) expect(Math.hypot(w.skaters[i]!.x - before[i]![0]!, w.skaters[i]!.y - before[i]![1]!)).toBeLessThan(20);
+  });
+});
+
 describe('sticks and bones', () => {
   const far = (a: P3, b: P3) => Math.hypot(a[0] - b[0], a[1] - b[1], a[2] - b[2]);
   const poses = [...Array.from({ length: 12 }, (_, i) => i / 2), ...Object.values(Pose).filter((p) => p >= Pose.Glide)];
@@ -431,7 +451,7 @@ describe('sticks and bones', () => {
 
 describe('skating stance', () => {
   /** The longest upper arm and thigh drawn, and how far the back is tipped, in degrees. */
-  const measure = (pose: number, free = false) => {
+  const measure = (pose: number, gait: number = Gait.Both) => {
     let [arm, thigh] = [0, 0];
     class Ruler extends Mold {
       override limb(a: P3, b: P3, ra: number, rb: number, m: M, ...bands: [number, number, M][]): void {
@@ -442,7 +462,7 @@ describe('skating stance', () => {
       }
     }
     const mold = new Ruler();
-    drawSkater(mold, pose, free);
+    drawSkater(mold, pose, gait);
     return { arm, thigh, lean: (Math.atan2(mold.chest.up[0], mold.chest.up[1]) * 180) / Math.PI };
   };
 
@@ -456,8 +476,8 @@ describe('skating stance', () => {
   });
 
   it('never stretches an arm or a leg to reach the stick or the ice', () => {
-    const upright = Object.values(Pose).filter((p) => p >= Pose.Glide && ![Pose.Tumble, Pose.Flat, Pose.Kneel].includes(p as 12));
-    const all = [...upright.map((p) => measure(p)), ...Array.from({ length: 24 }, (_, i) => measure((i % 12) / 2, i > 11))];
+    const upright = Object.values(Pose).filter((p) => p >= Pose.Glide && ![Pose.Tumble, Pose.Flat, Pose.Kneel, Pose.Fist].includes(p as 12));
+    const all = [...upright.map((p) => measure(p)), ...Object.values(Gait).flatMap((gait) => Array.from({ length: 12 }, (_, i) => measure(i / 2, gait)))];
     for (const { arm, thigh } of all) {
       expect(arm).toBeLessThan(8.05);
       expect(thigh).toBeLessThan(THIGH * 1.02);

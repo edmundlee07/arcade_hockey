@@ -76,6 +76,13 @@ NHL '94 on the Genesis put nearly everything on two buttons, and we do the same.
   push out to the side, a nearly flat back for face-offs, and one hand on the
   stick when sprinting without the puck. Tests keep the back at a real angle
   and stop arms and legs from stretching.
+- **Moving like real players:** one skate crosses over the other in turns.
+  Computer defenders skate backwards to keep watching the puck; whoever a person
+  is steering always faces the way they are pushed. Passes and pokes have their own
+  moves. These only change the picture, never how anyone plays.
+- **After a goal:** the scorer slides on one knee or raises both arms, teammates
+  skate in for a hug, and the other side stands or slumps. The beaten goalie's
+  head drops. A goalie also stands up out of the crouch while the puck is far away.
 - **Target score:** 6 to 10 goals a match between both teams.
 
 ### Fights

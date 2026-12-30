@@ -7,10 +7,12 @@ import { STICK } from '../data/tuning';
  * Bones and sticks keep their length and shape in every pose. Hands go to the
  * stick, never the other way round, so a shaft is always one straight line.
  */
-export const Pose = { Stride: 0, Glide: 6, Windup: 7, Shoot: 8, Follow: 9, Burst: 10, Cheer: 11, Tumble: 12, Flat: 13, Kneel: 14, Stop: 15, Draw: 16 } as const;
+export const Pose = { Stride: 0, Glide: 6, Windup: 7, Shoot: 8, Follow: 9, Burst: 10, Cheer: 11, Tumble: 12, Flat: 13, Kneel: 14, Stop: 15, Draw: 16, Pass: 17, Poke: 18, Rest: 19, Slump: 20, Fist: 21, Hug: 22 } as const;
+/** Ways of skating. `Free` has one hand on the stick, and `Left` and `Right` cross one skate over the other to turn. */
+export const Gait = { Both: 0, Free: 1, Left: 2, Right: 3, Back: 4 } as const;
 /** Close-up fighters: bare-headed and bare-handed. */
 export const Brawl = { Guard: 0, Left: 1, Right: 2, Hurt: 3, Beaten: 4, Win: 5 } as const;
-export const Save = { Ready: 0, Shuffle: 1, Butterfly: 2, Left: 3, Right: 4, Hold: 5 } as const;
+export const Save = { Ready: 0, Shuffle: 1, Butterfly: 2, Left: 3, Right: 4, Hold: 5, Tall: 6, Beaten: 7 } as const;
 
 /** `Sweater` and `Face` are painted from a picture. The rest are plain colours. */
 export enum M { None, Jersey, Trim, Pants, Helmet, Skin, Glove, Wood, Skate, Steel, Pad, Tape, Hair, Sweater, Face, Third, White }
@@ -296,6 +298,32 @@ function stride(t: number, side: number): Foot {
   return { at: [2 - behind * 7.6, side * (3 + wide * 9), 3 + Math.sin(back * Math.PI) * 1.7], turn: side * (0.08 + behind * 0.62), tip: 0.16 + Math.sin(back * Math.PI) * 0.3 - back * 0.16 };
 }
 
+/**
+ * A crossover, turning to `way` (-1 left, 1 right). The outside skate steps over
+ * in front of the inside one and pushes, while the inside one pushes away
+ * underneath and comes round behind to start again.
+ */
+function crossover(t: number, way: number): readonly [left: Foot, right: Foot] {
+  t -= Math.floor(t);
+  const slide = (from: P3, to: P3, k: number, lift: number): Foot => ({
+    at: add(mix(from, to, smooth(k)), 0, 0, Math.sin(k * Math.PI) * lift), turn: way * 0.2, tip: lift ? Math.sin(k * Math.PI) * 0.25 : 0,
+  });
+  const [wide, over]: [P3, P3] = [[-2.6, -way * 8, 3.2], [5.4, way * 3.4, 3]];
+  const outside = t < 0.36 ? slide(wide, over, t / 0.36, 2.6) : slide(over, wide, (t - 0.36) / 0.64, 0);
+  const [near, under]: [P3, P3] = [[2.2, way * 6.6, 3], [-6, -way * 2.6, 3.2]];
+  const u = (t + 0.9) % 1;
+  const inside = u < 0.45 ? slide(near, under, u / 0.45, 0) : slide(under, near, (u - 0.45) / 0.55, 1.6);
+  return way < 0 ? [inside, outside] : [outside, inside];
+}
+
+/** One leg going backwards: it carves a C out to the side and back in, and the skate never leaves the ice. */
+function carve(t: number, side: number): Foot {
+  t -= Math.floor(t);
+  const out = t < 0.6 ? Math.sin((t / 0.6) * Math.PI) : 0;
+  const swing = t < 0.6 ? Math.sin((t / 0.6) * Math.PI * 2) : 0;
+  return { at: [1 + swing * 2.6, side * (4.2 + out * 5.4), 3], turn: side * -swing * 0.45 };
+}
+
 /** How long the back is, from the hips to between the shoulders. */
 const BACK = 12;
 /** Heads are small next to padded shoulders: less than a third as wide. */
@@ -304,11 +332,11 @@ const HEAD = 0.8;
 /**
  * A skater. The basic stance is the one coaches teach: skates under the
  * shoulders, knees bent until they are over the toes, back straight and tipped
- * about 45 degrees, and the head up. `free` is for skating hard without the
- * puck: the stick in the top hand only, and the other arm swinging.
+ * about 45 degrees, and the head up.
  */
-export function drawSkater(s: Mold, pose: number, free = false): void {
-  if (pose === Pose.Tumble || pose === Pose.Flat || pose === Pose.Kneel) return drawFallen(s, pose, true);
+export function drawSkater(s: Mold, pose: number, gait: number = Gait.Both): void {
+  const free = gait === Gait.Free;
+  if (pose === Pose.Tumble || pose === Pose.Flat || pose === Pose.Kneel || pose === Pose.Fist) return drawFallen(s, pose, true);
   const striding = pose < 6;
   const t = pose / 6;
   /** Which way the hips and the shoulders are turned (to the left), and how far the back is tipped. */
@@ -321,6 +349,18 @@ export function drawSkater(s: Mold, pose: number, free = false): void {
     hip = [-1.4, -1.9 * over, 19.1];
     [twist, bend] = [0.26 + 0.1 * over, 0.9];
     feet = [stride(t + 0.5, -1), stride(t, 1)];
+    if (gait === Gait.Left || gait === Gait.Right) {
+      // Low, with the shoulders leading into the turn.
+      const way = gait === Gait.Left ? -1 : 1;
+      hip = [-1.8, way * 1, 18.4];
+      [twist, bend] = [0.26 - way * 0.2, 0.92];
+      feet = crossover(t, way);
+    } else if (gait === Gait.Back) {
+      // Sitting back with the chest up, watching the play.
+      hip = [-3, 1.2 * over, 18];
+      [twist, bend] = [-0.12, 0.56];
+      feet = [carve(t + 0.5, -1), carve(t, 1)];
+    }
   } else if (pose === Pose.Burst) {
     hip = [-0.8, -1.8, 18.2];
     [twist, bend] = [0.3, 1];
@@ -354,11 +394,31 @@ export function drawSkater(s: Mold, pose: number, free = false): void {
     hip = [-4.6, 0, 18.8];
     [twist, bend] = [0.36, 1.24];
     feet = [{ at: [1.4, -9.2, 3], turn: -0.3 }, { at: [0.2, 9.2, 3], turn: 0.3 }];
+  } else if (pose === Pose.Pass) {
+    // A sweep along the ice, with the weight going to the front foot.
+    hip = [0, -1.6, 18.8];
+    [square, twist, bend] = [-0.1, 0.35, 0.86];
+    feet = [{ at: [4.6, -4, 3], turn: 0.1 }, { at: [-5.6, 4.8, 3.1], turn: 0.5, tip: 0.15 }];
+  } else if (pose === Pose.Poke) {
+    // A lunge, reaching as far as one arm and the stick will go.
+    hip = [0, -1, 17.6];
+    [twist, bend] = [0.5, 1.12];
+    feet = [{ at: [7, -3.6, 3] }, { at: [-7, 4.6, 3.2], turn: 0.5, tip: 0.2 }];
+  } else if (pose === Pose.Rest || pose === Pose.Hug) {
+    hip = [-0.9, 0, 20.5];
+    [twist, bend] = [pose === Pose.Hug ? 0 : 0.12, 0.24];
+    feet = [{ at: [0.8, -3.8, 3], turn: -0.2 }, { at: [-0.4, 3.8, 3], turn: 0.25 }];
+  } else if (pose === Pose.Slump) {
+    // Bent over with the stick across the knees.
+    hip = [-4.2, 0, 19.6];
+    [twist, bend] = [0, 1.02];
+    feet = [{ at: [0.4, -5.4, 3], turn: -0.2 }, { at: [0.2, 5.4, 3], turn: 0.2 }];
   }
   // The back tips the way the body faces, between hips and shoulders.
   const way = (square + (striding || pose === Pose.Glide ? 0 : twist)) / 2;
   const chest = add(hip, Math.sin(bend) * BACK * Math.cos(way), -Math.sin(bend) * BACK * Math.sin(way), Math.cos(bend) * BACK);
-  const head: P3 = add(chest, 1.5 + 2.4 * Math.sin(bend), 0, 7.2 - 1.1 * Math.sin(bend));
+  const sad = pose === Pose.Slump;
+  const head: P3 = add(chest, (sad ? 3 : 1.5) + 2.4 * Math.sin(bend), 0, (sad ? 5 : 7.2) - 1.1 * Math.sin(bend));
   const across = (r: number): P3 => add(hip, r * Math.sin(square), r * Math.cos(square), 0);
   leg(s, add(across(-2.8), 0, 0, -1), feet[0], -1);
   leg(s, add(across(2.8), 0, 0, -1), feet[1], 1);
@@ -388,15 +448,34 @@ export function drawSkater(s: Mold, pose: number, free = false): void {
   } else if (pose === Pose.Draw) {
     stick = stickOnIce(0.8, puck);
     lower = 0.58;
+  } else if (pose === Pose.Pass) {
+    stick = stickAt([9, -4.4, 17.6], [0.74, 0.2, -0.642]);
+    lower = 0.5;
+  } else if (pose === Pose.Poke) {
+    stick = stickAt([12.6, -3.2, 12], [0.88, 0.13, -0.457]);
+  } else if (pose === Pose.Rest) {
+    // Across the front of the legs.
+    stick = stickAt([7, -6, 23], [0.1, 0.9, -0.42]);
+    lower = 0.42;
+  } else if (pose === Pose.Slump) {
+    stick = stickAt([7.6, -9.2, 14.4], [0, 1, 0.01], [1, 0, 0]);
+    lower = 0.6;
+  } else if (pose === Pose.Hug) {
+    const up: P3 = unit([-0.15, 0.4, 1]);
+    stick = stickAt(along([10.5, 6, 32], [up, -5]), up, [1, 0, 0]);
+  } else if (gait === Gait.Back && striding) {
+    // One hand, pushed out in front to keep the puck carrier wide.
+    stick = stickAt([11, -3, 17.9], [0.7, 0.2, -0.686]);
   } else if (free) {
     const hand: P3 = [7 - swing * 2.4, -6.4, 21.2];
     stick = stickAt(hand, [0.56, 0.3, -Math.sqrt(1 - 0.56 ** 2 - 0.3 ** 2)]);
     // Just clear of the ice.
     stick = stickAt(add(hand, 0, 0, 1.7 - stick.heel[2]), stick.dir);
   }
-  const loose = free && striding;
+  const loose = (free || gait === Gait.Back) && striding;
+  const high = pose === Pose.Cheer || pose === Pose.Hug;
   // The shoulder over the lower hand drops with it.
-  const dip = pose === Pose.Cheer || pose === Pose.Windup || loose ? 0 : 0.8;
+  const dip = high || sad || pose === Pose.Windup || pose === Pose.Rest || loose ? 0 : 0.8;
   const shoulder = (side: number): P3 => add(chest, side * Math.sin(twist) * 6, side * Math.cos(twist) * 6, 0.9 - side * dip);
   const [left, right] = [shoulder(-1), shoulder(1)];
   s.ball(left, 3.1, M.Sweater);
@@ -404,12 +483,15 @@ export function drawSkater(s: Mold, pose: number, free = false): void {
   // The lower hand slides up the shaft until the arm can reach it.
   while (lower > 0.2 && Math.hypot(...sub(along(stick.butt, [stick.dir, SHAFT * lower]), right)) > ARM * 1.96) lower -= 0.01;
   drawStick(s, stick);
-  if (pose === Pose.Cheer) {
+  if (high) {
     arm(s, right, along(stick.butt, [stick.dir, 5]), [0, 1, -0.2], stick.dir);
-    arm(s, left, [2, -10.5, 41], [0, -1, -0.2]);
+    arm(s, left, pose === Pose.Hug ? [11, -6, 32] : [2, -10.5, 41], [0, -1, -0.2]);
   } else {
     arm(s, left, along(stick.butt, [stick.dir, 1.8]), [-0.7, -1, 0.35], stick.dir);
-    if (loose) arm(s, right, add(right, 1.5 + swing * 7, 2.6 - Math.max(0, swing) * 4.4, -9.4 + Math.abs(swing) * 2), [-1, 0.7, -0.3]);
+    // The arm that isn't holding on is out for balance.
+    if (pose === Pose.Poke) arm(s, right, add(right, -7, 7.4, -7), [-0.6, 0.4, 0.6]);
+    else if (gait === Gait.Back && striding) arm(s, right, add(right, 5 + swing * 1.4, 5.4, -9.4), [-1, 0.8, -0.2]);
+    else if (loose) arm(s, right, add(right, 1.5 + swing * 7, 2.6 - Math.max(0, swing) * 4.4, -9.4 + Math.abs(swing) * 2), [-1, 0.7, -0.3]);
     else arm(s, right, along(stick.butt, [stick.dir, SHAFT * lower]), pose === Pose.Windup ? [-1, 0.6, 0.5] : [-0.5, 1, -0.2], stick.dir);
   }
 
@@ -420,15 +502,17 @@ export function drawSkater(s: Mold, pose: number, free = false): void {
     s.limb(collar(-1.8), collar(1.8), 1.15, 1.15, M.Trim);
   }
   s.limb(chest, head, 2.1, 2.1, M.Skin);
-  noggin(s, head, true, [0, 0, 1], HEAD);
+  noggin(s, head, true, sad ? [0.45, 0, 0.9] : [0, 0, 1], HEAD);
 }
 
 /** Knocked backwards, flat out, then up on one knee. */
 function drawFallen(s: Mold, pose: number, dressed: boolean): void {
   const air = pose === Pose.Tumble;
-  if (pose === Pose.Kneel) {
+  if (pose === Pose.Kneel || pose === Pose.Fist) {
+    // Getting up, or sliding on one knee after scoring.
+    const proud = pose === Pose.Fist;
     const hip: P3 = [-2.8, 0, 9.7];
-    const chest: P3 = [2.4, 0, 18.4];
+    const chest: P3 = proud ? [0, 0, 19.2] : [2.4, 0, 18.4];
     // One skate already under them, the other knee still down.
     leg(s, add(hip, 0, -3, 0), { at: [4, -4.5, 3] }, -1);
     const knee: P3 = [1.5, 4.2, 3];
@@ -436,11 +520,12 @@ function drawFallen(s: Mold, pose: number, dressed: boolean): void {
     shin(s, knee, [-6, 5, 3.8], [0, 0, -1]);
     boot(s, [-7.6, 5, 4.1], [-0.35, 0, -0.94], [0.94, 0, -0.35]);
     torso(s, hip, chest);
-    const stick = stickAt([3, 9, 11], [0.9, -0.12, -0.41]);
+    const up: P3 = unit([0.1, 0.62, 0.78]);
+    const stick = proud ? stickAt(along([2.6, 15.5, 27], [up, -5]), up, [1, 0, 0]) : stickAt([3, 9, 11], [0.9, -0.12, -0.41]);
     if (dressed) drawStick(s, stick);
-    arm(s, add(chest, 0, -6.6, 1), [8, -6.5, 10], [-0.3, -1, -0.3]);
-    arm(s, add(chest, 0, 6.6, 1), along(stick.butt, [stick.dir, 3]), [-0.3, 1, 0], stick.dir);
-    noggin(s, add(chest, 3.4, 0, 6.6), dressed, [0, 0, 1], HEAD);
+    arm(s, add(chest, 0, -6.6, 1), proud ? [7.4, -8, 26.4] : [8, -6.5, 10], proud ? [0.4, -0.5, -1] : [-0.3, -1, -0.3]);
+    arm(s, add(chest, 0, 6.6, 1), along(stick.butt, [stick.dir, proud ? 5 : 3]), [-0.3, 1, proud ? -0.4 : 0], stick.dir);
+    noggin(s, add(chest, proud ? 1.8 : 3.4, 0, proud ? 7.2 : 6.6), dressed, [0, 0, 1], HEAD);
     return;
   }
   // On the back, head away from the direction they were facing.
@@ -630,23 +715,26 @@ function blocker(s: Mold, hand: P3): void {
 }
 
 export function drawGoalie(s: Mold, pose: number): void {
-  const down = pose === Save.Butterfly ? 6 : pose === Save.Left || pose === Save.Right ? 4 : pose === Save.Hold ? 5 : 0;
+  const down = pose === Save.Butterfly ? 6 : pose === Save.Left || pose === Save.Right ? 4 : pose === Save.Hold || pose === Save.Beaten ? 5 : 0;
+  const [tall, sad] = [pose === Save.Tall, pose === Save.Beaten];
   const reach = pose === Save.Left ? -1 : pose === Save.Right ? 1 : 0;
   const step = pose === Save.Shuffle ? 1.5 : 0;
   const shift = reach * 3;
-  const hip: P3 = [-3.6, shift * 0.5, 16.8 - down];
-  const chest: P3 = [3.4, shift, 25.4 - down];
-  const head: P3 = [7, shift * 1.1, 32.4 - down];
+  // Out of the crouch while the puck is far away, and head down after a goal.
+  const hip: P3 = tall ? [-2.4, 0, 18.4] : [-3.6, shift * 0.5, 16.8 - down];
+  const chest: P3 = tall ? [2.4, 0, 27.4] : sad ? [4.6, 0, 19.4] : [3.4, shift, 25.4 - down];
+  const head: P3 = tall ? [4.8, 0, 35] : sad ? [10, 0, 24.6] : [7, shift * 1.1, 32.4 - down];
 
   for (const side of [-1, 1]) {
     // Crouched with the knees in, or down with the pads flat along the ice.
     let knee: P3 = [4.2, side * (5 + step), 12.2 - down * 0.4];
     let foot: P3 = [2.2, side * (8.2 + step * 1.6), 3];
     let turn = side * 0.25;
-    const flat = pose === Save.Butterfly || pose === Save.Hold || reach === side;
-    if (pose === Save.Butterfly || pose === Save.Hold) {
+    const kneeling = pose === Save.Butterfly || pose === Save.Hold || sad;
+    const flat = kneeling || reach === side;
+    if (kneeling) {
       knee = [4, side * 3.2, 4.6];
-      foot = [1.5, side * (pose === Save.Hold ? 12 : 15), 3.4];
+      foot = [1.5, side * (pose === Save.Butterfly ? 15 : 12), 3.4];
       turn = side * 1.3;
     } else if (reach === side) {
       knee = [4, side * 7, 5.5];
@@ -675,8 +763,8 @@ export function drawGoalie(s: Mold, pose: number): void {
 
   // Catching glove on one hand, blocker and stick on the other. The hand that
   // holds the stick stays at one height, so the blade is always flat on the ice.
-  const mitt: P3 = pose === Save.Left ? [7, -18, 17] : pose === Save.Hold ? [10, -1.5, 13] : [9, -12.5, 18 - down * 0.45];
-  const block: P3 = pose === Save.Right ? [7, 16.5, 16] : pose === Save.Hold ? [8.5, 8.5, 14] : [9, 11.5, 14];
+  const mitt: P3 = pose === Save.Left ? [7, -18, 17] : pose === Save.Hold ? [10, -1.5, 13] : sad ? [10, -10.5, 8] : tall ? [7.6, -12, 17] : [9, -12.5, 18 - down * 0.45];
+  const block: P3 = pose === Save.Right ? [7, 16.5, 16] : pose === Save.Hold ? [8.5, 8.5, 14] : tall ? [7, 11, 14] : [9, 11.5, 14];
   const dir = unit([0.22, -0.5, -0.95]);
   const heel = along(block, [dir, 15]);
   const catching = joint(left, mitt, ARM, ARM, [-0.4, -1, -0.5]);
@@ -691,7 +779,7 @@ export function drawGoalie(s: Mold, pose: number): void {
   goalieStick(s, along(block, [dir, -9]), block, heel, dir);
 
   s.limb(chest, head, 2.8, 2.8, M.Skin);
-  s.head = frame(head, [0, 0, 1], 1);
+  s.head = frame(head, sad ? [0.5, 0, 0.87] : [0, 0, 1], 1);
   if (!s.fine) {
     s.ball(head, 3.8, M.Helmet);
     s.ball(add(head, 1.6, 0, -1), 3.4, M.Face);

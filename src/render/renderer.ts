@@ -8,13 +8,13 @@ import type { Replay } from '../replay';
 import { isOvertime } from '../sim/match';
 import type { Fight, Match } from '../sim/match';
 import { CENTER_X, CENTER_Y, clamp, goalLineY, outward } from '../sim/rink';
-import { active } from '../sim/world';
+import { active, angleBetween } from '../sim/world';
 import type { GameEvent, Goalie, Input, Side, Skater, World } from '../sim/types';
 import { anySeat, lampY, LAMP } from './arena';
 import { Camera, dotsFor } from './camera';
 import { Effects } from './effects';
 import { handOf, Mood } from './outfit';
-import { BODY, Brawl, CARD, CARD_FOOT, CARRY, Pose, portrait, rgb, Save } from './figure';
+import { BODY, Brawl, CARD, CARD_FOOT, CARRY, Gait, Pose, portrait, rgb, Save } from './figure';
 import { layoutFor, TOP_BAR } from './layout';
 import type { Insets, Layout, Rect } from './layout';
 import { logo } from './logo';
@@ -100,6 +100,8 @@ export class Renderer {
   private readonly gains: { speed: number; rate: number }[] = [];
   /** How each skater is leaning into a turn, and their last speed. */
   private readonly leans: { x: number; y: number; vx: number; vy: number }[] = [];
+  /** How each skater's body is placed: turned away from `facing`, moved over beside the puck, and crossing over (-1 left, 1 right). */
+  private readonly sets: { turn: number; over: number; back: boolean; cross: number; doubt: number; swing: number; passing: boolean }[] = [];
   private clock = 0;
   /** Keeps menus moving while the game itself is paused. */
   private menuClock = 0;
@@ -242,7 +244,7 @@ export class Renderer {
   reset(): void {
     this.goalFlash = this.cheer = this.shake = this.wiping = 0;
     this.lastPhase = '';
-    this.leans.length = 0;
+    this.leans.length = this.sets.length = 0;
     this.stage.resurface();
     this.cam.cut();
   }
@@ -384,7 +386,7 @@ export class Renderer {
     this.film = film;
     this.popped = false;
     this.cheer = this.goalFlash = this.shake = 0;
-    this.leans.length = 0;
+    this.leans.length = this.sets.length = 0;
     this.aimed.tall = 0;
     this.effects.clear();
     this.cam.cut();
@@ -592,15 +594,39 @@ export class Renderer {
       // In a fight, the fighters are drawn apart, and nobody blocks the view.
       if (f && at && (f.who.includes(i) || (p.y > at.y - 12 && Math.abs(p.x - at.x) < 70))) return;
       const upright = s.down <= 0;
-      const pose = this.poseOf(w, s, i, dt);
+      const set = (this.sets[i] ??= { turn: 0, over: 0, back: false, cross: 0, doubt: 0, swing: 0, passing: false });
+      // Speeding up sideways is a turn, with one skate crossing over the other.
+      const aside = Math.cos(s.facing) * lean.y - Math.sin(s.facing) * lean.x;
+      const giving = this.backing(w, s, puck, set.back) && !control.includes(i);
+      const cross = !giving && Math.hypot(s.vx, s.vy) > 90 && Math.abs(aside) > (set.cross ? 0.05 : 0.12) ? Math.sign(aside) : 0;
+      // They commit to it, rather than changing their feet at every twitch.
+      set.doubt = giving === set.back && cross === set.cross ? 0 : set.doubt + dt;
+      const busy = !upright || w.puck.owner === i || w.puck.passTo === i || s.burst > 0 || s.swing > 0 || w.phase !== 'play';
+      if (set.doubt > (set.back || set.cross ? 0.22 : 0.07) || (busy && set.back)) {
+        [set.back, set.cross] = [giving, cross];
+        set.doubt = 0;
+      }
+      const { back } = set;
+      const want = back ? angleBetween(s.facing, Math.atan2(puck.y - p.y, puck.x - p.x)) : 0;
+      set.turn += angleBetween(set.turn, want) * (1 - Math.exp((back ? -9 : -16) * dt));
+      if (!back && Math.abs(set.turn) < 0.03) set.turn = 0;
+      // The same swing is for shots and passes.
+      if (s.swing > set.swing) set.passing = !w.puck.shot && w.phase === 'play';
+      set.swing = s.swing;
+      const pose = this.poseOf(w, s, i, dt, back, set.passing);
       const hand = handOf(this.kits[s.side], i % 3);
-      const mood = pose === Pose.Cheer ? Mood.Shout : !upright ? Mood.Hurt : pose === Pose.Burst || (pose >= Pose.Windup && pose <= Pose.Follow) ? Mood.Grit : Mood.Calm;
-      // Beside the line of the puck, so that the blade is behind it.
-      const over = upright && pose !== Pose.Cheer ? hand * CARRY * BODY : 0;
+      const mood = pose === Pose.Cheer || pose === Pose.Fist || pose === Pose.Hug ? Mood.Shout : !upright ? Mood.Hurt : pose === Pose.Burst || (pose >= Pose.Windup && pose <= Pose.Follow) || pose === Pose.Poke ? Mood.Grit : Mood.Calm;
+      // Beside the line of the puck, so that the blade is behind it. Nobody jumps there between poses.
+      const over = pose < Pose.Cheer || (pose >= Pose.Stop && pose <= Pose.Poke) ? hand * CARRY * BODY : 0;
+      set.over += (over - set.over) * (1 - Math.exp(-14 * dt));
+      if (Math.abs(over - set.over) < 0.2) set.over = over;
       // Away from the puck, at speed, they let go with the lower hand to swing that arm.
       const free = w.puck.owner !== i && w.puck.passTo !== i && Math.hypot(s.vx, s.vy) > 75;
-      const [x, y] = [p.x + Math.sin(s.facing) * over, p.y - Math.cos(s.facing) * over];
-      stage.add(figures.skater(pose, free), s.side, i % 3, x, y, 0, s.facing, { leanX: upright ? lean.x : 0, leanY: upright ? lean.y : 0, size: BODY, mood, hand });
+      // Left-handers are mirrored, and so are their turns.
+      const gait = back ? Gait.Back : set.cross ? (set.cross * hand < 0 ? Gait.Left : Gait.Right) : free ? Gait.Free : Gait.Both;
+      const look = s.facing + set.turn;
+      const [x, y] = [p.x + Math.sin(look) * set.over, p.y - Math.cos(look) * set.over];
+      stage.add(figures.skater(pose, gait), s.side, i % 3, x, y, 0, look, { leanX: upright ? lean.x : 0, leanY: upright ? lean.y : 0, size: BODY, mood, hand });
       const lining = m && m.people[s.side] && (w.phase === 'lineup' || w.phase === 'drop');
       if (lining && control[s.side] !== i) marks.star(x, y, 19, unit(positionOf(s.side, i) === 'L' ? C.gold : C.red));
       if (control[s.side] === i && active(s) && !this.menus && !f) {
@@ -612,7 +638,7 @@ export class Renderer {
     if (ending) return;
     w.goalies.forEach((q, i) => {
       const p = guards[i]!;
-      const [angle, pose] = this.goaliePose(q, p, puck);
+      const [angle, pose] = this.goaliePose(w, q, p, puck);
       stage.add(figures.goalie(pose), q.side, 3, p.x, p.y, 0, angle, { size: 1.05 });
     });
     if (f && at) this.addFight(f, at);
@@ -674,7 +700,19 @@ export class Renderer {
     }
   }
 
-  private poseOf(w: World, s: Skater, index: number, dt: number): number {
+  /** Whether a computer player is giving ground in front of the puck, and should watch it and skate backwards. */
+  private backing(w: World, s: Skater, puck: Spot, already: boolean): boolean {
+    const { owner, passTo } = w.puck;
+    const holder = owner >= 0 ? owner : passTo;
+    if (w.phase !== 'play' || holder < 0 || w.skaters[holder]!.side === s.side) return false;
+    if (s.down > 0 || s.out > 0 || s.burst > 0 || s.swing > 0) return false;
+    const [dx, dy, speed] = [puck.x - s.x, puck.y - s.y, Math.hypot(s.vx, s.vy)];
+    const d = Math.hypot(dx, dy);
+    if (d < 34 || d > 300 || speed < 25) return false;
+    return s.vx * dx + s.vy * dy < (already ? 0 : -0.35) * speed * d;
+  }
+
+  private poseOf(w: World, s: Skater, index: number, dt: number, back: boolean, passing: boolean): number {
     const speed = Math.hypot(s.vx, s.vy);
     // Longer, slower strides than running: about two pushes a second each side at full speed.
     const stride = (this.strides[index] = ((this.strides[index] ?? index * 1.7) + dt * (3.2 + speed * 0.035)) % 6);
@@ -684,33 +722,49 @@ export class Renderer {
       gain.speed = speed;
     }
     if (s.down > 0) return s.down > 0.95 ? Pose.Tumble : s.down > 0.3 ? Pose.Flat : Pose.Kneel;
-    if (s.out > 0) return Pose.Glide;
-    if (w.phase === 'goal' && s.side === this.scored) return Pose.Cheer;
+    if (s.out > 0) return Pose.Rest;
+    if (w.phase === 'goal' && s.side === this.scored) return this.joy(w, s, index);
     // The game is over: the winners celebrate and the others stand and watch.
-    if (w.phase === 'over') return w.score[s.side] > w.score[s.side === 0 ? 1 : 0] ? Pose.Cheer : Pose.Glide;
-    if (s.swing > 0) return s.swing > 0.14 ? Pose.Shoot : Pose.Follow;
+    const beaten = w.phase === 'goal' || (w.phase === 'over' && w.score[s.side] < w.score[s.side === 0 ? 1 : 0]);
+    if (beaten && speed < 70) return index % 3 === 1 ? Pose.Rest : Pose.Slump;
+    if (w.phase === 'over') return Pose.Cheer;
+    if (w.phase === 'break') return Pose.Rest;
+    if (s.swing > 0) return passing ? Pose.Pass : s.swing > 0.14 ? Pose.Shoot : Pose.Follow;
     if (s.charge > SHOT.tapTime || s.ready > 0) return Pose.Windup;
     if (s.burst > 0) return Pose.Burst;
+    if (s.poke > 0 && w.puck.owner !== index) return Pose.Poke;
     if ((w.phase === 'lineup' || w.phase === 'drop') && Math.abs(s.x - CENTER_X) < 10) return Pose.Draw;
+    if (back) return stride;
     // Turned against the slide: a hockey stop, skates sideways.
     if (speed > 55 && s.vx * Math.cos(s.facing) + s.vy * Math.sin(s.facing) < -0.3 * speed) return Pose.Stop;
     // Nobody pushes while they are slowing down.
     return speed < 24 || gain.rate < -70 ? Pose.Glide : stride;
   }
 
-  private goaliePose(q: Goalie, at: Spot, puck: Spot): [angle: number, pose: number] {
+  /** Scorers slide on one knee every other goal, or throw their arms up. Teammates come in to hug them. */
+  private joy(w: World, s: Skater, index: number): number {
+    const hero = w.skaters[w.goal.by];
+    if (s === hero) return (w.score[0] + w.score[1]) % 2 && (this.film || w.phaseTime > 0.7) ? Pose.Fist : Pose.Cheer;
+    return hero && hero.side === s.side && Math.hypot(hero.x - s.x, hero.y - s.y) < 32 && index !== w.goal.by ? Pose.Hug : Pose.Cheer;
+  }
+
+  private goaliePose(w: World, q: Goalie, at: Spot, puck: Spot): [angle: number, pose: number] {
     const out = outward(q.side);
     // Square up to the puck, but never turn towards the net.
     const angle = Math.atan2(Math.max(20, (puck.y - at.y) * out) * out, puck.x - at.x);
     // Which way the puck, or the goalie, is going as the goalie sees it.
     const right = -Math.sin(angle);
+    if (w.phase === 'goal' && q.side !== this.scored) return [angle, Save.Beaten];
     if (q.holding > 0) return [angle, Save.Hold];
     if (q.saving > 0) {
       const wide = (puck.x - at.x) * right;
       return [angle, Math.abs(wide) < 6 ? Save.Butterfly : wide > 0 ? Save.Right : Save.Left];
     }
     if (Math.abs(q.vx) > 80) return [angle, q.vx * right > 0 ? Save.Right : Save.Left];
-    return [angle, Math.abs(q.vx) > 12 && Math.floor(this.clock * 8) % 2 ? Save.Shuffle : Save.Ready];
+    // Stands up to rest while the play is at the other end.
+    if (Math.abs(puck.y - at.y) > 420 || w.phase === 'break' || w.phase === 'over') return [angle, Save.Tall];
+    // One step for so much ice covered, not for so much time.
+    return [angle, Math.abs(q.vx) > 12 && Math.floor(at.x / 5) % 2 ? Save.Shuffle : Save.Ready];
   }
 
   /** Shows which part of the net a shot would be aimed at. */
