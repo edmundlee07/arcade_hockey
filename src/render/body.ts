@@ -14,9 +14,9 @@ export const Gait = { Both: 0, Free: 1, Left: 2, Right: 3, Back: 4 } as const;
 export const Brawl = { Guard: 0, Left: 1, Right: 2, Hurt: 3, Beaten: 4, Win: 5 } as const;
 export const Save = { Ready: 0, Shuffle: 1, Butterfly: 2, Left: 3, Right: 4, Hold: 5, Tall: 6, Beaten: 7 } as const;
 
-/** `Sweater` and `Face` are painted from a picture. The rest are plain colours. */
-export enum M { None, Jersey, Trim, Pants, Helmet, Skin, Glove, Wood, Skate, Steel, Pad, Tape, Hair, Sweater, Face, Third, White }
-export const MATERIALS = 17;
+/** `Sweater` and `Face` are painted from a picture, and `Visor` is see-through. The rest are plain colours. */
+export enum M { None, Jersey, Trim, Pants, Helmet, Skin, Glove, Wood, Skate, Steel, Pad, Tape, Hair, Sweater, Face, Third, White, Visor }
+export const MATERIALS = 18;
 
 export type P3 = readonly [f: number, r: number, up: number];
 type Band = readonly [from: number, to: number, M];
@@ -179,17 +179,18 @@ function grip(s: Mold, hand: P3, elbow: P3, shaft: P3): void {
 function arm(s: Mold, shoulder: P3, hand: P3, pole: P3, shaft?: P3): void {
   const elbow = joint(shoulder, hand, ARM, ARM, pole);
   // A loose sleeve over shoulder and elbow pads.
-  s.limb(shoulder, elbow, 2.8, 2.35, M.Jersey);
-  s.ball(elbow, 2.5, M.Jersey);
-  s.limb(elbow, mix(elbow, hand, 0.72), 2.3, 1.95, M.Jersey, ...stripes(s, 0.14, 0.62));
+  s.limb(shoulder, elbow, 2.7, 2.3, M.Jersey);
+  // Loose cloth hangs below the elbow.
+  s.ball(add(elbow, 0, 0, -0.25), 2.45, M.Jersey);
+  s.limb(elbow, mix(elbow, hand, 0.68), 2.3, 1.8, M.Jersey, ...stripes(s, 0.14, 0.62));
   if (!s.fine) {
     s.ball(hand, 2.35, M.Glove);
     return;
   }
   // The cuff of the glove, in two padded rolls with an edge.
-  s.limb(mix(elbow, hand, 0.6), mix(elbow, hand, 0.63), 2.3, 2.3, M.Third);
-  s.limb(mix(elbow, hand, 0.66), mix(elbow, hand, 0.74), 2.35, 2.3, M.Glove);
-  s.limb(mix(elbow, hand, 0.82), mix(elbow, hand, 0.9), 2.1, 2, M.Glove);
+  s.limb(mix(elbow, hand, 0.6), mix(elbow, hand, 0.63), 2.25, 2.25, M.Third);
+  s.limb(mix(elbow, hand, 0.66), mix(elbow, hand, 0.78), 2.3, 2, M.Glove);
+  s.limb(mix(elbow, hand, 0.8), mix(elbow, hand, 0.92), 1.75, 1.85, M.Glove);
   if (shaft) grip(s, hand, elbow, shaft);
   else fist(s, hand, elbow, 2.4, M.Glove);
 }
@@ -197,17 +198,17 @@ function arm(s: Mold, shoulder: P3, hand: P3, pole: P3, shaft?: P3): void {
 /** A boot, holder and blade. `foot` is the middle of the boot, `toe` the way it points, and `up` towards the shin. */
 function boot(s: Mold, foot: P3, toe: P3, up: P3): void {
   const at = (t: number, u: number, r = 0): P3 => along(foot, [toe, t], [up, u], [cross(up, toe), r]);
-  s.limb(at(-2, 0.1), at(2.7, -0.15), 1.6, 1.3, M.Skate);
-  s.limb(at(-1.6, 0.8), at(-1.3, 3.4), 1.75, 1.6, M.Skate);
+  s.limb(at(-1.9, 0), at(2.5, -0.3), 1.45, 1.15, M.Skate);
+  s.limb(at(-1.5, 0.7), at(-1.25, 2.9), 1.6, 1.45, M.Skate);
   if (!s.fine) {
     s.limb(at(-3.1, -2.2), at(3.7, -2.2), 0.6, 0.6, M.Steel);
     return;
   }
   // A hard toe cap, a guard up the back of the ankle, and a felt tongue.
-  s.ball(at(3, -0.2), 1.35, M.Skate);
-  s.limb(at(-2.7, 1.6), at(-2.9, 4.4), 0.8, 0.65, M.Skate);
-  s.limb(at(0.3, 1.5), at(0, 4), 0.95, 0.85, M.White);
-  for (let i = 0; i < 5; i++) s.limb(at(2 - i * 0.42, 1.25 + i * 0.5, -0.85), at(2 - i * 0.42, 1.25 + i * 0.5, 0.85), 0.26, 0.26, M.White);
+  s.ball(at(2.75, -0.35), 1.2, M.Skate);
+  s.limb(at(-2.5, 1.4), at(-2.65, 3.9), 0.72, 0.55, M.Skate);
+  s.limb(at(0.15, 1.3), at(-0.1, 3.5), 0.85, 0.75, M.White);
+  for (let i = 0; i < 5; i++) s.limb(at(1.85 - i * 0.42, 0.95 + i * 0.48, -0.75), at(1.85 - i * 0.42, 0.95 + i * 0.48, 0.75), 0.25, 0.25, M.White);
   // The white holder stands on two posts, with the steel set into it.
   for (const t of [-1.9, 2.2]) s.limb(at(t, -1.1), at(t * 1.1, -1.8), 0.85, 0.65, M.White);
   s.limb(at(-3, -2), at(3.3, -2), 0.45, 0.45, M.White);
@@ -233,13 +234,17 @@ function leg(s: Mold, socket: P3, { at: foot, turn = 0, tip = 0 }: Foot, side: n
 /** Padded shorts that stop above the knee, with a stripe down the outside. */
 function shorts(s: Mold, socket: P3, knee: P3, side: number): void {
   const hem = mix(socket, knee, 0.74);
-  s.limb(socket, hem, 3.7, 3.2, M.Pants);
+  s.limb(socket, hem, 3.7, 3.4, M.Pants);
   if (s.fine) {
     s.limb(add(socket, 0, side * 2.8, 0), add(hem, 0, side * 2.3, 0), 1.15, 1.1, M.Trim);
-    s.limb(mix(socket, knee, 0.76), mix(socket, knee, 0.8), 2.95, 2.9, M.Third);
+    s.limb(mix(socket, knee, 0.76), mix(socket, knee, 0.8), 3.15, 3.1, M.Third);
   }
   s.limb(hem, knee, 2.4, 2.4, M.Jersey);
 }
+
+/** The bands of a limb that fall on one part of it. */
+const halves = (bands: readonly Band[], from: number, to: number): Band[] =>
+  bands.map(([a, b, m]) => [(a - from) / (to - from), (b - from) / (to - from), m]);
 
 /** A hard knee cup and a flat shin guard, both under the sock, over a narrower calf. `toe` is the way they face. */
 function shin(s: Mold, knee: P3, ankle: P3, toe: P3): void {
@@ -247,16 +252,19 @@ function shin(s: Mold, knee: P3, ankle: P3, toe: P3): void {
   const off = toe[0] * down[0] + toe[1] * down[1] + toe[2] * down[2];
   const front = unit(along(toe, [down, -off]));
   const bands = stripes(s, 0.3, 0.7);
-  s.limb(knee, ankle, 2.2, 1.6, M.Jersey, ...bands);
+  s.limb(knee, ankle, 2.15, 1.45, M.Jersey, ...bands);
   if (!s.fine) {
     s.ball(along(knee, [front, 0.8]), 2.4, M.Jersey);
     return;
   }
-  s.ball(along(knee, [front, 1.1], [down, -0.3]), 2.2, M.Jersey);
-  s.ball(along(knee, [front, 1.2], [down, 1]), 2.1, M.Jersey);
+  s.ball(along(knee, [front, 0.75], [down, -0.2]), 2.1, M.Jersey);
+  s.ball(along(knee, [front, 0.95], [down, 1.1]), 2.05, M.Jersey);
   const across = cross(front, down);
   for (const r of [-0.85, 0.85]) {
-    s.limb(along(knee, [front, 0.9], [across, r]), along(ankle, [front, 0.6], [across, r * 0.7], [down, -0.8]), 1.7, 1.3, M.Jersey, ...bands);
+    // Widest at the calf, then in to the ankle.
+    const calf = along(mix(knee, ankle, 0.42), [front, 0.6], [across, r]);
+    s.limb(along(knee, [front, 0.8], [across, r]), calf, 1.7, 1.75, M.Jersey, ...halves(bands, 0, 0.42));
+    s.limb(calf, along(ankle, [front, 0.45], [across, r * 0.6], [down, -0.8]), 1.75, 1.05, M.Jersey, ...halves(bands, 0.42, 1));
   }
   // Tape round the top of the pad, to keep it in place.
   for (const t of [0.2]) s.limb(along(mix(knee, ankle, t), [front, 0.45]), along(mix(knee, ankle, t + 0.03), [front, 0.45]), 2.4 - t * 0.55, 2.4 - t * 0.55, M.White);
@@ -326,8 +334,10 @@ function carve(t: number, side: number): Foot {
 
 /** How long the back is, from the hips to between the shoulders. */
 const BACK = 12;
-/** Heads are small next to padded shoulders: less than a third as wide. */
-const HEAD = 0.8;
+/** A grown-up is a little over six heads tall in skates and a helmet. */
+const HEAD = 0.69;
+/** Without a helmet, in a fight. */
+const BARE = 0.82;
 
 /**
  * A skater. The basic stance is the one coaches teach: skates under the
@@ -423,14 +433,15 @@ export function drawSkater(s: Mold, pose: number, gait: number = Gait.Both): voi
   const way = (square + (striding || pose === Pose.Glide ? 0 : twist)) / 2;
   const chest = add(hip, Math.sin(bend) * BACK * Math.cos(way), -Math.sin(bend) * BACK * Math.sin(way), Math.cos(bend) * BACK);
   const sad = pose === Pose.Slump;
-  const head: P3 = add(chest, (sad ? 3 : 1.5) + 2.4 * Math.sin(bend), 0, (sad ? 5 : 7.2) - 1.1 * Math.sin(bend));
+  const head: P3 = add(chest, (sad ? 3 : 1.5) + 2.4 * Math.sin(bend), 0, (sad ? 5 : 7.3) - 1.1 * Math.sin(bend));
   const across = (r: number): P3 => add(hip, r * Math.sin(square), r * Math.cos(square), 0);
   leg(s, add(across(-2.8), 0, 0, -1), feet[0], -1);
   leg(s, add(across(2.8), 0, 0, -1), feet[1], 1);
 
   // The seat of the shorts, then a sweater that widens to the shoulder pads.
   for (let r = -2.6; r <= 2.6; r += 1.3) s.ball(across(r), 3.7, M.Pants);
-  trunk(s, add(mix(hip, chest, 0.16), 0, 0, 0.9), chest, 2.6, 4.7, 3.7, 3.8, 1, twist);
+  // It hangs loose, to below the hips.
+  trunk(s, add(mix(hip, chest, 0.06), 0, 0, 0.5), chest, 2.95, 3.7, 3.7, 3.6, 1, twist);
   const reach = STICK.reach / BODY;
   const puck: P3 = [reach, CARRY, 0];
   /** How far down the shaft the lower hand is. */
@@ -485,10 +496,9 @@ export function drawSkater(s: Mold, pose: number, gait: number = Gait.Both): voi
   const high = pose === Pose.Cheer || pose === Pose.Hug;
   // The shoulder over the lower hand drops with it.
   const dip = high || sad || pose === Pose.Windup || pose === Pose.Rest || pose === Pose.Stand || loose ? 0 : 0.8;
-  const shoulder = (side: number): P3 => add(chest, side * Math.sin(twist) * 6, side * Math.cos(twist) * 6, 0.9 - side * dip);
+  const shoulder = (side: number): P3 => add(chest, side * Math.sin(twist) * 5.5, side * Math.cos(twist) * 5.5, 0.2 - side * dip);
   const [left, right] = [shoulder(-1), shoulder(1)];
-  s.ball(left, 3.1, M.Sweater);
-  s.ball(right, 3.1, M.Sweater);
+  slopes(s, chest, left, right, 2.85);
   // The lower hand slides up the shaft until the arm can reach it.
   while (lower > 0.2 && Math.hypot(...sub(along(stick.butt, [stick.dir, SHAFT * lower]), right)) > ARM * 1.96) lower -= 0.01;
   drawStick(s, stick);
@@ -505,12 +515,9 @@ export function drawSkater(s: Mold, pose: number, gait: number = Gait.Both): voi
   }
 
   // A collar, then the neck.
-  for (let r = -4; r <= 4; r += s.fine ? 0.8 : 1.3) s.ball(add(chest, 0.4 + r * Math.sin(twist), r * Math.cos(twist), s.fine ? 1.5 : 2.4), 2.3, s.fine ? M.Sweater : M.Trim);
-  if (s.fine) {
-    const collar = (r: number): P3 => add(chest, 1.7 + r * Math.sin(twist), r * Math.cos(twist), 3.1);
-    s.limb(collar(-1.8), collar(1.8), 1.15, 1.15, M.Trim);
-  }
-  s.limb(chest, head, 2.1, 2.1, M.Skin);
+  if (s.fine) collar(s, chest, twist);
+  else for (let r = -2.6; r <= 2.6; r += 1.3) s.ball(add(chest, 0.4 + r * Math.sin(twist), r * Math.cos(twist), 2.4), 2.1, M.Trim);
+  neck(s, chest, head, 1.75);
   noggin(s, head, true, sad ? [0.45, 0, 0.9] : [0, 0, 1], HEAD);
 }
 
@@ -558,14 +565,36 @@ function drawFallen(s: Mold, pose: number, dressed: boolean): void {
   arm(s, add(chest, 0, -6.4, 0), air ? [-9, -18, 24] : [-14, -18, 2.6], [0.4, -1, 0]);
   if (dressed) arm(s, add(chest, 0, 6.4, 0), along(stick.butt, [stick.dir, 4]), [0.6, 1, 0], stick.dir);
   else arm(s, add(chest, 0, 6.4, 0), [-6, 18, 2.6], [0.4, 1, 0]);
-  noggin(s, add(chest, -6.6, 0, air ? 3.2 : 0.2), dressed, air ? [-0.9, 0, 0.45] : [-1, 0, 0.12], dressed ? HEAD : 0.95);
+  noggin(s, add(chest, -6.6, 0, air ? 3.2 : 0.2), dressed, air ? [-0.9, 0, 0.45] : [-1, 0, 0.12], dressed ? HEAD : BARE);
+}
+
+/** Shoulder pads under the sweater, sloping down from the neck. */
+function slopes(s: Mold, chest: P3, left: P3, right: P3, size: number): void {
+  for (const shoulder of [left, right]) {
+    s.ball(shoulder, size, M.Sweater);
+    s.limb(shoulder, mix(shoulder, add(chest, 0, 0, 2.6), 0.72), size, size * 0.72, M.Sweater);
+  }
+}
+
+/** A ribbed collar, lying round the base of the neck and lower in front. */
+function collar(s: Mold, chest: P3, twist: number): void {
+  for (let a = 0; a < Math.PI * 2; a += 0.15) {
+    const [f, r] = [Math.cos(a) * 1.95, Math.sin(a) * 2.25];
+    s.ball(add(chest, 0.3 + f * Math.cos(twist) + r * Math.sin(twist), r * Math.cos(twist) - f * Math.sin(twist), 3.45 - Math.cos(a) * 0.7), 0.52, M.Trim);
+  }
+}
+
+/** Up into the back of the jaw, wider at the bottom. Close together, so it has no ridges. */
+function neck(s: Mold, chest: P3, head: P3, size: number): void {
+  const [from, to] = [add(chest, 0.3, 0, 1.6), add(head, -0.7, 0, -1.4)];
+  const n = s.fine ? 14 : 4;
+  for (let i = 0; i <= n; i++) s.ball(mix(from, to, i / n), size * (1.08 - (i / n) * 0.12), M.Skin);
 }
 
 function torso(s: Mold, hip: P3, chest: P3): void {
   for (let r = -3; r <= 3; r += 1.5) s.ball(add(hip, 0, r, 0), 4.1, M.Pants);
-  trunk(s, add(mix(hip, chest, 0.15), 0, 0, 0.4), add(chest, 0, 0, 0.4), 3.2, 5.2, 4, 4.3);
-  s.ball(add(chest, 0, -6.6, 0.6), 3.5, M.Sweater);
-  s.ball(add(chest, 0, 6.6, 0.6), 3.5, M.Sweater);
+  trunk(s, add(mix(hip, chest, 0.06), 0, 0, 0.4), add(chest, 0, 0, 0.4), 3.1, 3.9, 3.9, 3.8);
+  slopes(s, chest, add(chest, 0, -5.8, 0.3), add(chest, 0, 5.8, 0.3), 2.95);
 }
 
 /** A head, `up` being the way it points. The picture of the face is lined up with it. */
@@ -575,87 +604,86 @@ function noggin(s: Mold, head: P3, helmet: boolean, up: P3 = [0, 0, 1], k = 1): 
   const at = (f: number, r: number, u: number): P3 => add(head, (f * uu + u * uf) * k, r * k, (u * uu - f * uf) * k);
   const ball = (f: number, r: number, u: number, size: number, m: M) => s.ball(at(f, r, u), size * k, m);
   if (!s.fine) {
-    ball(1.5, 0, -1.4, 2.8, M.Face);
-    ball(0, 0, 0.7, 3.4, helmet ? M.Helmet : M.Hair);
-    ball(-1.3, 0, -0.2, 3.2, helmet ? M.Helmet : M.Hair);
+    ball(1.3, 0, -1.7, 2.75, M.Face);
+    ball(0, 0, 0.9, 3.4, helmet ? M.Helmet : M.Hair);
+    ball(-1.3, 0, 0, 3.2, helmet ? M.Helmet : M.Hair);
     return;
   }
-  // Skull, brow, cheekbones, a jaw that narrows to the chin, a nose and ears.
-  ball(0, 0, 0.5, 3.35, M.Face);
-  ball(0.75, 0, -0.9, 2.85, M.Face);
-  ball(1, 0, -2.3, 2.35, M.Face);
+  // A long oval: skull, brow, cheekbones, and a jaw that comes in to the chin.
+  ball(-0.4, 0, 0.9, 3, M.Face);
+  ball(0.45, 0, -0.9, 2.62, M.Face);
+  ball(0.85, 0, -2.55, 2.05, M.Face);
+  s.limb(at(2.2, -1.2, 0.3), at(2.2, 1.2, 0.3), 0.8 * k, 0.8 * k, M.Face);
   for (const side of [-1, 1]) {
-    ball(1.8, side * 1.25, 0.3, 1.35, M.Face);
-    ball(1.6, side * 1.4, -1.25, 1.5, M.Face);
-    ball(0.7, side * 1.25, -2.9, 1.5, M.Face);
-    // An ear, with a lobe and a hollow.
-    ball(-0.2, side * 3.2, -0.3, 0.72, M.Skin);
-    ball(-0.35, side * 3.3, -0.8, 0.62, M.Skin);
-    ball(0, side * 3.1, -1.4, 0.5, M.Skin);
+    ball(1.25, side * 1.35, -1.05, 1.36, M.Face);
+    s.limb(at(-0.2, side * 1.62, -2.1), at(1.75, side * 0.5, -3.95), 1.02 * k, 0.92 * k, M.Face);
+    // Ears lie close to the head.
+    s.limb(at(-0.55, side * 2.85, -0.1), at(-0.25, side * 2.65, -1.55), 0.5 * k, 0.34 * k, M.Skin);
   }
-  ball(1.6, 0, -3.4, 1.4, M.Face);
-  for (const side of [-1, 1]) ball(1.25, side * 0.8, -3.2, 1.5, M.Face);
-  ball(2.35, 0, -2.45, 1.15, M.Face);
-  s.limb(at(3.05, 0, 0.35), at(3.75, 0, -1.05), 0.36 * k, 0.55 * k, M.Face);
-  for (const side of [-1, 1]) ball(3.25, side * 0.55, -1.2, 0.42, M.Face);
+  ball(1.9, 0, -2.95, 1.3, M.Face);
+  ball(2.05, 0, -4, 0.92, M.Face);
+  // A straight nose, with the nostrils tucked in under the tip.
+  s.limb(at(2.75, 0, 0.1), at(3.4, 0, -1.7), 0.36 * k, 0.45 * k, M.Face);
+  for (const side of [-1, 1]) ball(3.05, side * 0.42, -1.9, 0.35, M.Face);
   if (!helmet) {
-    // A thick head of hair, untidy from the scrap.
-    ball(-0.6, 0, 1.7, 3.45, M.Hair);
-    ball(-1.5, 0, -0.2, 3.3, M.Hair);
-    ball(-1.4, 0, -2, 2.4, M.Hair);
-    for (const [f, r, u, size] of [[1.9, -1.5, 3.1, 1.3], [2.2, 0.3, 3.3, 1.3], [1.7, 1.8, 3, 1.2], [0, -2.4, 3.2, 1.5], [-0.6, 2, 3.6, 1.6], [-0.4, 0, 4.3, 1.5], [-3, 1, 1.8, 1.6], [-3, -1.2, 2.2, 1.6], [-3, 0, -2.8, 1.5]] as const) ball(f, r, u, size, M.Hair);
+    // Short hair with some height to it, untidy from the scrap.
+    ball(-0.7, 0, 1.75, 3.12, M.Hair);
+    ball(-1.3, 0, 0.3, 2.95, M.Hair);
+    ball(-1.3, 0, -1.4, 2.35, M.Hair);
+    for (const [f, r, u, size] of [[1.3, -1.4, 2.95, 0.85], [1.6, 0.1, 3.15, 0.85], [1.3, 1.4, 2.9, 0.8], [0.1, -1.5, 3.6, 0.95], [0, 1.1, 3.85, 0.95], [-1.4, -0.4, 3.8, 1.1]] as const) ball(f, r, u, size, M.Hair);
     return;
   }
-  // Hair at the back, below a shell that sits just above the eyebrows.
-  ball(-1.9, 0, -1.9, 2.05, M.Hair);
-  ball(-0.3, 0, 2.15, 3.6, M.Helmet);
-  ball(-1.5, 0, 1.2, 3.6, M.Helmet);
-  ball(-1.9, 0, -0.2, 2.9, M.Helmet);
+  // Hair at the back of the neck, below the shell.
+  ball(-1.5, 0, -1.9, 1.95, M.Hair);
+  // The shell: longer than it is wide, flat on top, and deeper at the back.
+  ball(-0.35, 0, 2, 3.4, M.Helmet);
+  ball(-1.25, 0, 1.5, 3.4, M.Helmet);
+  ball(-1.6, 0, 0.1, 2.95, M.Helmet);
   for (const side of [-1, 1]) {
-    // Flat sides coming down in front of the ears and round behind them.
-    ball(-0.5, side * 1.75, 1.6, 2.1, M.Helmet);
-    ball(0.55, side * 2.65, 0.75, 0.85, M.Helmet);
-    ball(-1.7, side * 2.35, -0.2, 1.3, M.Helmet);
-    // Two rows of long air holes, let into the shell.
-    for (const f of [1.7, 1.4, 1.1, 0.2, -0.1, -0.4, -1.5, -1.8, -2.1]) {
-      const top = Math.max(2.15 + Math.sqrt(12.96 - (f + 0.3) ** 2 - 1.3), 1.2 + Math.sqrt(12.96 - (f + 1.5) ** 2 - 1.3));
-      ball(f, side * 1.14, top - 0.2, 0.3, M.Tape);
-    }
-    // Straps from both sides of the ear to a cup under the chin.
-    s.limb(at(0.7, side * 3, -0.1), at(1.1, side * 1.9, -3.7), 0.24 * k, 0.24 * k, M.Tape);
-    s.limb(at(1.1, side * 1.9, -3.7), at(1.5, 0, -4.9), 0.26 * k, 0.26 * k, M.Tape);
+    // Sides that come down over the temples and round behind the ears.
+    ball(-0.4, side * 1.5, 1.5, 2.15, M.Helmet);
+    s.limb(at(0.75, side * 2.65, 1.1), at(0.35, side * 2.85, -0.35), 0.72 * k, 0.5 * k, M.Helmet);
+    s.limb(at(0.35, side * 2.85, -0.35), at(-1.5, side * 2.5, -0.9), 0.42 * k, 0.6 * k, M.Helmet);
+    // A raised rib along the top, and two long air holes beside it.
+    s.limb(at(1.6, side * 0.95, 4.35), at(-2.6, side * 1.05, 4.2), 0.55 * k, 0.6 * k, M.Helmet);
+    for (const [f, u] of [[1.7, 3.75], [1.35, 3.98], [1, 4.15], [-0.9, 4.42], [-1.25, 4.4], [-1.6, 4.32]] as const) ball(f, side * 1.85, u - 0.18, 0.34, M.Tape);
+    // One strap in front of the ear, to a cup under the chin.
+    s.limb(at(0.35, side * 2.8, -0.5), at(0.95, side * 1.75, -3.6), 0.22 * k, 0.22 * k, M.Tape);
+    s.limb(at(0.95, side * 1.75, -3.6), at(1.7, 0, -4.85), 0.24 * k, 0.24 * k, M.Tape);
   }
-  // A firm edge all round the front.
-  for (let a = -1.25; a <= 1.25; a += 0.12) ball(-0.1 + Math.cos(a) * 3.3, Math.sin(a) * 3.3, 1.35, 0.36, M.Helmet);
+  // A firm edge across the forehead, and a clear visor hanging from it.
+  for (let a = -1.3; a <= 1.3; a += 0.12) ball(-0.25 + Math.cos(a) * 3.22, Math.sin(a) * 3.2, 1.35, 0.4, M.Helmet);
+  ball(0.25, 0, -0.1, 3.95, M.Visor);
 }
 
 /** Gloves off, sleeves up. */
 export function drawFighter(s: Mold, pose: number): void {
   if (pose === Brawl.Beaten) return drawFallen(s, Pose.Flat, false);
   const back = pose === Brawl.Hurt ? -4 : pose === Brawl.Left || pose === Brawl.Right ? 2.5 : 0;
-  const hip: P3 = [-1.5, 0, 18];
-  const chest: P3 = [0.5 + back, 0, 27];
-  const head: P3 = [1.5 + back * 1.7, 0, 35.5];
+  const hip: P3 = [-1.5, 0, 18.8];
+  const chest: P3 = [0.5 + back, 0, 29.6];
+  const head: P3 = [1.5 + back * 1.5, 0, 37.2];
   for (const side of [-1, 1]) leg(s, add(hip, 0, side * 3.1, -1), { at: [side * 5, side * 4.8, 3], turn: side * 0.3 }, side);
   torso(s, hip, chest);
-  const fists: readonly [P3, P3] = pose === Brawl.Left ? [[18, -2, 33], [6, 6, 28]]
-    : pose === Brawl.Right ? [[7, -6, 28], [18, 2, 33]]
-      : pose === Brawl.Hurt ? [[3, -11, 23], [2, 11, 25]]
-        : pose === Brawl.Win ? [[1, -9, 42.5], [1, 9, 42.5]] : [[9, -5, 31], [7, 5, 29]];
+  const fists: readonly [P3, P3] = pose === Brawl.Left ? [[17.5, -2, 35], [6, 6, 30]]
+    : pose === Brawl.Right ? [[7, -6, 30], [17.5, 2, 35]]
+      : pose === Brawl.Hurt ? [[3, -11, 25], [2, 11, 27]]
+        : pose === Brawl.Win ? [[1, -9, 44], [1, 9, 44]] : [[9, -5, 33], [7, 5, 31]];
   for (const i of [0, 1] as const) {
     const side = i === 0 ? -1 : 1;
-    const shoulder = add(chest, 0, side * 6.8, 0.8);
+    const shoulder = add(chest, 0, side * 5.9, 0.4);
     const hand = fists[i];
     const elbow = joint(shoulder, hand, ARM, ARM, [-0.3, side, pose === Brawl.Win ? 0 : -1]);
-    s.limb(shoulder, elbow, 3, 2.6, M.Jersey);
-    s.limb(elbow, mix(elbow, hand, 0.45), 2.6, 2.4, M.Jersey, ...stripes(s, 0.2, 1));
-    s.limb(mix(elbow, hand, 0.45), hand, 1.8, 1.45, M.Skin);
-    fist(s, hand, elbow, 2.3, M.Skin);
+    s.limb(shoulder, elbow, 2.8, 2.45, M.Jersey);
+    s.limb(elbow, mix(elbow, hand, 0.45), 2.45, 2.2, M.Jersey, ...stripes(s, 0.2, 1));
+    // A forearm that narrows to the wrist.
+    s.limb(mix(elbow, hand, 0.4), mix(elbow, hand, 0.9), 1.6, 1.12, M.Skin);
+    fist(s, hand, elbow, 1.9, M.Skin);
   }
-  s.limb(add(chest, 0.6, -2.6, 4), add(chest, 0.6, 2.6, 4), 1.4, 1.4, M.Trim);
-  s.limb(chest, head, 2.2, 2.2, M.Skin);
+  collar(s, chest, 0);
+  neck(s, chest, head, 2);
   // Rocked back by a punch.
-  noggin(s, head, false, pose === Brawl.Hurt ? [-0.35, 0, 1] : pose === Brawl.Win ? [-0.15, 0, 1] : [0.08, 0, 1], 0.95);
+  noggin(s, head, false, pose === Brawl.Hurt ? [-0.35, 0, 1] : pose === Brawl.Win ? [-0.15, 0, 1] : [0.08, 0, 1], BARE);
 }
 
 /** A tall, flat leg pad from `top` to `toe`, always facing forward: a flat front between two rolls, over a round back. */
@@ -764,11 +792,10 @@ export function drawGoalie(s: Mold, pose: number): void {
   }
 
   for (let r = -3.6; r <= 3.6; r += 1.2) s.ball(add(hip, 0, r, 0), 4.3, M.Pants);
-  trunk(s, add(hip, 0.6, 0, 3), chest, 3.6, 6, 4.5, 4.6, 1.2);
-  const left = add(chest, 0, -8, 1.3);
-  const right = add(chest, 0, 8, 1.3);
-  s.ball(left, 4, M.Sweater);
-  s.ball(right, 4, M.Sweater);
+  trunk(s, add(hip, 0.6, 0, 2.4), chest, 3.7, 4.9, 4.4, 4.4, 1.1);
+  const left = add(chest, 0, -7.4, 0.6);
+  const right = add(chest, 0, 7.4, 0.6);
+  slopes(s, chest, left, right, 3.6);
 
   // Catching glove on one hand, blocker and stick on the other. The hand that
   // holds the stick stays at one height, so the blade is always flat on the ice.
@@ -779,7 +806,7 @@ export function drawGoalie(s: Mold, pose: number): void {
   const catching = joint(left, mitt, ARM, ARM, [-0.4, -1, -0.5]);
   const blocking = joint(right, block, ARM, ARM, [-0.6, 1, -0.4]);
   for (const [shoulder, elbow, hand] of [[left, catching, mitt], [right, blocking, block]] as const) {
-    s.limb(shoulder, elbow, 3.4, 2.9, M.Jersey);
+    s.limb(shoulder, elbow, 3.2, 2.85, M.Jersey);
     s.limb(elbow, mix(elbow, hand, 0.6), 2.8, 2.5, M.Jersey, ...stripes(s, 0.25, 0.85));
   }
   trapper(s, mitt, catching);
@@ -787,20 +814,22 @@ export function drawGoalie(s: Mold, pose: number): void {
   blocker(s, block);
   goalieStick(s, along(block, [dir, -9]), block, heel, dir);
 
-  s.limb(chest, head, 2.8, 2.8, M.Skin);
-  s.head = frame(head, sad ? [0.5, 0, 0.87] : [0, 0, 1], 1);
+  neck(s, chest, head, 2.2);
+  const k = 0.88;
+  s.head = frame(head, sad ? [0.5, 0, 0.87] : [0, 0, 1], k);
   if (!s.fine) {
-    s.ball(head, 3.8, M.Helmet);
-    s.ball(add(head, 1.6, 0, -1), 3.4, M.Face);
+    s.ball(head, 3.6, M.Helmet);
+    s.ball(add(head, 1.5, 0, -1), 3.2, M.Face);
     return;
   }
   // The mask: painted in front, with a plate behind and a guard below the chin.
-  s.ball(add(head, 0.3, 0, 0.4), 4, M.Face);
-  s.ball(add(head, 1.4, 0, -1.6), 3.3, M.Face);
-  s.ball(add(head, 2, 0, -3.4), 1.9, M.Face);
-  s.ball(add(head, -1.2, 0, 0.3), 3.8, M.Helmet);
-  s.ball(add(head, -3.4, 0, 0.2), 2.2, M.Third);
-  s.limb(add(head, 3.4, -1.6, -5), add(head, 3.4, 1.6, -5), 0.7, 0.7, M.White);
+  const at = (f: number, r: number, u: number): P3 => add(head, f * k, r * k, u * k);
+  s.ball(at(0.3, 0, 0.7), 3.7 * k, M.Face);
+  s.ball(at(1.3, 0, -1.4), 3.05 * k, M.Face);
+  s.ball(at(2.1, 0, -3.5), 1.75 * k, M.Face);
+  s.ball(at(-1.2, 0, 0.6), 3.6 * k, M.Helmet);
+  s.ball(at(-3.2, 0, 0.2), 2.1 * k, M.Third);
+  s.limb(at(3.4, -1.5, -5.1), at(3.4, 1.5, -5.1), 0.6 * k, 0.6 * k, M.White);
 }
 
 /** One straight line from butt to heel, with a wide paddle below the hand and a tall blade. */

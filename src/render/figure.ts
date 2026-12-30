@@ -115,11 +115,13 @@ export class Figures {
 }
 
 const INK = [14, 20, 38];
-const mix3 = (a: number[], b: number[], t: number): number[] => a.map((v, i) => Math.round(v + (b[i]! - v) * t));
+const WHITE = [255, 255, 255];
+/** Shadows on skin are warm. */
+const BLUSH = [96, 32, 28];
 
 type Colors = Record<number, string>;
 const SHARED: Colors = {
-  [M.Wood]: '#c89448', [M.Skate]: '#20222c', [M.Steel]: '#b9c6d2', [M.Pad]: '#f0f0ec', [M.Tape]: '#181820', [M.White]: '#f4f4f0',
+  [M.Wood]: '#c89448', [M.Skate]: '#20222c', [M.Steel]: '#b9c6d2', [M.Pad]: '#f0f0ec', [M.Tape]: '#181820', [M.White]: '#f4f4f0', [M.Visor]: '#d8ecff',
 };
 
 function colorsOf(kit: Kit, who: number): Colors {
@@ -148,12 +150,11 @@ export const palettesOf = (kits: readonly [Kit, Kit]): Float32Array[][] => [
 ];
 
 /** Size of a team card picture in dots, and where the feet are in it. */
-export const CARD = 128;
-export const CARD_FOOT = 100;
-/** Dots of the picture to each rink unit. */
-const CARD_FINE = 2;
-const SIN = 0.42;
-const COS = 0.907;
+export const cardSize = (fine: number): number => fine * 64;
+export const cardFoot = (fine: number): number => fine * 50;
+/** Seen from just above eye level, so that helmets don't hide faces. */
+const SIN = 0.17;
+const COS = 0.985;
 const LIGHT = [-0.42, -0.62, 0.66] as const;
 
 /** Where the top of each picture is, measured up from the middle of the chest or head. */
@@ -170,72 +171,101 @@ function within(f: Frame, q: P3): P3 {
 
 const wardrobes = new Map<string, ImageData>();
 
-/** A skater on a team card, drawn without the graphics card. */
-export function portrait(kit: Kit, pose: number, angle: number): HTMLCanvasElement {
+/** Each pose is only built once. */
+const molds = new Map<number, { balls: Float32Array; chest: Frame; head: Frame }>();
+
+function moldOf(pose: number): { balls: Float32Array; chest: Frame; head: Frame } {
+  let made = molds.get(pose);
+  if (!made) {
+    const mold = new Mold();
+    mold.fine = true;
+    mold.step = 0.3;
+    drawSkater(mold, pose);
+    molds.set(pose, (made = { balls: new Float32Array(withoutHidden(mold.balls)), chest: mold.chest, head: mold.head }));
+  }
+  return made;
+}
+
+/** A skater on a team card, drawn without the graphics card. `fine` is how many dots there are to each rink unit. */
+export function portrait(kit: Kit, pose: number, angle: number, fine = 2): HTMLCanvasElement {
   const key = kit.name + kit.jersey;
   let wardrobe = wardrobes.get(key);
   if (!wardrobe) wardrobes.set(key, (wardrobe = paintOutfits([kit, kit]).getContext('2d')!.getImageData(0, 0, ATLAS, CELL * 3)));
-  const mold = new Mold();
-  mold.fine = true;
-  mold.step = 0.3;
-  drawSkater(mold, pose);
-  const mat = new Uint8Array(CARD * CARD);
-  const light = new Float32Array(CARD * CARD);
-  const depth = new Float32Array(CARD * CARD).fill(-1e9);
-  /** The painted colour, where there is one. */
-  const ink: (number[] | undefined)[] = [];
+  const { data: cloth } = wardrobe;
+  const { balls, chest, head } = moldOf(pose);
+  const side = cardSize(fine);
+  const foot = cardFoot(fine);
+  const mat = new Uint8Array(side * side);
+  const light = new Float32Array(side * side);
+  const depth = new Float32Array(side * side).fill(-1e9);
+  /** The painted colour, and whether there is one. */
+  const ink = new Uint8ClampedArray(side * side * 4);
   const cos = Math.cos(angle);
   const sin = Math.sin(angle);
-  const S = CARD_FINE;
-  for (let b = 0; b < mold.balls.length; b += 5) {
-    const [f, r, up, radius, m] = mold.balls.slice(b, b + 5) as [number, number, number, number, number];
+  const S = fine;
+  for (let b = 0; b < balls.length; b += 5) {
+    const [f, r, up, radius, m] = [balls[b]!, balls[b + 1]!, balls[b + 2]!, balls[b + 3]!, balls[b + 4]!];
+    // Too small to see on a small card.
+    if (m === M.Visor && fine < 3) continue;
     const y = f * sin + r * cos;
-    const sx = CARD / 2 + (f * cos - r * sin) * S;
-    const sy = CARD_FOOT + (y * SIN - up * COS) * S;
+    const sx = side / 2 + (f * cos - r * sin) * S;
+    const sy = foot + (y * SIN - up * COS) * S;
     const near = y * COS + up * SIN;
     const size = radius * S;
-    for (let py = Math.max(1, Math.ceil(sy - size - 0.5)); py <= Math.min(CARD - 2, sy + size - 0.5); py++) {
-      for (let px = Math.max(1, Math.ceil(sx - size - 0.5)); px <= Math.min(CARD - 2, sx + size - 0.5); px++) {
+    for (let py = Math.max(1, Math.ceil(sy - size - 0.5)); py <= Math.min(side - 2, sy + size - 0.5); py++) {
+      for (let px = Math.max(1, Math.ceil(sx - size - 0.5)); px <= Math.min(side - 2, sx + size - 0.5); px++) {
         const dx = (px + 0.5 - sx) / S;
         const dy = (py + 0.5 - sy) / S;
         const h = Math.sqrt(Math.max(0, radius * radius - dx * dx - dy * dy));
-        const i = py * CARD + px;
+        const i = py * side + px;
         if (h === 0 || near + h <= depth[i]!) continue;
+        const painted = m === M.Sweater || m === M.Face;
+        if (painted || m === M.Visor) {
+          // The same place on the figure itself, and so on its picture.
+          const [wx, wy, wz] = [dx, dy * SIN + h * COS, h * SIN - dy * COS];
+          const [right, high, ahead] = within(m === M.Sweater ? chest : head, [f + wx * cos + wy * sin, r - wx * sin + wy * cos, up + wz]);
+          // Only the lower edge of a visor shows from here.
+          if (m === M.Visor && (high > -1.25 || high < -1.6 || ahead < 0.7)) continue;
+          if (painted) {
+            const face = m === M.Face;
+            const behind = !face && ahead < 0;
+            const wide = face ? FACE : CLOTH;
+            const cell = face ? CELL / 2 : CELL;
+            const u = Math.floor(clamp(0.5 + ((behind ? 1 : -1) * right) / wide) * cell) + (behind ? CELL * 4 : 0);
+            const v = Math.floor(clamp(((face ? FACE_TOP : CLOTH_TOP) - high) / wide) * cell) + (face ? CELL * 2 : 0);
+            const at = (v * ATLAS + u) * 4;
+            // Faces are only a few dots across here, so each dot is an average.
+            const [next, below] = face ? [u % 32 < 31 ? at + 4 : at, v % 32 < 31 ? at + ATLAS * 4 : at] : [at, at];
+            for (let c = 0; c < 3; c++) ink[i * 4 + c] = (cloth[at + c]! * 2 + cloth[next + c]! + cloth[below + c]!) / 4;
+          }
+        }
+        ink[i * 4 + 3] = painted ? 255 : 0;
         depth[i] = near + h;
         mat[i] = m;
         light[i] = (dx * LIGHT[0] + dy * LIGHT[1] + h * LIGHT[2]) / radius;
-        ink[i] = undefined;
-        if (m !== M.Sweater && m !== M.Face) continue;
-        // The same place on the figure itself, and so on its picture.
-        const [wx, wy, wz] = [dx, dy * SIN + h * COS, h * SIN - dy * COS];
-        const face = m === M.Face;
-        const [right, high, ahead] = within(face ? mold.head : mold.chest, [f + wx * cos + wy * sin, r - wx * sin + wy * cos, up + wz]);
-        const behind = !face && ahead < 0;
-        const wide = face ? FACE : CLOTH;
-        const cell = face ? CELL / 2 : CELL;
-        const u = Math.floor(clamp(0.5 + ((behind ? 1 : -1) * right) / wide) * cell) + (behind ? CELL * 4 : 0);
-        const v = Math.floor(clamp(((face ? FACE_TOP : CLOTH_TOP) - high) / wide) * cell) + (face ? CELL * 2 : 0);
-        const at = (v * ATLAS + u) * 4;
-        ink[i] = [...wardrobe.data.slice(at, at + 3)];
       }
     }
   }
   const base = colorsOf(kit, 0);
   const plain = Array.from({ length: MATERIALS }, (_, m) => rgb(base[m] ?? '#000000'));
-  const [canvas, g] = makeCanvas(CARD, CARD);
-  const img = g.createImageData(CARD, CARD);
-  for (let y = 1; y < CARD - 1; y++) {
-    for (let x = 1; x < CARD - 1; x++) {
-      const i = y * CARD + x;
-      const cover = [i - 1, i + 1, i - CARD, i + CARD].find((j) => mat[j] && (!mat[i] || depth[j]! > depth[i]! + 4.2));
-      let color: number[] | null = null;
-      if (cover !== undefined) color = mix3(plain[mat[mat[i] ? i : cover]!]!, INK, 0.8);
-      else if (mat[i]) {
-        const c = ink[i] ?? plain[mat[i]!]!;
-        const lit = light[i]!;
-        color = lit > 0.78 ? mix3(c, [255, 255, 255], 0.2) : lit > 0.18 ? c : mix3(c, INK, 0.36);
+  const [canvas, g] = makeCanvas(side, side);
+  const img = g.createImageData(side, side);
+  const covers = (j: number, i: number): boolean => mat[j] !== 0 && (!mat[i] || depth[j]! > depth[i]! + 4.2);
+  for (let y = 1; y < side - 1; y++) {
+    for (let x = 1; x < side - 1; x++) {
+      const i = y * side + x;
+      const cover = covers(i - 1, i) ? i - 1 : covers(i + 1, i) ? i + 1 : covers(i - side, i) ? i - side : covers(i + side, i) ? i + side : -1;
+      if (cover < 0 && !mat[i]) continue;
+      const own = plain[mat[mat[i] ? i : cover]!]!;
+      const lit = light[i]!;
+      const skin = mat[i] === M.Face || mat[i] === M.Skin;
+      // Outlines, then three flat tones. Faces are kept light.
+      const [toward, much] = cover >= 0 ? [INK, 0.8] : lit > 0.78 ? [WHITE, 0.2] : lit > (skin ? 0 : 0.18) ? [INK, 0] : [skin ? BLUSH : INK, 0.36];
+      for (let c = 0; c < 3; c++) {
+        const v = cover < 0 && ink[i * 4 + 3] ? ink[i * 4 + c]! : own[c]!;
+        img.data[i * 4 + c] = v + (toward[c]! - v) * much;
       }
-      if (color) img.data.set([...color, 255], i * 4);
+      img.data[i * 4 + 3] = 255;
     }
   }
   g.putImageData(img, 0, 0);

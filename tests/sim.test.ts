@@ -596,6 +596,25 @@ describe('skating stance', () => {
     expect(Math.abs(measure(Pose.Stand).lean)).toBeLessThan(5);
   });
 
+  it('gives everyone the build of a grown-up in hockey gear', () => {
+    const mold = new Mold();
+    mold.fine = true;
+    drawSkater(mold, Pose.Stand);
+    const parts = Array.from({ length: mold.balls.length / 5 }, (_, i) => mold.balls.slice(i * 5, i * 5 + 5) as [number, number, number, number, number]);
+    const span = (axis: 1 | 2, ...of: M[]) => {
+      const some = parts.filter((p) => of.includes(p[4]));
+      return Math.max(...some.map((p) => p[axis] + p[3])) - Math.min(...some.map((p) => p[axis] - p[3]));
+    };
+    const tall = Math.max(...parts.filter((p) => p[4] === M.Helmet).map((p) => p[2] + p[3]));
+    const head = span(2, M.Face, M.Helmet);
+    // Six to seven heads tall, shoulders over two heads wide, and a face longer than it is broad.
+    expect(tall / head).toBeGreaterThan(6);
+    expect(tall / head).toBeLessThan(7);
+    expect(span(1, M.Sweater) / span(1, M.Helmet)).toBeGreaterThan(2);
+    expect(span(1, M.Sweater) / span(1, M.Helmet)).toBeLessThan(3.4);
+    expect(span(2, M.Face) / span(1, M.Face)).toBeGreaterThan(1.3);
+  });
+
   it('never stretches an arm or a leg to reach the stick or the ice', () => {
     const upright = Object.values(Pose).filter((p) => p >= Pose.Glide && ![Pose.Tumble, Pose.Flat, Pose.Kneel, Pose.Fist].includes(p as 12));
     const all = [...upright.map((p) => measure(p)), ...Object.values(Gait).flatMap((gait) => Array.from({ length: 12 }, (_, i) => measure(i / 2, gait)))];

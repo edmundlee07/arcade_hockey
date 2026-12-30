@@ -146,6 +146,11 @@ suggestions and easy to change.
 | New York Pigeons | 4 | 4 | 2 | 2 | Counter-attack |
 | Toronto Beavers | 3 | 3 | 3 | 3 | Balanced |
 
+Players are built like real ones in their gear: a little over six heads tall, with sloping
+shoulders, a loose sweater, thick shin pads and narrow ankles, and a clear visor over a face
+with its eyes halfway down. On the team and jersey cards they are drawn up to twice as big
+where the screen has room.
+
 Every team has a home, an away and an alternate jersey (`data/teams.ts`). Away is white, and
 the alternates have colours of their own: treasure gold, midnight, bare steel, winter sky, old
 copper and deep woods. Two jerseys that look alike can't meet: the computer changes. The rink,

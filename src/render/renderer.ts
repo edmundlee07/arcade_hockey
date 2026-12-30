@@ -15,7 +15,7 @@ import { anySeat, lampY, LAMP } from './arena';
 import { Camera, dotsFor } from './camera';
 import { Effects } from './effects';
 import { handOf, Mood } from './outfit';
-import { BODY, Brawl, CARD, CARD_FOOT, CARRY, Gait, Pose, portrait, rgb, Save } from './figure';
+import { BODY, Brawl, cardFoot, cardSize, CARRY, Gait, Pose, portrait, rgb, Save } from './figure';
 import { layoutFor, TOP_BAR } from './layout';
 import type { Insets, Layout, Rect } from './layout';
 import { logo } from './logo';
@@ -1845,12 +1845,14 @@ export class Renderer {
     if (!o.menu) return;
     this.dim(0.72);
     const mid = Math.round(layout.width / 2);
-    const h = 208;
+    const rest = 28 + 208 + 10 + (o.menu.items.length - 2) * (this.row + 3) + 20;
+    const fine = this.roomFor(rest, (n) => 2 * (190 + (n - 2) * 36) + 24, o);
+    const h = 208 + (fine - 2) * TALLER;
     const total = 28 + h + 10 + (o.menu.items.length - 2) * (this.row + 3) + (o.touch ? 0 : 16);
     let y = Math.max(layout.inset.top + 4, Math.round((layout.height - total) / 2));
     drawText(g, o.two ? 'PICK YOUR TEAMS' : 'PICK YOUR TEAM', mid, y, C.white, { size: 2, align: 0.5, shadow: C.red });
     y += 28;
-    const w = Math.min(190, Math.floor((layout.width - 24) / 2));
+    const w = Math.min(190 + (fine - 2) * 36, Math.floor((layout.width - 24) / 2));
     for (const side of [0, 1] as const) {
       const was = (this.picked[side] ??= { id: o.picks[side], at: -1 });
       if (was.id !== o.picks[side]) Object.assign(was, { id: o.picks[side], at: this.menuClock });
@@ -1859,7 +1861,7 @@ export class Renderer {
       const nod = clamp(1 - (this.menuClock - was.at) / 0.16, 0, 1);
       g.save();
       if (!this.calm.matches) g.translate(Math.round((side ? 1 : -1) * come), -Math.round(Math.sin(nod * Math.PI) * 6));
-      this.teamCard({ x: side ? mid + 4 : mid - w - 4, y, w, h }, side, o);
+      this.teamCard({ x: side ? mid + 4 : mid - w - 4, y, w, h }, side, o, fine);
       g.restore();
     }
     y = this.drawMenu(o.menu, y + h + 10, 2);
@@ -1867,8 +1869,9 @@ export class Renderer {
     if (!o.touch) drawText(g, tip, mid, y + 7, C.muted, { align: 0.5 });
   }
 
-  private teamCard(r: Rect, side: Side, o: Overlay): void {
+  private teamCard(r: Rect, side: Side, o: Overlay, fine: number): void {
     const { g } = this;
+    const more = (fine - 2) * TALLER;
     const kit = kitsFor(o.picks, o.wears)[side];
     const index = o.menu?.index ?? -1;
     // Left and right change your own team unless something else is picked out.
@@ -1879,26 +1882,26 @@ export class Renderer {
     }
     this.panel(r);
     g.fillStyle = plate(kit);
-    g.fillRect(r.x, r.y, r.w, 106);
+    g.fillRect(r.x, r.y, r.w, 106 + more);
     g.fillStyle = 'rgba(8, 8, 12, 0.35)';
     g.fillRect(r.x, r.y, r.w, 17);
     g.fillStyle = kit.trim;
-    g.fillRect(r.x, r.y + 104, r.w, 3);
+    g.fillRect(r.x, r.y + 104 + more, r.w, 3);
     const cx = r.x + r.w / 2;
     const who = side === 0 ? (o.two ? 'PLAYER 1' : 'YOU') : o.two ? 'PLAYER 2' : 'COMPUTER';
     drawText(g, who, cx, r.y + 5, C.white, { align: 0.5 });
 
     // The badge on one side, and the player on the other.
-    this.model(kit, cx + 34, r.y + 92, on ? this.menuClock - this.picked[side]!.at : 0);
-    const mark = logo(kit, 56, C.white);
-    g.drawImage(mark, Math.round(cx - 38 - mark.width / 2), r.y + 32);
-    drawText(g, '<', r.x + 7, r.y + 52, C.white, { size: 2, shadow: C.ink });
-    drawText(g, '>', r.x + r.w - 7, r.y + 52, C.white, { size: 2, align: 1, shadow: C.ink });
+    this.model(kit, cx + 14 + fine * 10, r.y + 98 + more, on ? this.menuClock - this.picked[side]!.at : 0, fine);
+    const mark = logo(kit, 56 + (fine - 2) * 14, C.white);
+    g.drawImage(mark, Math.round(cx - 20 - fine * 9 - mark.width / 2), Math.round(r.y + 60 + more / 2 - mark.height / 2));
+    drawText(g, '<', r.x + 7, r.y + 52 + more / 2, C.white, { size: 2, shadow: C.ink });
+    drawText(g, '>', r.x + r.w - 7, r.y + 52 + more / 2, C.white, { size: 2, align: 1, shadow: C.ink });
 
-    drawText(g, kit.city, cx, r.y + 114, C.muted, { align: 0.5 });
-    drawText(g, kit.name, cx, r.y + 125, C.white, { size: 2, align: 0.5 });
+    drawText(g, kit.city, cx, r.y + 114 + more, C.muted, { align: 0.5 });
+    drawText(g, kit.name, cx, r.y + 125 + more, C.white, { size: 2, align: 0.5 });
     ([['SPEED', kit.speed], ['SHOT', kit.shot], ['HITS', kit.hits], ['GOALIE', kit.goalie]] as const).forEach(([name, points], i) => {
-      const y = r.y + 148 + i * 14;
+      const y = r.y + 148 + more + i * 14;
       drawText(g, name, r.x + 14, y, C.muted);
       for (let k = 0; k < 5; k++) {
         g.fillStyle = k < points ? C.gold : '#383840';
@@ -1909,24 +1912,34 @@ export class Renderer {
   }
 
   /** A player standing tall on a patch of ice, turning round slowly once `turned` seconds have gone by. */
-  private model(kit: Kit, x: number, y: number, turned: number): void {
+  private model(kit: Kit, x: number, y: number, turned: number, fine: number): void {
     const { g } = this;
     // The ice helps dark kits stand out.
     g.fillStyle = C.ice;
     g.beginPath();
-    g.ellipse(x, y, 38, 9, 0, 0, 7);
+    g.ellipse(x, y, 17 + fine * 10, 2 + fine * 3, 0, 0, 7);
     g.fill();
-    this.shadow(x, y + 1, 18, 6);
+    this.shadow(x, y + 1, 9 * fine, 3 * fine);
     // Facing you for a moment first.
     const step = this.calm.matches ? 0 : Math.floor(Math.max(0, turned - 0.8) * 9) % TURN;
-    const key = `${kit.name}${kit.jersey}${step}`;
+    const key = `${kit.name}${kit.jersey}${step}x${fine}`;
     let card = this.cards.get(key);
     if (!card) {
       if (this.cards.size > 200) this.cards.clear();
-      card = portrait(kit, Pose.Stand, Math.PI / 2 - 0.2 + (step / TURN) * Math.PI * 2);
+      card = portrait(kit, Pose.Stand, Math.PI / 2 - 0.2 + (step / TURN) * Math.PI * 2, fine);
       this.cards.set(key, card);
     }
-    g.drawImage(card, Math.round(x) - CARD / 2, y - CARD_FOOT);
+    g.drawImage(card, Math.round(x) - cardSize(fine) / 2, y - cardFoot(fine));
+  }
+
+  /** How finely to draw the players on the cards: up to twice as big, where there is room for them. */
+  private roomFor(rest: number, wide: (fine: number) => number, o: Overlay, rows = 1): number {
+    const { layout } = this;
+    // Turning a big one is slow work for a phone.
+    for (let fine = o.touch ? 3 : 4; fine > 2; fine--) {
+      if (rest + rows * (fine - 2) * TALLER <= layout.height - layout.inset.top - 8 && wide(fine) <= layout.width) return fine;
+    }
+    return 2;
   }
 
   /** Your three sweaters side by side, and what the other team will wear. */
@@ -1936,9 +1949,12 @@ export class Renderer {
     this.dim(0.72);
     const mid = Math.round(layout.width / 2);
     const row = layout.width >= 540;
-    const w = row ? 122 : Math.min(122, Math.floor((layout.width - 28) / 3));
-    const h = 148;
     const tip = o.touch ? 0 : 16;
+    const rest = 30 + 148 + (row ? 0 : 158) + 12 + 2 * (this.row + 3) + tip + 4;
+    const wide = (n: number) => 122 + (n - 2) * 22;
+    const fine = this.roomFor(rest, (n) => (row ? wide(n) * 4 + 62 : wide(n) * 3 + 28), o, row ? 1 : 2);
+    const w = row ? wide(fine) : Math.min(wide(fine), Math.floor((layout.width - 28) / 3));
+    const h = 148 + (fine - 2) * TALLER;
     const total = 30 + h + (row ? 0 : h + 10) + 12 + 2 * (this.row + 3) + tip;
     let y = Math.max(layout.inset.top + 4, Math.round((layout.height - total) / 2));
     drawText(g, 'PICK YOUR JERSEY', mid, y, C.white, { size: 2, align: 0.5, shadow: C.red });
@@ -1955,15 +1971,15 @@ export class Renderer {
     WEARS.forEach((wear, i) => {
       const r = { x: left + i * (w + 6), y, w, h };
       const on = wear === o.wears[0];
-      this.jersey(r, on ? mine : kitsFor(teams, [wear, 'home'])[0], wear, wear.toUpperCase(), on ? (theirTurn ? C.white : C.gold) : '', on && !theirTurn ? since : 0);
+      this.jersey(r, on ? mine : kitsFor(teams, [wear, 'home'])[0], wear, wear.toUpperCase(), on ? (theirTurn ? C.white : C.gold) : '', on && !theirTurn ? since : 0, fine);
       this.tappable(r, 4 + i, false);
     });
     const r = row ? { x: left + 3 * (w + 6) + 28, y, w, h } : { x: mid - w / 2, y: y + h + 10, w, h };
     if (row) drawText(g, 'VS', r.x - 17, y + h / 2 - 7, C.gold, { size: 2, align: 0.5, shadow: C.ink });
-    this.jersey(r, theirs, other, 'COMPUTER', theirTurn ? C.gold : '', theirTurn ? since : 0);
+    this.jersey(r, theirs, other, 'COMPUTER', theirTurn ? C.gold : '', theirTurn ? since : 0, fine);
     if (free.length > 1) {
-      drawText(g, '<', r.x + 5, r.y + 60, C.white, { size: 2, shadow: C.ink });
-      drawText(g, '>', r.x + r.w - 5, r.y + 60, C.white, { size: 2, align: 1, shadow: C.ink });
+      drawText(g, '<', r.x + 5, r.y + 60 + (fine - 2) * 22, C.white, { size: 2, shadow: C.ink });
+      drawText(g, '>', r.x + r.w - 5, r.y + 60 + (fine - 2) * 22, C.white, { size: 2, align: 1, shadow: C.ink });
     }
     this.tappable(r, 1, true);
     y = this.drawMenu({ items: o.menu.items.slice(0, 4), index: o.menu.index }, r.y + h + 12, 2);
@@ -1971,24 +1987,25 @@ export class Renderer {
   }
 
   /** One sweater, worn. */
-  private jersey(r: Rect, kit: Kit, wear: Wear, title: string, frame: string, turned: number): void {
+  private jersey(r: Rect, kit: Kit, wear: Wear, title: string, frame: string, turned: number, fine: number): void {
     const { g } = this;
+    const more = (fine - 2) * TALLER;
     if (frame) {
       g.fillStyle = frame;
       g.fillRect(r.x - 4, r.y - 4, r.w + 8, r.h + 8);
     }
     this.panel(r);
     g.fillStyle = '#4c5c80';
-    g.fillRect(r.x, r.y, r.w, 126);
+    g.fillRect(r.x, r.y, r.w, 126 + more);
     g.fillStyle = '#5c6e94';
-    g.fillRect(r.x, r.y + 17, r.w, 52);
+    g.fillRect(r.x, r.y + 17, r.w, 52 + more / 2);
     g.fillStyle = plate(kit);
     g.fillRect(r.x, r.y, r.w, 17);
     const cx = r.x + r.w / 2;
     drawText(g, title, cx, r.y + 5, C.white, { align: 0.5, shadow: C.ink });
-    this.model(kit, cx, r.y + 112, turned);
+    this.model(kit, cx, r.y + 112 + more, turned, fine);
     const colour = title === 'COMPUTER' ? `${kit.short} ${wear.toUpperCase()}` : NAMES[kit.name]![WEARS.indexOf(wear)]!;
-    drawText(g, colour, cx, r.y + 134, C.white, { align: 0.5 });
+    drawText(g, colour, cx, r.y + 134 + more, C.white, { align: 0.5 });
   }
 
   private drawPaused(o: Overlay): void {
@@ -2124,6 +2141,8 @@ export class Renderer {
 }
 
 /** Where the winners stand at the end, from centre ice, and how far they turn. */
+/** How much taller a card gets with each size of player. */
+const TALLER = 44;
 const PODIUM = [[-14, 6, -0.25], [-46, -26, -0.5], [2, -40, 0.1]] as const;
 
 /** Pictures in one turn of a player on a card. */

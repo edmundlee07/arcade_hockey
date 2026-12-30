@@ -269,6 +269,7 @@ void main() {
   float z = vDeep.x - h * vDeep.y;
   gl_FragDepth = ((${F} + ${N}) / (${F} - ${N}) - 2.0 * ${F} * ${N} / ((${F} - ${N}) * z)) * 0.5 + 0.5;
   if (uPass == ${Pass.Mirror}) {
+    if (vMat == ${M.Visor}) discard;
     // Fainter the higher up it is.
     if (dither > 0.44 - vBall.z * 0.009) discard;
     color = vec4(mix(vColor * 0.8, vec3(0.72, 0.8, 0.95), 0.45), 0.0);
@@ -277,7 +278,7 @@ void main() {
   vec3 n = uBack * vec3(vAt, h);
   vec3 c = vColor;
   bool skin = vMat == ${M.Skin} || vMat == ${M.Face};
-  if (vMat == ${M.Sweater} || vMat == ${M.Face}) {
+  if (vMat == ${M.Sweater} || vMat == ${M.Face} || vMat == ${M.Visor}) {
     // Where this dot is on the figure, and so on its picture.
     vec3 q = vBall.xyz + vec3(n.xy, n.z / uTall) * vBall.w;
     float who = 0.0;
@@ -285,6 +286,16 @@ void main() {
       float seat = clamp(floor(q.y / uSeat + 0.5), -3.0, 3.0);
       q.y -= seat * uSeat;
       who = mod(seat + 6.0, 3.0) * ${CELL}.0;
+    }
+    if (vMat == ${M.Visor}) {
+      // Clear plastic from the helmet down to the nose: just its edge, and a streak of light.
+      vec3 b = within(q, uHead, uHeadUp);
+      if (b.y > 1.2 || b.y < -1.6 || b.z < 0.7) discard;
+      float streak = abs(b.x + b.y * 0.7 - 1.5);
+      bool edge = b.y < -1.36 || b.z < 0.95;
+      if (!edge && !(streak < 0.3 && dither > 0.5)) discard;
+      color = vec4(edge ? mix(c, vec3(0.45, 0.55, 0.7), 0.45) : c, 1.0);
+      return;
     }
     if (vMat == ${M.Face}) {
       vec3 b = within(q, uHead, uHeadUp);
@@ -316,10 +327,11 @@ void main() {
   float soft = uClose && uFancy ? (dither - 0.5) * 0.13 : 0.0;
   // Crests stay clear of the darkest shadow, and white pads are never very dark.
   if (vMat == ${M.Sweater}) lit = max(lit, 0.16);
-  if (lit + soft < 0.42) {
+  // Faces are kept light: only the far side and under the jaw is in shade.
+  if (lit + soft < (skin ? 0.3 : 0.42)) {
     bool deep = lit + soft < 0.08;
     // Shadows on skin are warm. The rest are cool, from the light off the ice.
-    c *= vMat == ${M.Pad} || vMat == ${M.White} ? (deep ? vec3(0.7, 0.71, 0.82) : vec3(0.86, 0.87, 0.93)) : skin ? (deep ? vec3(0.62, 0.42, 0.42) : vec3(0.85, 0.71, 0.68)) : (deep ? vec3(0.47, 0.47, 0.6) : vec3(0.74, 0.74, 0.82));
+    c *= vMat == ${M.Pad} || vMat == ${M.White} ? (deep ? vec3(0.7, 0.71, 0.82) : vec3(0.86, 0.87, 0.93)) : skin ? (deep ? vec3(0.68, 0.5, 0.48) : vec3(0.87, 0.75, 0.71)) : (deep ? vec3(0.47, 0.47, 0.6) : vec3(0.74, 0.74, 0.82));
     // The far row of roof lights catches the tops of shoulders and helmets.
     if (uClose && uFancy && h < 0.42 && n.z > 0.5) c = mix(c, vec3(0.75, 0.85, 1.0), 0.35);
   }
