@@ -1,4 +1,4 @@
-import { coloursFor, kitOf, kitsFor, numberOf, plate, TEAM_IDS, WEARS, wearsFor } from '../data/teams';
+import { coloursFor, dressed, kitOf, kitsFor, numberOf, plate, TEAM_IDS, WEARS, wearsFor } from '../data/teams';
 import type { Kit, TeamId, Wear } from '../data/teams';
 import { FIGHT, MATCH, NET, SHOT, SKATER, STEP, TWO_PLAYERS } from '../data/tuning';
 import { ACTIONS, keyLabel as label, PLAYER_KEYS } from '../input/keyboard';
@@ -126,7 +126,7 @@ export class Renderer {
   /** Pictures for the team cards. */
   private readonly cards = new Map<string, HTMLCanvasElement>();
   /** The sweaters on show, and when they were last changed. */
-  private worn = { now: '', at: 0 };
+  private readonly worn: { now: string; at: number }[] = [];
   private touch = false;
   /** The part of the screen showing the rink right now. */
   private view: Rect = { x: 0, y: 0, w: 0, h: 0 };
@@ -1840,33 +1840,46 @@ export class Renderer {
     if (!o.touch) drawText(g, 'ARROWS TO CHOOSE   ENTER TO PICK', mid, y + 7, C.white, { align: 0.5, shadow: C.ink });
   }
 
-  private drawTeams(o: Overlay): void {
+  /**
+   * Two big cards side by side with the menu under them: yours, then the
+   * other team's. Teams and jerseys share this, so the cards stay put in between.
+   */
+  private twoCards(o: Overlay, title: string, tip: string, draw: (r: Rect, side: Side, fine: number) => void): void {
     const { g, layout } = this;
     if (!o.menu) return;
     this.dim(0.72);
     const mid = Math.round(layout.width / 2);
-    const rest = 28 + 208 + 10 + (o.menu.items.length - 2) * (this.row + 3) + 20;
-    const fine = this.roomFor(rest, (n) => 2 * (190 + (n - 2) * 36) + 24, o);
+    const rows = (o.two ? 2 : 3) * (this.row + 3);
+    const fine = this.roomFor(28 + 208 + 10 + rows + 20, (n) => 2 * (190 + (n - 2) * 36) + 24, o);
     const h = 208 + (fine - 2) * TALLER;
-    const total = 28 + h + 10 + (o.menu.items.length - 2) * (this.row + 3) + (o.touch ? 0 : 16);
+    const total = 28 + h + 10 + rows + (o.touch ? 0 : 16);
     let y = Math.max(layout.inset.top + 4, Math.round((layout.height - total) / 2));
-    drawText(g, o.two ? 'PICK YOUR TEAMS' : 'PICK YOUR TEAM', mid, y, C.white, { size: 2, align: 0.5, shadow: C.red });
+    drawText(g, title, mid, y, C.white, { size: 2, align: 0.5, shadow: C.red });
     y += 28;
     const w = Math.min(190 + (fine - 2) * 36, Math.floor((layout.width - 24) / 2));
-    for (const side of [0, 1] as const) {
+    for (const side of [0, 1] as const) draw({ x: side ? mid + 4 : mid - w - 4, y, w, h }, side, fine);
+    y = this.drawMenu({ items: o.menu.items.slice(0, MENU_END[o.screen] ?? 99), index: o.menu.index }, y + h + 10, 2);
+    if (!o.touch) drawText(g, tip, mid, y + 7, C.muted, { align: 0.5 });
+  }
+
+  private drawTeams(o: Overlay): void {
+    const { g } = this;
+    const tip = o.two ? 'A D AND < > CHANGE TEAMS   ENTER GOES ON' : 'ARROWS TO CHANGE   ENTER GOES ON';
+    this.twoCards(o, o.two ? 'PICK YOUR TEAMS' : 'PICK YOUR TEAM', tip, (r, side, fine) => {
       const was = (this.picked[side] ??= { id: o.picks[side], at: -1 });
       if (was.id !== o.picks[side]) Object.assign(was, { id: o.picks[side], at: this.menuClock });
       // Slides in from its own side, and nods when the team changes.
-      const come = clamp(1 - this.screenAge / 0.24, 0, 1) ** 3 * mid;
-      const nod = clamp(1 - (this.menuClock - was.at) / 0.16, 0, 1);
+      const come = clamp(1 - this.screenAge / 0.24, 0, 1) ** 3 * (this.layout.width / 2);
       g.save();
-      if (!this.calm.matches) g.translate(Math.round((side ? 1 : -1) * come), -Math.round(Math.sin(nod * Math.PI) * 6));
-      this.teamCard({ x: side ? mid + 4 : mid - w - 4, y, w, h }, side, o, fine);
+      if (!this.calm.matches) g.translate(Math.round((side ? 1 : -1) * come), this.nod(was.at));
+      this.teamCard(r, side, o, fine);
       g.restore();
-    }
-    y = this.drawMenu(o.menu, y + h + 10, 2);
-    const tip = o.two ? 'A D AND < > CHANGE TEAMS   ENTER GOES ON' : 'ARROWS TO CHANGE   ENTER GOES ON';
-    if (!o.touch) drawText(g, tip, mid, y + 7, C.muted, { align: 0.5 });
+    });
+  }
+
+  /** How far a card hops when something on it has just changed. */
+  private nod(at: number): number {
+    return this.calm.matches ? 0 : -Math.round(Math.sin(clamp(1 - (this.menuClock - at) / 0.16, 0, 1) * Math.PI) * 6);
   }
 
   private teamCard(r: Rect, side: Side, o: Overlay, fine: number): void {
@@ -1913,15 +1926,23 @@ export class Renderer {
 
   /** A player standing tall on a patch of ice, turning round slowly once `turned` seconds have gone by. */
   private model(kit: Kit, x: number, y: number, turned: number, fine: number): void {
+    this.patch(x, y, fine);
+    // Facing you for a moment first.
+    this.figure(kit, x, y, this.calm.matches ? 0 : Math.floor(Math.max(0, turned - 0.8) * 9) % TURN, fine);
+  }
+
+  /** A patch of ice to stand on. It helps dark kits stand out. */
+  private patch(x: number, y: number, fine: number): void {
     const { g } = this;
-    // The ice helps dark kits stand out.
     g.fillStyle = C.ice;
     g.beginPath();
     g.ellipse(x, y, 17 + fine * 10, 2 + fine * 3, 0, 0, 7);
     g.fill();
     this.shadow(x, y + 1, 9 * fine, 3 * fine);
-    // Facing you for a moment first.
-    const step = this.calm.matches ? 0 : Math.floor(Math.max(0, turned - 0.8) * 9) % TURN;
+  }
+
+  /** A player so many steps of the way round from facing you. */
+  private figure(kit: Kit, x: number, y: number, step: number, fine: number): void {
     const key = `${kit.name}${kit.jersey}${step}x${fine}`;
     let card = this.cards.get(key);
     if (!card) {
@@ -1929,83 +1950,91 @@ export class Renderer {
       card = portrait(kit, Pose.Stand, Math.PI / 2 - 0.2 + (step / TURN) * Math.PI * 2, fine);
       this.cards.set(key, card);
     }
-    g.drawImage(card, Math.round(x) - cardSize(fine) / 2, y - cardFoot(fine));
+    this.g.drawImage(card, Math.round(x) - cardSize(fine) / 2, y - cardFoot(fine));
   }
 
   /** How finely to draw the players on the cards: up to twice as big, where there is room for them. */
-  private roomFor(rest: number, wide: (fine: number) => number, o: Overlay, rows = 1): number {
+  private roomFor(rest: number, wide: (fine: number) => number, o: Overlay): number {
     const { layout } = this;
     // Turning a big one is slow work for a phone.
     for (let fine = o.touch ? 3 : 4; fine > 2; fine--) {
-      if (rest + rows * (fine - 2) * TALLER <= layout.height - layout.inset.top - 8 && wide(fine) <= layout.width) return fine;
+      if (rest + (fine - 2) * TALLER <= layout.height - layout.inset.top - 8 && wide(fine) <= layout.width) return fine;
     }
     return 2;
   }
 
-  /** Your three sweaters side by side, and what the other team will wear. */
+  /** What each team will wear, on the same two cards as the teams. */
   private drawJerseys(o: Overlay): void {
-    const { g, layout } = this;
-    if (!o.menu) return;
-    this.dim(0.72);
-    const mid = Math.round(layout.width / 2);
-    const row = layout.width >= 540;
-    const tip = o.touch ? 0 : 16;
-    const rest = 30 + 148 + (row ? 0 : 158) + 12 + 2 * (this.row + 3) + tip + 4;
-    const wide = (n: number) => 122 + (n - 2) * 22;
-    const fine = this.roomFor(rest, (n) => (row ? wide(n) * 4 + 62 : wide(n) * 3 + 28), o, row ? 1 : 2);
-    const w = row ? wide(fine) : Math.min(wide(fine), Math.floor((layout.width - 28) / 3));
-    const h = 148 + (fine - 2) * TALLER;
-    const total = 30 + h + (row ? 0 : h + 10) + 12 + 2 * (this.row + 3) + tip;
-    let y = Math.max(layout.inset.top + 4, Math.round((layout.height - total) / 2));
-    drawText(g, 'PICK YOUR JERSEY', mid, y, C.white, { size: 2, align: 0.5, shadow: C.red });
-    y += 30;
-    const teams = o.picks;
-    const [mine, theirs] = kitsFor(teams, o.wears);
-    const free = wearsFor(teams, o.wears[0]);
-    const other = free.includes(o.wears[1]) ? o.wears[1] : free[0]!;
-    const now = o.wears.join();
-    if (this.worn.now !== now) this.worn = { now, at: this.menuClock };
-    const since = this.menuClock - this.worn.at;
-    const left = mid - Math.round((row ? w * 4 + 12 + 34 : w * 3 + 12) / 2);
-    const theirTurn = o.menu.index === 1;
-    WEARS.forEach((wear, i) => {
-      const r = { x: left + i * (w + 6), y, w, h };
-      const on = wear === o.wears[0];
-      this.jersey(r, on ? mine : kitsFor(teams, [wear, 'home'])[0], wear, wear.toUpperCase(), on ? (theirTurn ? C.white : C.gold) : '', on && !theirTurn ? since : 0, fine);
-      this.tappable(r, 4 + i, false);
+    const { g } = this;
+    const kits = kitsFor(o.picks, o.wears);
+    const free = wearsFor(o.picks, o.wears[0]);
+    // The other team changes by itself out of anything too much like yours.
+    const worn = [o.wears[0], free.includes(o.wears[1]) ? o.wears[1] : free[0]!] as const;
+    this.twoCards(o, o.two ? 'PICK YOUR JERSEYS' : 'PICK YOUR JERSEY', o.two ? 'A D AND < > CHANGE JERSEYS   ENTER STARTS' : 'ARROWS TO CHANGE   ENTER STARTS', (r, side, fine) => {
+      const now = kits[side].name + worn[side];
+      const was = (this.worn[side] ??= { now, at: -1 });
+      if (was.now !== now) Object.assign(was, { now, at: this.menuClock });
+      g.save();
+      g.translate(0, this.nod(was.at));
+      this.jerseyCard(r, side, o, kits[side], worn[side], side ? free : WEARS, fine);
+      g.restore();
     });
-    const r = row ? { x: left + 3 * (w + 6) + 28, y, w, h } : { x: mid - w / 2, y: y + h + 10, w, h };
-    if (row) drawText(g, 'VS', r.x - 17, y + h / 2 - 7, C.gold, { size: 2, align: 0.5, shadow: C.ink });
-    this.jersey(r, theirs, other, 'COMPUTER', theirTurn ? C.gold : '', theirTurn ? since : 0, fine);
-    if (free.length > 1) {
-      drawText(g, '<', r.x + 5, r.y + 60 + (fine - 2) * 22, C.white, { size: 2, shadow: C.ink });
-      drawText(g, '>', r.x + r.w - 5, r.y + 60 + (fine - 2) * 22, C.white, { size: 2, align: 1, shadow: C.ink });
-    }
-    this.tappable(r, 1, true);
-    y = this.drawMenu({ items: o.menu.items.slice(0, 4), index: o.menu.index }, r.y + h + 12, 2);
-    if (tip) drawText(g, 'ARROWS TO CHANGE   ENTER STARTS', mid, y + 7, C.muted, { align: 0.5 });
   }
 
-  /** One sweater, worn. */
-  private jersey(r: Rect, kit: Kit, wear: Wear, title: string, frame: string, turned: number, fine: number): void {
+  /** A jersey from the front and the back, over a row of all three to choose from. */
+  private jerseyCard(r: Rect, side: Side, o: Overlay, kit: Kit, worn: Wear, free: readonly Wear[], fine: number): void {
     const { g } = this;
     const more = (fine - 2) * TALLER;
-    if (frame) {
-      g.fillStyle = frame;
-      g.fillRect(r.x - 4, r.y - 4, r.w + 8, r.h + 8);
+    const index = o.menu?.index ?? -1;
+    const theirs = index === 1 || index >= 4 + WEARS.length;
+    if (o.two || theirs === (side === 1)) {
+      g.fillStyle = C.gold;
+      g.fillRect(r.x - 5, r.y - 5, r.w + 10, r.h + 10);
     }
     this.panel(r);
+    // Plain walls behind, so that every colour stands out.
     g.fillStyle = '#4c5c80';
-    g.fillRect(r.x, r.y, r.w, 126 + more);
+    g.fillRect(r.x, r.y, r.w, 106 + more);
     g.fillStyle = '#5c6e94';
-    g.fillRect(r.x, r.y + 17, r.w, 52 + more / 2);
+    g.fillRect(r.x, r.y + 17, r.w, 44 + more / 2);
     g.fillStyle = plate(kit);
     g.fillRect(r.x, r.y, r.w, 17);
+    g.fillRect(r.x, r.y + 104 + more, r.w, 3);
     const cx = r.x + r.w / 2;
-    drawText(g, title, cx, r.y + 5, C.white, { align: 0.5, shadow: C.ink });
-    this.model(kit, cx, r.y + 112 + more, turned, fine);
-    const colour = title === 'COMPUTER' ? `${kit.short} ${wear.toUpperCase()}` : NAMES[kit.name]![WEARS.indexOf(wear)]!;
-    drawText(g, colour, cx, r.y + 134 + more, C.white, { align: 0.5 });
+    const who = side === 0 ? (o.two ? 'PLAYER 1' : 'YOU') : o.two ? 'PLAYER 2' : 'COMPUTER';
+    drawText(g, who, cx, r.y + 5, C.white, { align: 0.5, shadow: C.ink });
+
+    // Front and back, each with the stick on the outside.
+    const apart = Math.min(4 + fine * 13, r.w * 0.24);
+    const floor = r.y + 98 + more;
+    for (const way of [-1, 1]) this.patch(cx + way * apart, floor, fine);
+    this.figure(kit, cx + apart, floor, TURN / 2, fine);
+    this.figure(kit, cx - apart, floor, 0, fine);
+    if (free.length > 1) {
+      drawText(g, '<', r.x + 5, r.y + 52 + more / 2, C.white, { size: 2, shadow: C.ink });
+      drawText(g, '>', r.x + r.w - 5, r.y + 52 + more / 2, C.white, { size: 2, align: 1, shadow: C.ink });
+    }
+
+    drawText(g, kit.city, cx, r.y + 114 + more, C.muted, { align: 0.5 });
+    drawText(g, NAMES[kit.name]![WEARS.indexOf(worn)]!, cx, r.y + 125 + more, C.white, { size: r.w < 170 ? 1 : 2, align: 0.5 });
+    const each = Math.floor((r.w - 16) / WEARS.length);
+    WEARS.forEach((wear, i) => {
+      const tab = { x: r.x + 8 + i * each, y: r.y + 148 + more, w: each, h: 50 };
+      const [open, on] = [free.includes(wear), wear === worn];
+      const { jersey, trim } = dressed(o.picks[side], wear);
+      g.globalAlpha = open ? 1 : 0.3;
+      g.fillStyle = on ? C.gold : '#383840';
+      g.fillRect(tab.x + 3, tab.y, tab.w - 6, 32);
+      g.fillStyle = jersey;
+      g.fillRect(tab.x + 5, tab.y + 2, tab.w - 10, 28);
+      g.fillStyle = trim;
+      g.fillRect(tab.x + 5, tab.y + 19, tab.w - 10, 6);
+      const name = wear === 'alternate' && each < 62 ? 'ALT' : wear.toUpperCase();
+      drawText(g, name, tab.x + tab.w / 2, tab.y + 39, on ? C.gold : C.muted, { align: 0.5 });
+      g.globalAlpha = 1;
+      if (open) this.tappable(tab, 4 + side * WEARS.length + i, false);
+    });
+    this.tappable(r, side, true);
   }
 
   private drawPaused(o: Overlay): void {
@@ -2141,6 +2170,8 @@ export class Renderer {
 }
 
 /** Where the winners stand at the end, from centre ice, and how far they turn. */
+/** How many lines of a menu are for the keys. Any after that are only for clicking. */
+const MENU_END: Partial<Record<Overlay['screen'], number>> = { jerseys: 4 };
 /** How much taller a card gets with each size of player. */
 const TALLER = 44;
 const PODIUM = [[-14, 6, -0.25], [-46, -26, -0.5], [2, -40, 0.1]] as const;

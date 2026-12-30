@@ -122,11 +122,13 @@ function menuItems(): Item[] {
         { text: '', pick: begin, step: (by) => changeWear(1, by) },
         { text: 'FACE OFF!', pick: begin },
         { text: 'BACK', pick: backToTeams },
-        // Each of your sweaters can be clicked too. Keys never land on these.
-        ...WEARS.map((wear) => ({ text: '', pick: () => {
-          wearMine(wear);
-          menuIndex = 2;
-        } })),
+        // Every jersey can be clicked too. Keys never land on these.
+        ...([0, 1] as const).flatMap((side) => WEARS.map((wear) => ({ text: '', step: (by: -1 | 1) => changeWear(side, by), pick: () => {
+          if (side === 0) wearMine(wear);
+          else overlay.wears = wears = [wears[0], wear];
+          // On a phone, the start button stays lit.
+          menuIndex = side && !overlay.touch ? 1 : 2;
+        } }))),
       ];
     }
     case 'paused': return [

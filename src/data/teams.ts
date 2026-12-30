@@ -108,7 +108,7 @@ const UNIFORMS: Record<TeamId, Record<Exclude<Wear, 'home'>, Uniform>> = {
   },
 };
 
-const dressed = (id: TeamId, wear: Wear): Kit => (wear === 'home' ? TEAMS[id] : { ...TEAMS[id], ...UNIFORMS[id][wear] });
+export const dressed = (id: TeamId, wear: Wear): Kit => (wear === 'home' ? TEAMS[id] : { ...TEAMS[id], ...UNIFORMS[id][wear] });
 
 /** Whether two sweaters are too close in colour to tell apart at a glance. */
 function clash(a: string, b: string): boolean {
