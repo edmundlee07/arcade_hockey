@@ -232,7 +232,6 @@ export class Sound {
 
   private pipeNote(n: Note, at: number): void {
     if (n.drum) return this.drum(n.drum, Math.max(at, this.ctx!.currentTime));
-    if (n.by) return this.string(n, Math.max(at, this.ctx!.currentTime));
     const ctx = this.ctx!;
     const o = ctx.createOscillator();
     const g = ctx.createGain();
@@ -246,45 +245,6 @@ export class Sound {
     o.connect(g).connect(this.organ);
     o.start(at);
     o.stop(at + n.length + 0.05);
-  }
-
-  /** One string of the country band, picked or bowed. */
-  private string({ by, hertz, volume, length }: Note, at: number): void {
-    const ctx = this.ctx!;
-    const [f, g] = [ctx.createBiquadFilter(), ctx.createGain()];
-    f.type = 'lowpass';
-    f.connect(g).connect(this.organ);
-    const bowed = by === 'fiddle';
-    const end = at + (bowed ? length + 0.08 : by === 'bass' ? 0.42 : by === 'strum' ? 0.3 : 0.55);
-    g.gain.setValueAtTime(0, at);
-    if (bowed) {
-      f.frequency.value = 2600;
-      g.gain.linearRampToValueAtTime(volume * 0.54, at + 0.055);
-      g.gain.setValueAtTime(volume * 0.54, at + length - 0.03);
-      g.gain.linearRampToValueAtTime(0, end);
-    } else {
-      // Bright for a moment, then it dies away.
-      f.Q.value = by === 'pick' ? 3 : 1;
-      f.frequency.setValueAtTime(by === 'bass' ? 900 : by === 'pick' ? 5200 : 3200, at);
-      f.frequency.exponentialRampToValueAtTime(by === 'bass' ? 220 : 700, at + 0.2);
-      g.gain.linearRampToValueAtTime(volume * (by === 'bass' ? 1.5 : by === 'pick' ? 1.15 : 0.95), at + 0.004);
-      g.gain.exponentialRampToValueAtTime(0.001, end);
-    }
-    // Two strings, a hair apart.
-    for (const cents of by === 'bass' ? [0] : [-4, 5]) {
-      const o = ctx.createOscillator();
-      o.type = 'sawtooth';
-      o.frequency.value = hertz;
-      o.detune.setValueAtTime(bowed ? cents - 35 : cents, at);
-      if (bowed) {
-        // Slides up into the note, then shakes a little.
-        o.detune.linearRampToValueAtTime(cents, at + 0.07);
-        for (let t = 0.2, up = 1; t < length; t += 0.09, up = -up) o.detune.linearRampToValueAtTime(cents + up * 11, at + t);
-      }
-      o.connect(f);
-      o.start(at);
-      o.stop(end + 0.01);
-    }
   }
 
   suspend(): void {

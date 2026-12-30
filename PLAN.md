@@ -116,9 +116,6 @@ Everything here is only for show. None of it can change how a match goes.
   hoo, hoo-hoo, hoooo. New York: an express train. Toronto: the steam whistle at
   the lumber mill. The other team's sounds from the far end of the building. The
   end of a period has a plain one that belongs to the rink.
-- **A theme to stomp along to**, all our own: a picked banjo verse and a fiddle
-  chorus over boom-chick guitar and bass, in the spirit of the old country songs
-  about the game. The organ still plays everything else.
 - **And of an arcade.** Drums behind the organ, three goal songs, and a countdown
   for the last five seconds.
 - **Transitions.** Team colours before a match, frost between periods, a sweep
