@@ -124,6 +124,14 @@ function carry(w: World, index: number, me: Skater, level: Skill, input: Input):
     }
   }
 
+  // From further out, let one go now and then if nobody is in the way.
+  if (depth >= 120 && depth < 215 && Math.abs(off) < 120 && d > 44 && often(w, level.longShot)) {
+    me.hold = SHOT.chargeTime * (0.5 + random(w) * 0.5);
+    me.lane = random(w) * 2 - 1;
+    input.b2 = true;
+    return;
+  }
+
   // Pass when pressed, or when someone is better placed.
   let best = -1;
   let bestGain = 0;

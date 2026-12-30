@@ -25,8 +25,8 @@ export const NET = {
 export const SKATER = {
   radius: 8,
   /** Push from the skates. Top speed is accel / drag. */
-  accel: 575,
-  drag: 3.1,
+  accel: 660,
+  drag: 3.2,
   /** Drag when no direction is held: lower, so skaters glide to a stop. */
   glideDrag: 1.7,
   /** Extra push when reversing, so turning back never feels stuck. */
@@ -41,7 +41,7 @@ export const SKATER = {
   burstCooldown: 0.55,
   boardBounce: 0.25,
   /** Bursting into someone this hard sends them sprawling. */
-  checkSpeed: 105,
+  checkSpeed: 115,
   /** Seconds spent on the ice after a hit, and safe from another once up. */
   downTime: 1.15,
   upGuard: 0.9,
@@ -71,7 +71,7 @@ export const STICK = {
   /** Just skating into the puck carrier steals it about this often a second. */
   stealRate: 1.6,
   /** After picking up the puck, how long before it can be poked away. */
-  safeTime: 0.6,
+  safeTime: 0.85,
 };
 
 export const PUCK = {
@@ -91,9 +91,9 @@ export const SHOT = {
   chargeTime: 0.6,
   /** Holding for less than this counts as a tap. */
   tapTime: 0.1,
-  passSpeed: 275,
+  passSpeed: 310,
   /** Longer passes are hit harder, up to this. */
-  passMax: 430,
+  passMax: 480,
   oneTimerSpeed: 600,
   /** How long a one-timer stays ready after pressing shoot. */
   oneTimerWindow: 0.7,
@@ -149,9 +149,6 @@ export const MATCH = {
   /** Pressing before the drop locks you out for this long. */
   earlyLock: 0.3,
   breakTime: 2.6,
-  /** Switches to a teammate this much closer to the puck by itself. */
-  autoSwitch: 95,
-  autoSwitchWait: 0.7,
 };
 
 /** What each strength point above or below 3 is worth. */
@@ -159,7 +156,7 @@ export const STRENGTH = { speed: 0.015, shot: 0.04, hits: 0.07, goalie: 0.19 };
 
 export const FIGHT = {
   /** Chance that a big hit starts one, and how many are allowed a period. */
-  chance: 0.16,
+  chance: 0.12,
   perPeriod: 1,
   /** Time from the hit to the gloves coming off, then each part of the fight. */
   delay: 0.75,
@@ -179,13 +176,15 @@ export type Level = 'easy' | 'normal' | 'hard';
 export const LEVELS: Record<Level | 'mate', {
   speed: number; pokeRate: number; shootRate: number; passRate: number;
   oneTimer: number; aim: number; drop: number; goalie: number;
+  /** Slap shots a second from out by the blue line, with room to take one. */
+  longShot: number;
   /** Quickness of the goalie on a person's team. */
   yourGoalie: number;
   /** Punches a second in a fight. */
   punch: number;
 }> = {
-  mate: { speed: 1, pokeRate: 0.8, shootRate: 2.2, passRate: 0.9, oneTimer: 0.4, aim: 0.4, drop: 0.36, goalie: 1, yourGoalie: 1, punch: 4.4 },
-  easy: { speed: 0.78, pokeRate: 0.35, shootRate: 1.2, passRate: 0.5, oneTimer: 0.1, aim: 0.1, drop: 0.5, goalie: 0.6, yourGoalie: 1.5, punch: 3 },
-  normal: { speed: 0.84, pokeRate: 0.55, shootRate: 1.9, passRate: 0.8, oneTimer: 0.3, aim: 0.3, drop: 0.38, goalie: 0.82, yourGoalie: 1.5, punch: 4.2 },
-  hard: { speed: 0.9, pokeRate: 1, shootRate: 2.6, passRate: 1.2, oneTimer: 0.55, aim: 0.5, drop: 0.24, goalie: 0.92, yourGoalie: 1.5, punch: 5.5 },
+  mate: { speed: 1, pokeRate: 0.8, shootRate: 2.2, passRate: 0.9, oneTimer: 0.4, aim: 0.4, drop: 0.36, longShot: 0.35, goalie: 1, yourGoalie: 1, punch: 4.4 },
+  easy: { speed: 0.7, pokeRate: 0.3, shootRate: 1.5, passRate: 0.4, oneTimer: 0.1, aim: 0.1, drop: 0.5, longShot: 0.9, goalie: 0.42, yourGoalie: 2.3, punch: 3 },
+  normal: { speed: 0.77, pokeRate: 0.45, shootRate: 1.9, passRate: 0.65, oneTimer: 0.2, aim: 0.3, drop: 0.38, longShot: 0.8, goalie: 0.65, yourGoalie: 2.2, punch: 4.2 },
+  hard: { speed: 0.86, pokeRate: 1, shootRate: 2.6, passRate: 1.2, oneTimer: 0.55, aim: 0.5, drop: 0.24, longShot: 0.8, goalie: 0.78, yourGoalie: 2, punch: 5.5 },
 };

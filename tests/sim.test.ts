@@ -195,6 +195,38 @@ describe('a match', () => {
     expect(m.control[0]).toBe(m.world.puck.passTo);
   });
 
+  it('only switches players when asked, and never to one in the penalty box', () => {
+    const m = createMatch([true, false], 'easy', 3);
+    const w = m.world;
+    const none = input();
+    w.phase = 'play';
+    /** You at one end, a teammate right by a puck the other team has. */
+    const setUp = () => {
+      m.control[0] = 0;
+      [[100, 800], [240, 300], [300, 700], [240, 240], [100, 200], [380, 200]].forEach(([x, y], i) => Object.assign(w.skaters[i]!, { x, y, vx: 0, vy: 0, down: 0 }));
+      Object.assign(w.puck, { x: 240, y: 226, vx: 0, vy: 0, owner: 3, passTo: -1 });
+      w.skaters[3]!.safe = 99;
+    };
+    for (let i = 0; i < 60; i++) {
+      setUp();
+      m.control[0] = 0;
+      stepMatch(m, [none, none]);
+      expect(m.control[0]).toBe(0);
+    }
+    setUp();
+    stepMatch(m, [input(0, 0, true), none]);
+    expect(m.control[0]).toBe(1);
+    // Holding the button doesn't keep switching.
+    stepMatch(m, [input(0, 0, true), none]);
+    expect(m.control[0]).toBe(1);
+    // With the nearest one sitting out, it goes to the next.
+    setUp();
+    stepMatch(m, [none, none]);
+    w.skaters[1]!.out = 5;
+    stepMatch(m, [input(0, 0, true), none]);
+    expect(m.control[0]).toBe(2);
+  });
+
   it('shoots a one-timer when shoot is pressed while a pass is coming', () => {
     const w = createWorld([0, 0, 1], 9);
     const [a, b, foe] = w.skaters as [typeof w.skaters[0], typeof w.skaters[0], typeof w.skaters[0]];

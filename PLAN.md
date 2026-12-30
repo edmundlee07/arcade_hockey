@@ -36,7 +36,7 @@ NHL '94 on the Genesis put nearly everything on two buttons, and we do the same.
 
 | | You have the puck | You don't have the puck |
 |---|---|---|
-| **Button 1** | Pass to the teammate you're facing | Switch to the skater nearest the puck, and poke at it if close |
+| **Button 1** | Pass to the teammate you're facing | Switch to the skater nearest the puck, and poke at it if close. It never switches by itself, except to follow the puck to a teammate |
 | **Button 2** | Tap for a quick shot, hold for a slap shot | Burst of speed that becomes a body check on contact |
 
 | | Move | Button 1 | Button 2 |

@@ -34,7 +34,6 @@ export interface Match {
   teams: readonly [TeamId, TeamId];
   /** The skater each side is controlling, or -1 for the computer. */
   control: [number, number];
-  switchWait: [number, number];
   /** Seconds each centre is locked out for pressing too early. */
   early: [number, number];
   /** When the computer's centres will react to the drop. */
@@ -67,7 +66,7 @@ export function createMatch(
   const levels = [people[0] ? 'mate' : against, people[1] ? 'mate' : level] as const;
   const m: Match = {
     world, period: 1, clock: MATCH.periodTime, people, levels, teams,
-    control: [-1, -1], switchWait: [0, 0], early: [0, 0], react: [0, 0], oneTimers: [0, 0], hits: [0, 0],
+    control: [-1, -1], early: [0, 0], react: [0, 0], oneTimers: [0, 0], hits: [0, 0],
     centre: [0, 3], fight: null, fightsLeft: FIGHT.perPeriod, brewing: null,
     inputs: world.skaters.map(() => ({ x: 0, y: 0, b1: false, b2: false })),
   };
@@ -316,7 +315,10 @@ function finish(m: Match): void {
   m.world.phaseTime = 0;
 }
 
-/** Decides which skater each person is controlling. */
+/**
+ * Decides which skater each person is controlling. Control follows the puck to
+ * a teammate who has it. Otherwise it only changes when button 1 is pressed.
+ */
 function chooseControl(m: Match, players: readonly [Input, Input]): void {
   const w = m.world;
   const p = w.puck;
@@ -324,8 +326,6 @@ function chooseControl(m: Match, players: readonly [Input, Input]): void {
     if (!m.people[side]) continue;
     const input = players[side];
     const now = m.control[side];
-    m.switchWait[side] = Math.max(0, m.switchWait[side] - STEP);
-
     // Whoever has the puck, or is about to get it.
     const withPuck = p.owner >= 0 ? p.owner : p.passTo;
     if (withPuck >= 0 && w.skaters[withPuck]!.side === side) {
@@ -334,13 +334,15 @@ function chooseControl(m: Match, players: readonly [Input, Input]): void {
     }
     const me = w.skaters[now]!;
     const distance = (i: number) => (active(w.skaters[i]!) ? 0 : 1000) + Math.hypot(w.skaters[i]!.x - p.x - p.vx * 0.2, w.skaters[i]!.y - p.y - p.vy * 0.2);
-    let nearest = now;
-    for (let i = side * 3; i < side * 3 + 3; i++) if (distance(i) < distance(nearest)) nearest = i;
-    if (nearest === now) continue;
-    // Button 1 switches, unless you're close enough to poke at the puck.
-    const asked = input.b1 && !me.prevB1 && distance(now) > 34;
-    const obvious = (m.switchWait[side] === 0 || !active(me)) && distance(now) - distance(nearest) > MATCH.autoSwitch;
-    if (asked || obvious) take(m, side, nearest, input);
+    // Close to the puck, button 1 pokes at it instead. Nobody can play from the penalty box.
+    const asked = input.b1 && !me.prevB1 && (distance(now) > 34 || !active(me));
+    if (!asked && me.out <= 0) continue;
+    // The teammate nearest the puck. If that's already you, the next nearest.
+    let nearest = -1;
+    for (let i = side * 3; i < side * 3 + 3; i++) {
+      if (i !== now && w.skaters[i]!.out <= 0 && (nearest < 0 || distance(i) < distance(nearest))) nearest = i;
+    }
+    if (nearest >= 0) take(m, side, nearest, input);
   }
 }
 
@@ -353,5 +355,4 @@ function take(m: Match, side: Side, index: number, input: Input): void {
   s.hold = 0;
   s.charge = -1;
   m.control[side] = index;
-  m.switchWait[side] = MATCH.autoSwitchWait;
 }
