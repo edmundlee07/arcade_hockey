@@ -12,6 +12,7 @@ import { Touch } from './input/touch';
 import { ACTION_NAMES, KEY_SETS, Renderer } from './render/renderer';
 import { BOARDS } from './render/scoreboard';
 import type { Overlay, Sweep } from './render/renderer';
+import { Reel } from './reel';
 import { Replay, WIPE } from './replay';
 import { createMatch, isOvertime, passComing, stepMatch } from './sim/match';
 import type { Match } from './sim/match';
@@ -75,7 +76,7 @@ let looking = true;
 
 const overlay: Overlay = {
   screen: 'start', menu: null, touch: matchMedia('(pointer: coarse)').matches, hints: [null, null], soloSet: 0,
-  loaded: 0, stats: null, held: new Set(), picks, wears, two: false, asking: null, note: '',
+  loaded: 0, stats: null, held: new Set(), picks, wears, two: false, asking: null, note: '', shot: null,
 };
 renderer.setTouch(overlay.touch);
 renderer.onBlade = (x, y, power, stopping, who) => {
@@ -87,6 +88,41 @@ renderer.show.onBang = () => {
 const keys = new Keyboard(onKey);
 overlay.held = keys.held;
 showMenu();
+
+/** The highlights behind the first screens. People who asked for less movement get one quiet match instead. */
+const calm = matchMedia('(prefers-reduced-motion: reduce)');
+let reel: Reel | null = null;
+/** The kinds of cut take turns. */
+const CUTS: readonly Sweep[] = ['slant', 'ice'];
+
+function startReel(): void {
+  reel = calm.matches ? null : new Reel(picks[0]);
+  if (reel) showShot(reel);
+  else overlay.shot = null;
+}
+
+function showShot(from: Reel): void {
+  const { shot, match: m } = from;
+  overlay.shot = shot;
+  // The flat ones are drawn over whatever was there.
+  if (shot.kind === 'teams' || shot.kind === 'jerseys') return;
+  renderer.setTeams(shot.teams, shot.wears, [from.home, renderer.rinkOf(from.home)]);
+  renderer.newShot();
+  renderer.remember(m.world);
+}
+
+function runReel(from: Reel, dt: number): void {
+  const w = () => from.match.world;
+  const said = from.run(dt, () => renderer.remember(w()), () => {
+    renderer.skate(w(), from.match.inputs);
+    for (const e of w().events) renderer.onEvent(e, w());
+  });
+  if (said === 'swipe') renderer.wipe(CUTS[from.shot.count % CUTS.length]);
+  else if (said === 'cut') {
+    from.next(overlay.screen !== 'start');
+    showShot(from);
+  } else from.scout(3);
+}
 
 // ------------------------------------------------------------------- menus
 
@@ -177,6 +213,16 @@ function go(screen: Overlay['screen'], index = 0): void {
     sound.scene(0, 0, 0, 0, 0);
   }
   showMenu();
+}
+
+/** Leaves the opening screen. */
+function enter(): void {
+  sound.tick(true);
+  go('title');
+  // The flat pictures would hide the menu.
+  if (!reel || reel.shot.by >= 0 || reel.shot.kind === 'open') return;
+  reel.next(true);
+  showShot(reel);
 }
 
 function openTeams(two: boolean, fresh = true): void {
@@ -298,9 +344,13 @@ function start(next: Mode, stay = false, quick = false): void {
   if (!stay && !showKeys) sound.hush();
   replay.forget();
   hold = 0;
-  renderer.setTeams(teams, demo ? undefined : wears);
   renderer.reset();
-  renderer.remember(world);
+  if (demo) startReel();
+  else reel = overlay.shot = null;
+  if (!reel) {
+    renderer.setTeams(teams, demo ? undefined : wears);
+    renderer.remember(world);
+  }
   behind = 0;
   loading = LOADING;
   overlay.loaded = 0;
@@ -331,10 +381,7 @@ function onKey(code: string): void {
   sound.start();
   setTouch(false);
   looking = true;
-  if (overlay.screen === 'start') {
-    sound.tick(true);
-    return go('title');
-  }
+  if (overlay.screen === 'start') return enter();
   if (overlay.asking !== null) return giveKey(code);
   if (code === 'KeyM') {
     nextSound();
@@ -447,10 +494,7 @@ canvas.addEventListener('pointerup', (e) => {
   // Phones only allow sound once a finger lifts.
   sound.start();
   touch.up(e.pointerId);
-  if (overlay.screen === 'start') {
-    sound.tick(true);
-    return go('title');
-  }
+  if (overlay.screen === 'start') return enter();
   const tap = renderer.tapAt(e.clientX, e.clientY);
   // Only counts if the finger went down on the same line.
   if (!tap || pressed !== `${overlay.screen}${tap.item}`) return;
@@ -618,7 +662,7 @@ function frame(now: number): void {
   last = now;
   const begin = performance.now();
   // A match between computer players carries on behind the first menus.
-  const moving = () => overlay.screen === 'play' || (mode === 'demo' && overlay.screen !== 'keys' && overlay.screen !== 'start');
+  const moving = () => overlay.screen === 'play' || (mode === 'demo' && !reel && overlay.screen !== 'keys' && overlay.screen !== 'start');
   const running = moving();
   if (running) {
     const still = Math.min(hold, dt);
@@ -633,7 +677,10 @@ function frame(now: number): void {
   if (overlay.screen === 'title' || overlay.screen === 'teams' || overlay.screen === 'jerseys' || overlay.screen === 'loading') sound.music(THEME, true);
   sound.update();
   listen(running ? dt : 0);
-  renderer.draw(world, match, Math.min(1, behind / STEP), running ? dt : 0, overlay, touch);
+  if (reel) {
+    runReel(reel, Math.min(dt, 0.1));
+    renderer.draw(reel.match.world, reel.match, reel.blend, dt * reel.speed, overlay, touch);
+  } else renderer.draw(world, match, Math.min(1, behind / STEP), running ? dt : 0, overlay, touch);
   measure(now, performance.now() - begin);
 }
 
@@ -670,5 +717,6 @@ if (import.meta.env.PROD && location.protocol !== 'file:') {
 }
 
 renderer.remember(world);
+startReel();
 requestAnimationFrame(frame);
 canvas.focus();

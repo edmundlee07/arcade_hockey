@@ -20,7 +20,8 @@ const TILT = Math.PI / 3;
  * lens from far away, so the rink narrows only gently towards the other end.
  */
 const LONG_LENS = 0.155;
-const LENS = 0.36;
+/** The same for close-ups: half the height of the picture, one step away. */
+export const LENS = 0.36;
 
 type V = [number, number, number];
 

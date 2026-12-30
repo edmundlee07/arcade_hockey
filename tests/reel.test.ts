@@ -1,0 +1,50 @@
+import { describe, expect, it } from 'vitest';
+import { Reel } from '../src/reel';
+import type { Kind } from '../src/reel';
+import { stepMatch } from '../src/sim/match';
+
+const idle = [{ x: 0, y: 0, b1: false, b2: false }, { x: 0, y: 0, b1: false, b2: false }] as const;
+
+describe('the highlight reel', () => {
+  const reel = new Reel('owls');
+  it('finds some of everything', () => {
+    expect(reel.scout(20000)).toBe(true);
+    for (const clips of Object.values(reel.finds)) expect(clips.length).toBe(2);
+  });
+
+  it('plays each one back exactly as it happened', () => {
+    const names = { goal: 'goal', rush: 'goal', hit: 'hit', save: 'save', fight: 'gloves' } as const;
+    for (const [kind, clips] of Object.entries(reel.finds)) for (const clip of clips) {
+      const match = structuredClone(clip.match);
+      expect(match.world.phase).toBe('play');
+      for (let i = 0; i < clip.at; i++) stepMatch(match, idle);
+      expect(match.world.events.map((e) => e.type)).toContain(names[kind as keyof typeof names]);
+    }
+  });
+
+  it('shows every kind of shot in one go round, with a swipe before each cut', () => {
+    const seen: Kind[] = [];
+    let seconds = 0;
+    while (seen.length < 8 && seconds < 90) {
+      let swipes = 0;
+      let said: string | null = null;
+      while (said !== 'cut') {
+        said = reel.run(1 / 60, () => {}, () => {});
+        if (said === 'swipe') swipes++;
+        seconds += 1 / 60;
+      }
+      expect(swipes).toBe(1);
+      seen.push(reel.shot.kind);
+      reel.next();
+    }
+    expect(seen).toEqual(['open', 'goal', 'hit', 'teams', 'save', 'fight', 'jerseys', 'rush']);
+    expect(seconds).toBeLessThan(40);
+  });
+
+  it('starts with a face-off when it has nothing yet, and shows no flat pictures behind a menu', () => {
+    const fresh = new Reel('owls');
+    expect(fresh.shot.kind).toBe('open');
+    fresh.next(true);
+    expect(fresh.shot.kind).toBe('open');
+  });
+});

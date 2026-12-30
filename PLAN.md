@@ -55,6 +55,17 @@ NHL '94 on the Genesis put nearly everything on two buttons, and we do the same.
 - **Learning the keys:** each player's keys appear on screen before the opening
   face-off, so nobody has to look them up.
 
+### The opening screen
+
+The game opens on a highlight reel, like an arcade machine waiting for a coin: a
+face-off under the title, then a goal, a big hit, the six teams, a save, a
+fight, the jerseys and a goal from the playing camera, round and round. There is
+no video in it. Matches between computer players are played out of sight, a few
+thousandths of a second at a time, and the best moments are played again in slow
+motion for close-up cameras (`src/reel.ts`). So every visit has its own reel.
+It carries on behind the menus. People who asked for less movement see a quiet
+face-off instead.
+
 ### On the ice
 
 - **Skating:** quick to start, with a slight glide when turning. Carrying the
