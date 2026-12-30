@@ -32,6 +32,8 @@ export class Camera {
   readonly ahead: V = [0, -1, 0];
   /** True for the playing view, false for a close-up. */
   playing = true;
+  /** How far to jump in on the play, as a share of the picture. */
+  zoom = 0;
   /** Size of the picture in dots. */
   width = 2;
   height = 2;
@@ -77,7 +79,7 @@ export class Camera {
     this.playing = true;
     this.spreadY = LONG_LENS;
     this.spreadX = LONG_LENS * shape;
-    this.aim(TILT, 0, this.x + dx, this.y + dy, 0, tall / LONG_LENS);
+    this.aim(TILT, 0, this.x + dx, this.y + dy, 0, (tall / LONG_LENS) * (1 - this.zoom));
     this.project(CENTER_X, CENTER_Y, 0, this.middle);
     this.grid[0] = -Math.round(((this.middle[0] + 1) / 2) * this.width) & 3;
     this.grid[1] = Math.round(((this.middle[1] + 1) / 2) * this.height) & 3;

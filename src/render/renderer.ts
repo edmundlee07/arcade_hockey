@@ -1,3 +1,4 @@
+import type { Line } from '../audio/booth';
 import { kitOf, kitsFor, numberOf, plate, TEAM_IDS } from '../data/teams';
 import type { Kit, TeamId } from '../data/teams';
 import { FIGHT, MATCH, NET, SHOT, SKATER } from '../data/tuning';
@@ -20,6 +21,7 @@ import type { Insets, Layout, Rect } from './layout';
 import { logo } from './logo';
 import { C } from './palette';
 import { BOARDS, CLASSIC, goalBar, lineup } from './scoreboard';
+import { Show } from './show';
 import { Stage } from './stage';
 import { drawLabel, drawText, textWidth } from './text';
 
@@ -54,7 +56,12 @@ export interface Overlay {
   loaded: number;
   /** While keys are being changed: what to press next. */
   asking: string | null;
+  /** What the commentators are saying. */
+  caption: Line | null;
 }
+
+/** A slanted sheet in one team's colours, both teams slamming together, or frost. */
+export type Sweep = 'slant' | 'versus' | 'ice';
 
 interface Spot { x: number; y: number }
 
@@ -73,6 +80,7 @@ const clockText = (s: number): string => {
 
 export class Renderer {
   readonly effects = new Effects();
+  readonly show = new Show();
   layout!: Layout;
   /** What can be clicked or tapped on the current screen. */
   taps: Tap[] = [];
@@ -123,6 +131,16 @@ export class Renderer {
   private popped = false;
   /** Seconds left of the swipe that hides a cut. */
   private wiping = 0;
+  private sweep: Sweep = 'slant';
+  /** How long the current phase of play, and the current screen, have been showing. */
+  private phase = '';
+  private phaseAge = 0;
+  private screen = '';
+  private screenAge = 0;
+  /** When each team card last changed. */
+  private readonly picked: { id: string; at: number }[] = [];
+  /** Fades the caption while the play is underneath it. */
+  private captionFade = 1;
   /** Where the replay camera is looking, and how much it takes in. */
   private readonly aimed = { x: 0, y: 0, tall: 0 };
   /** Fades the score box while the play is underneath it. */
@@ -243,15 +261,36 @@ export class Renderer {
   /** Forget the last game's effects when a new one starts. */
   reset(): void {
     this.goalFlash = this.cheer = this.shake = this.wiping = 0;
-    this.lastPhase = '';
+    this.lastPhase = this.phase = '';
+    this.show.clear();
     this.leans.length = this.sets.length = 0;
     this.stage.resurface();
     this.cam.cut();
   }
 
-  /** Sweeps the scoring team's colours across. The screen is covered after `WIPE` seconds. */
-  wipe(): void {
-    this.wiping = WIPE * 2;
+  /** Covers the screen after `WIPE` seconds, then uncovers it. `shut` starts with it covered. */
+  wipe(sweep: Sweep = 'slant', shut = false): void {
+    this.sweep = sweep;
+    this.wiping = shut ? WIPE : WIPE * 2;
+  }
+
+  /** The end of a match, with something to celebrate or not. */
+  finale(w: World, happy: boolean): void {
+    this.scored = w.score[0] > w.score[1] ? 0 : 1;
+    this.wipe('slant', true);
+    this.party = happy;
+    if (happy) this.show.fireworks(CENTER_Y - 70, this.kits[this.scored], 9, 110);
+  }
+  private party = false;
+
+  /** Somebody has won a face-off. */
+  faceWon(w: World): void {
+    const by = w.skaters[w.puck.owner >= 0 ? w.puck.owner : w.chain[0] ?? -1];
+    this.show.ring(CENTER_X, CENTER_Y, 44, by ? plate(this.kits[by.side]) : C.gold);
+    for (let i = 0; i < 14; i++) {
+      const a = (i / 14) * Math.PI * 2;
+      this.effects.add(CENTER_X, CENTER_Y, 4, Math.cos(a) * 150, Math.sin(a) * 150, 40, 0.28, 1.1, i % 2 ? C.gold : C.white, 120);
+    }
   }
 
   remember(w: World): void {
@@ -261,33 +300,69 @@ export class Renderer {
     copy(this.prevPuck, w.puck);
   }
 
-  onEvent(e: GameEvent): void {
-    const fx = this.effects;
+  /** `ours` is false when a goal is scored against the only person playing. */
+  onEvent(e: GameEvent, w: World, ours = true): void {
+    const { effects: fx, show } = this;
+    show.calm = this.calm.matches;
     if (e.type === 'goal') {
       this.goalFlash = 1;
       this.cheer = 2.4;
       this.scored = e.side ?? 0;
       this.hero = -1;
       this.shake = 6;
-      fx.confetti(e.x, e.y);
+      const kit = this.kits[this.scored];
+      fx.confetti(e.x, e.y, [plate(kit), kit.trim, C.gold, C.white]);
+      show.punch(0.16);
+      show.ring(e.x, e.y, 90, kit.trim);
+      show.ring(e.x, e.y, 60, plate(kit));
+      if (ours) {
+        show.fireworks(e.y + (e.y < CENTER_Y ? 60 : -60), kit, 6);
+        show.spotlights(2.6, [plate(kit), C.gold]);
+      }
+      if (w.tally[w.goal.by] === 3) show.hatTrick(e.x, e.y + (e.y < CENTER_Y ? 90 : -90));
     } else if (e.type === 'post') {
       this.shake = 3;
       fx.spray(e.x, e.y, 0, 0, 10);
+      show.word('post', e.x, e.y, C.blue);
+      show.ring(e.x, e.y, 26, C.gold);
     } else if (e.type === 'shot') {
       this.shake = Math.max(this.shake, e.power * 2);
       fx.spray(e.x, e.y, 0, 0, 4 + Math.round(e.power * 10));
-    } else if (e.type === 'save' || e.type === 'steal') {
+      // Only a one-timer or a full wind-up is this hard.
+      if (e.power > 0.95) {
+        show.ring(e.x, e.y, 30, C.keyDark);
+        show.punch(0.04);
+      }
+    } else if (e.type === 'save') {
+      fx.spray(e.x, e.y, 0, 0, 8);
+      if (e.power > 0.75) {
+        show.word('save', e.x, e.y, plate(this.kits[e.y < CENTER_Y ? 1 : 0]));
+        show.ring(e.x, e.y, 34, C.white);
+      }
+    } else if (e.type === 'steal') {
       fx.spray(e.x, e.y, 0, 0, 8);
     } else if (e.type === 'punch') {
       this.shake = Math.max(this.shake, 3);
     } else if (e.type === 'hit') {
       this.shake = 5;
-      if (e.by !== undefined) fx.spray(e.x, e.y, 0, 0, 26);
+      if (e.by === undefined) return;
+      fx.spray(e.x, e.y, 0, 0, 30);
+      show.word('hit', e.x, e.y, C.red, 3);
+      show.ring(e.x, e.y, 64, C.white);
+      show.ring(e.x, e.y, 38, C.gold);
+      show.punch(0.09);
+      // Sparks.
+      for (let i = 0; i < 16; i++) {
+        const a = (i / 16) * Math.PI * 2;
+        fx.add(e.x, e.y, 14, Math.cos(a) * 190, Math.sin(a) * 190, 50, 0.3, 1.2, i % 2 ? C.gold : C.key, 160);
+      }
     } else if (e.type === 'bump' && e.power > 0.4) {
       this.shake = Math.max(this.shake, e.power * 2.5);
       fx.spray(e.x, e.y, 0, 0, 10);
     } else if (e.type === 'board' && e.power > 0.4) {
       fx.spray(e.x, e.y, 0, 0, 5);
+    } else if (e.type === 'drop') {
+      show.punch(0.05);
     }
   }
 
@@ -343,7 +418,25 @@ export class Renderer {
     // The crowd stays lively behind the first screens.
     this.clock += o.screen === 'start' || o.screen === 'loading' ? real : dt;
     this.menuClock += real;
-    this.effects.update(dt);
+    const over = o.screen === 'over';
+    this.show.calm = this.calm.matches;
+    if (o.screen !== this.screen) [this.screen, this.screenAge] = [o.screen, 0];
+    this.screenAge += real;
+    if (!film) {
+      if (w.phase !== this.phase) {
+        [this.phase, this.phaseAge] = [w.phase, 0];
+        if (w.phase === 'lineup') this.show.clear();
+      }
+      this.phaseAge += dt;
+    }
+    if (over && this.party && !this.calm.matches && Math.random() < real * 34) {
+      const kit = this.kits[this.scored];
+      this.effects.shower(CENTER_X + (this.beside ? 10 : -20), CENTER_Y, [plate(kit), kit.trim, C.gold, C.white]);
+    }
+    this.effects.update(over ? real : dt);
+    this.show.update(over ? real : dt, this.effects);
+    this.show.burn(w, puck, dt, this.effects);
+    this.cam.zoom = film || menus ? 0 : this.show.zoom;
     this.shake = Math.max(0, this.shake - dt * 18);
     this.goalFlash = Math.max(0, this.goalFlash - dt * 1.6);
     this.cheer = Math.max(0, this.cheer - dt);
@@ -358,6 +451,7 @@ export class Renderer {
     this.stage.puckAt[1] = puck.y;
     this.addPlayers(w, m, puck, spots, guards, dt, o);
     this.fadeBoard([puck, spots[m ? Math.max(0, m.control[0]) : 0]!], !!m?.fight, dt);
+    if (!film) this.show.lay(this.stage.bits, over || m?.fight ? [] : w.skaters);
     this.effects.draw(this.stage.bits);
     this.shoot(this.cam, view);
 
@@ -370,6 +464,7 @@ export class Renderer {
       if (below < layout.height) g.fillRect(0, below, layout.width, layout.height - below);
       if (m?.fight) this.punchFlash(m.fight);
       else if (!film) this.drawTags(w, m, spots, o);
+      if (!m?.fight && !film) this.show.paint(g, view, (x, y, z) => this.onScreen(x, y, z));
     }
     if (this.goalFlash > 0.75 && !this.calm.matches) {
       g.fillStyle = `rgba(255, 255, 255, ${(this.goalFlash - 0.75) * 2})`;
@@ -378,6 +473,7 @@ export class Renderer {
     if (!this.stage.works) drawText(g, 'THIS BROWSER CAN\'T DRAW 3D', layout.width / 2, 40, C.gold, { align: 0.5 });
     this.drawInterface(w, m, o);
     if (o.screen === 'play' && layout.pads) this.drawPads(w, m, touch);
+    if (o.caption && (o.screen === 'play' || over)) this.drawCaption(o.caption, puck, dt);
     if (o.screen !== 'paused') this.drawWipe(real);
   }
 
@@ -437,6 +533,7 @@ export class Renderer {
     if (this.calm.matches || this.wiping <= 0) return;
     const { g } = this;
     const { width, height } = this.layout;
+    if (this.sweep !== 'slant') return this.drawCurtain(1 - this.wiping / (WIPE * 2));
     const done = 1 - this.wiping / (WIPE * 2);
     const slant = Math.round(height * 0.3);
     // Fully covered for a moment in the middle, when the cut happens.
@@ -463,6 +560,105 @@ export class Renderer {
     const big = mark.width * (Math.min(width, height) > 440 ? 3 : 2);
     g.drawImage(mark, Math.round((width - big) / 2), Math.round((height - big) / 2), big, big);
     g.restore();
+  }
+
+  /** The other ways of hiding a cut: both teams' colours slamming together, or the ice frosting over. */
+  private drawCurtain(done: number): void {
+    const { g } = this;
+    const { width, height } = this.layout;
+    // Shut from 0.42 to 0.56.
+    const shut = Math.min(1, done < 0.5 ? (done / 0.42) ** 2 : 1 - ((done - 0.56) / 0.44) ** 2);
+    if (this.sweep === 'ice') {
+      const size = Math.ceil(Math.max(width, height) / 14);
+      for (let x = 0; x * size < width; x++) {
+        for (let y = 0; y * size < height; y++) {
+          // Each block has its own moment, from the top corner to the bottom one.
+          const late = ((x + y) * size) / (width + height);
+          const t = clamp((done < 0.5 ? shut * 1.9 - late : shut * 1.9 - (1 - late)) / 0.9, 0, 1);
+          if (t <= 0) continue;
+          const s = Math.ceil(size * t);
+          g.fillStyle = (x * 7 + y * 3) % 5 ? ((x + y) % 2 ? C.ice : '#b0c8f0') : C.white;
+          g.fillRect(Math.round(x * size + (size - s) / 2), Math.round(y * size + (size - s) / 2), s, s);
+        }
+      }
+      return;
+    }
+    const half = Math.ceil(width / 2);
+    const gap = Math.round((1 - shut) * (half + 30));
+    const lean = Math.round(height * 0.12);
+    for (const side of [0, 1] as const) {
+      const kit = this.kits[side];
+      const dir = side ? 1 : -1;
+      const door = (inset: number, color: string) => {
+        const seam = half + dir * (gap + inset);
+        g.fillStyle = color;
+        g.beginPath();
+        g.moveTo(seam + lean, 0);
+        g.lineTo(seam - lean, height);
+        g.lineTo(half + dir * (width + lean * 2 + gap), height);
+        g.lineTo(half + dir * (width + lean * 2 + gap), 0);
+        g.fill();
+      };
+      door(0, C.ink);
+      door(3, kit.trim);
+      door(12, plate(kit));
+      const mark = logo(kit, 56, C.white);
+      const big = mark.width * (width > 520 ? 3 : 2);
+      g.drawImage(mark, Math.round(half + dir * (half * 0.52 + gap) - big / 2), Math.round(height / 2 - big / 2 - dir * height * 0.12), big, big);
+    }
+    if (shut < 0.97) return;
+    this.starburst(half, height / 2, 62, 50, C.gold);
+    drawText(g, 'VS', half, height / 2 - 21, C.white, { size: 6, align: 0.5, shadow: C.red });
+  }
+
+  private starburst(x: number, y: number, rx: number, ry: number, color: string): void {
+    const { g } = this;
+    for (const [edge, fill] of [[4, C.ink], [0, color]] as const) {
+      g.fillStyle = fill;
+      g.beginPath();
+      for (let i = 0; i < 24; i++) {
+        const a = (i / 24) * Math.PI * 2;
+        const reach = i % 2 ? 0.7 : 1;
+        g.lineTo(x + Math.cos(a) * (rx + edge) * reach, y + Math.sin(a) * (ry + edge) * reach);
+      }
+      g.fill();
+    }
+  }
+
+  /** How far either side of the middle is free of thumb controls. */
+  private clearOf(mid: number): number {
+    const { pads, upright } = this.layout;
+    return pads && !upright ? Math.min(mid - pads.stick.x - pads.stick.r, pads.b1.x - pads.b1.r - mid) : mid;
+  }
+
+  /** The commentary, along the bottom. */
+  private drawCaption(line: Line, puck: Spot, dt: number): void {
+    const { g, layout } = this;
+    const { view } = layout;
+    const words = line.text.toUpperCase().split(' ');
+    const most = Math.floor((Math.min(this.clearOf(layout.width / 2) * 2 - 24, 330) - 34) / 6);
+    const rows = [''];
+    for (const word of words) {
+      const row = `${rows.at(-1)} ${word}`.trim();
+      if (row.length > most) rows.push(word);
+      else rows[rows.length - 1] = row;
+    }
+    const name = line.who ? 'SAM' : 'MAX';
+    const w = Math.max(...rows.map((r) => textWidth(r))) + 42;
+    const h = rows.length * 10 + 7;
+    const low = view.y + view.h < layout.height ? 0 : layout.inset.bottom;
+    const r = { x: Math.round(view.x + (view.w - w) / 2), y: Math.round(view.y + view.h - 34 - low - h), w, h };
+    const [px, py] = this.onScreen(puck.x, puck.y, 4);
+    const under = !this.film && layout.view === view && this.phase === 'play' && px > r.x - 12 && px < r.x + w + 12 && py > r.y - 16 && py < r.y + h + 12;
+    this.captionFade += ((under ? 0.25 : 1) - this.captionFade) * (1 - Math.exp(-10 * dt));
+    g.globalAlpha = this.captionFade;
+    g.fillStyle = 'rgba(8, 8, 12, 0.82)';
+    g.fillRect(r.x, r.y, w, h);
+    g.fillStyle = line.who ? C.blue : C.red;
+    g.fillRect(r.x, r.y, 26, h);
+    drawText(g, name, r.x + 13, r.y + Math.round(h / 2) - 3, C.white, { align: 0.5 });
+    rows.forEach((row, i) => drawText(g, row, r.x + 33, r.y + 5 + i * 10, line.weight === 3 ? C.gold : C.white));
+    g.globalAlpha = 1;
   }
 
   /** Where the score box floats: always the top left corner. */
@@ -1108,8 +1304,9 @@ export class Renderer {
     const w = m.world;
     const { g, layout } = this;
     const mid = layout.width / 2;
-    // Below the players lined up for a face-off.
-    const y = layout.view.y + Math.round(layout.view.h * 0.76);
+    // Below the players lined up for a face-off, and the names of the two taking it.
+    const y = layout.view.y + Math.round(layout.view.h * 0.76) + 14;
+    if (w.phase === 'play' && !isOvertime(m) && m.clock <= 5 && m.clock > 0) this.countdown(m.clock);
     if (w.phase === 'fight' && m.fight) this.drawFight(m, m.fight, o);
     else if (w.phase === 'goal') {
       const ours = m.people[0] === m.people[1] || m.people[this.scored];
@@ -1139,14 +1336,74 @@ export class Renderer {
       const keys = m.people[1] && m.people[0] ? `${one} OR ${two}` : [one, two][m.people[0] ? o.soloSet : 1]!;
       const text = w.phase === 'drop' ? 'GO!'
         : o.touch ? 'TAP PASS WHEN THE PUCK DROPS' : `PRESS ${keys} WHEN THE PUCK DROPS`;
-      const size = w.phase === 'drop' ? 5 : 1;
+      this.versus(m, y - 40);
+      const pop = this.calm.matches ? 0 : this.phaseAge;
+      const size = w.phase === 'drop' ? (pop < 0.05 ? 3 : pop < 0.12 ? 7 : 5) : 1;
       const wide = textWidth(text, size) + 16;
-      this.plaque({ x: Math.round(mid - wide / 2), y: y - 5, w: wide, h: size * 7 + 10 }, C.dark);
+      if (w.phase === 'drop') this.starburst(mid, y + size * 3.5, wide / 2 + 18, size * 3.5 + 18, C.red);
+      else this.plaque({ x: Math.round(mid - wide / 2), y: y - 5, w: wide, h: size * 7 + 10 }, C.dark);
       drawText(g, text, mid, y, w.phase === 'drop' ? C.gold : C.white, { size, align: 0.5 });
     }
   }
 
   /** Both teams' numbers in a grey table. Returns how wide it is. */
+  /** The last five seconds, faint enough to play through. */
+  private countdown(clock: number): void {
+    const { g } = this;
+    const { view } = this.layout;
+    const left = Math.ceil(clock);
+    const t = left - clock;
+    g.globalAlpha = this.calm.matches ? 0.5 : 0.75 * (1 - t * 0.75);
+    drawText(g, String(left), view.x + view.w / 2, view.y + view.h * 0.12, C.gold, { size: this.calm.matches || t > 0.12 ? 9 : 12, align: 0.5, shadow: C.ink });
+    g.globalAlpha = 1;
+  }
+
+  /** The two centres' names, charging in from either side to meet in the middle. */
+  private versus(m: Match, y: number): void {
+    const { g, layout } = this;
+    const mid = Math.round(layout.width / 2);
+    const still = this.calm.matches;
+    const age = this.phaseAge;
+    const drop = m.world.phase === 'drop';
+    if (drop && (still || age > 0.2)) return;
+    // Speeding up all the way in, a knock back, and then flung apart by the drop.
+    const away = still ? 0 : drop ? age / 0.2 : age < 0.24 ? 1 - (age / 0.24) ** 2 : age < 0.36 ? 0.035 * Math.sin(((age - 0.24) / 0.12) * Math.PI) : 0;
+    const half = Math.min(168, this.clearOf(mid) - 8);
+    const names = this.kits.map((kit, side) => kit.players[m.centre[side]! % 3]!);
+    const h = 26;
+    for (const side of [0, 1] as const) {
+      const kit = this.kits[side];
+      const dir = side ? 1 : -1;
+      const x = Math.round(side ? mid + away * mid : mid - half - away * mid);
+      g.fillStyle = C.ink;
+      g.fillRect(x - 2, y - 2, half + 4, h + 4);
+      g.fillStyle = plate(kit);
+      g.fillRect(x, y, half, h);
+      g.fillStyle = 'rgba(255, 255, 255, 0.14)';
+      g.fillRect(x, y, half, 10);
+      g.fillStyle = kit.trim;
+      g.fillRect(x, y + h - 3, half, 3);
+      const mark = logo(kit, 22, C.white);
+      const out = side ? x + half - mark.width - 5 : x + 5;
+      g.drawImage(mark, out, y + 1);
+      const at = side ? out - 7 : out + mark.width + 7;
+      const name = names[side]!;
+      const size = names.every((n) => textWidth(n, 2) < half - mark.width - 40) ? 2 : 1;
+      drawText(g, name, at, y + (size > 1 ? 5 : 9), C.white, { size, align: side, shadow: C.ink });
+      // Streaks behind them on the way in.
+      if (away > 0.05) {
+        g.fillStyle = kit.trim;
+        for (let i = 0; i < 4; i++) g.fillRect(Math.round(side ? x + half + 6 + i * 5 : x - 46 - i * 5), y + 3 + i * 6, 40, 2);
+      }
+      if (side && away < 0.05) {
+        const hit = still ? 1 : age - 0.24;
+        const big = hit < 0.07 ? 30 : 20;
+        this.starburst(mid, y + h / 2, big, big * 0.85, C.gold);
+        drawText(g, 'VS', mid + (hit < 0.12 ? dir : 0), y + h / 2 - 7, C.white, { size: 2, align: 0.5, shadow: C.red });
+      }
+    }
+  }
+
   private boxScore(m: Match, y: number, mid = this.layout.width / 2): number {
     const { g, layout } = this;
     const { score, shots } = m.world;
@@ -1246,28 +1503,62 @@ export class Renderer {
     const lines = [goals === 3 ? `${name(by)} - HAT TRICK!` : goals > 1 ? `${name(by)} - ${nth} GOAL` : name(by), assists.length ? `ASSISTS: ${assists.map(name).join(', ')}` : 'UNASSISTED'];
     const big = Math.min(2, Math.max(1, Math.floor((layout.width - 24) / textWidth(lines[0]!))));
     const wide = Math.max(textWidth(lines[0]!, big), textWidth(lines[1]!)) + 20;
-    const [x, y] = [Math.round((layout.width - wide) / 2), view.y + Math.round(view.h * 0.36) + size * 7 + 16];
+    // Slides in once the letters have landed.
+    const late = this.calm.matches ? 0 : clamp((0.75 - this.phaseAge) / 0.2, 0, 1) ** 2;
+    if (late === 1) return;
+    const mid = Math.round(layout.width / 2 - late * layout.width);
+    const [x, y] = [Math.round(mid - wide / 2), view.y + Math.round(view.h * 0.36) + size * 7 + 16];
     this.plaque({ x, y, w: wide, h: big * 7 + 24 }, C.dark);
-    drawText(g, lines[0]!, layout.width / 2, y + 5, C.gold, { size: big, align: 0.5, shadow: C.ink });
-    drawText(g, lines[1]!, layout.width / 2, y + big * 7 + 12, C.white, { align: 0.5, shadow: C.ink });
+    drawText(g, lines[0]!, mid, y + 5, C.gold, { size: big, align: 0.5, shadow: C.ink });
+    drawText(g, lines[1]!, mid, y + big * 7 + 12, C.white, { align: 0.5, shadow: C.ink });
   }
 
   private banner(text: string, color: string, size: number, kit?: Kit): void {
     const { g, layout } = this;
     const { view } = layout;
+    const mid = layout.width / 2;
     while (size > 2 && textWidth(text, size) > layout.width - 16) size--;
+    const age = this.calm.matches ? 9 : this.phaseAge;
     const y = view.y + Math.round(view.h * 0.36);
+    const tall = Math.round((size * 7 + 24) * (1 - (1 - clamp(age / 0.16, 0, 1)) ** 3));
+    const top = y - 12 + Math.round((size * 7 + 24 - tall) / 2);
+    g.save();
+    g.beginPath();
+    g.rect(0, top, layout.width, tall);
+    g.clip();
     g.fillStyle = color;
-    g.fillRect(0, y - 12, layout.width, size * 7 + 24);
-    g.fillStyle = C.white;
-    g.fillRect(0, y - 10, layout.width, 2);
-    g.fillRect(0, y + size * 7 + 8, layout.width, 2);
-    drawText(g, text, layout.width / 2, y, C.white, { size, align: 0.5, shadow: C.ink });
-    if (!kit) return;
+    g.fillRect(0, top, layout.width, tall);
+    // Slanted stripes running through the band.
+    g.fillStyle = 'rgba(255, 255, 255, 0.12)';
+    const slide = this.calm.matches ? 0 : (this.phaseAge * 90) % 48;
+    for (let x = -96 + slide; x < layout.width; x += 48) {
+      g.beginPath();
+      g.moveTo(x, top + tall);
+      g.lineTo(x + 40, top);
+      g.lineTo(x + 60, top);
+      g.lineTo(x + 20, top + tall);
+      g.fill();
+    }
+    g.restore();
+    g.fillStyle = kit?.trim ?? C.white;
+    g.fillRect(0, top + 2, layout.width, 2);
+    g.fillRect(0, top + tall - 4, layout.width, 2);
+    // Letters slam down one after another, then ripple.
+    const left = mid - textWidth(text, size) / 2;
+    for (let i = 0; i < text.length; i++) {
+      const t = age - 0.08 - i * (size > 4 ? 0.07 : 0.025);
+      if (t < 0) continue;
+      const fall = t < 0.12 ? -(1 - (t / 0.12) ** 2) * (y - view.y + 40) : t < 0.22 ? -Math.sin(((t - 0.12) / 0.1) * Math.PI) * size * 1.4 : 0;
+      const ripple = age < 9 && age > 0.75 ? Math.sin(age * 9 - i * 0.8) * size * 0.45 : 0;
+      const shine = age < 9 && Math.floor(age * 7) % (text.length + 3) === i;
+      drawText(g, text[i]!, left + i * 6 * size, y + fall + ripple, shine ? C.gold : C.white, { size, shadow: C.ink });
+    }
+    if (!kit || age < 0.3) return;
     const mark = logo(kit, size > 4 ? 52 : 32, C.white);
     const out = textWidth(text, size) / 2 + mark.width;
-    if (out + mark.width / 2 > layout.width / 2) return;
-    for (const dir of [-1, 1]) g.drawImage(mark, Math.round(layout.width / 2 + dir * out - mark.width / 2), Math.round(y + size * 3.5 - mark.height / 2));
+    if (out + mark.width / 2 > mid) return;
+    const come = age < 0.5 ? ((0.5 - age) / 0.2) ** 2 * mid : 0;
+    for (const dir of [-1, 1]) g.drawImage(mark, Math.round(mid + dir * (out + come) - mark.width / 2), Math.round(y + size * 3.5 - mark.height / 2));
   }
 
   private dim(amount: number): void {
@@ -1291,11 +1582,26 @@ export class Renderer {
     let y = top;
     for (let i = first; i < menu.items.length; i++) {
       const text = menu.items[i]!;
+      // One line after another slides up into place.
+      const late = this.calm.matches ? 0 : clamp(1 - (this.screenAge - (i - first) * 0.035) / 0.18, 0, 1) ** 3;
+      g.save();
+      g.translate(0, Math.round(late * 26));
+      g.globalAlpha = 1 - late;
       const r = { x: mid - wide / 2, y, w: wide, h: row };
       const on = i === menu.index;
       g.fillStyle = on ? C.one : C.item;
       g.fillRect(r.x, r.y, r.w, r.h);
+      if (on) {
+        // Lit edges that breathe, so it is easy to see what is picked.
+        const reach = this.calm.matches ? 4 : 3 + Math.round(Math.sin(this.menuClock * 7) + 1);
+        g.fillStyle = C.gold;
+        g.fillRect(r.x, r.y, reach, r.h);
+        g.fillRect(r.x + r.w - reach, r.y, reach, r.h);
+        g.fillStyle = 'rgba(255, 255, 255, 0.16)';
+        g.fillRect(r.x, r.y, r.w, Math.round(r.h / 2));
+      }
       drawText(g, text, mid, r.y + Math.round((row - size * 7) / 2), C.white, { size, align: 0.5, shadow: C.ink });
+      g.restore();
       this.tappable(r, i, text.includes('<'));
       y += row + 3;
     }
@@ -1384,7 +1690,10 @@ export class Renderer {
     for (const side of [0, 1] as const) {
       const kit = this.kits[side];
       const half = Math.round(wide / 2);
+      const come = this.calm.matches ? 0 : clamp(1 - this.screenAge / 0.3, 0, 1) ** 2 * mid;
       const x = side ? mid : left;
+      g.save();
+      g.translate(Math.round((side ? 1 : -1) * come), 0);
       g.fillStyle = plate(kit);
       g.fillRect(x, y, half, 48);
       g.fillStyle = 'rgba(255, 255, 255, 0.13)';
@@ -1399,6 +1708,7 @@ export class Renderer {
       const at = side ? out - gap : out + badge.width + gap;
       drawText(g, kit.city, at, y + 9, C.white, { align: side, shadow: C.ink });
       drawText(g, kit.name, at, y + (size > 1 ? 21 : 24), C.white, { size, align: side, shadow: C.ink });
+      g.restore();
     }
     g.fillStyle = C.ink;
     g.fillRect(mid - 13, y + 13, 26, 21);
@@ -1543,8 +1853,17 @@ export class Renderer {
     drawText(g, o.two ? 'PICK YOUR TEAMS' : 'PICK YOUR TEAM', mid, y, C.white, { size: 2, align: 0.5, shadow: C.red });
     y += 28;
     const w = Math.min(190, Math.floor((layout.width - 24) / 2));
-    this.teamCard({ x: mid - w - 4, y, w, h }, 0, o);
-    this.teamCard({ x: mid + 4, y, w, h }, 1, o);
+    for (const side of [0, 1] as const) {
+      const was = (this.picked[side] ??= { id: o.picks[side], at: -1 });
+      if (was.id !== o.picks[side]) Object.assign(was, { id: o.picks[side], at: this.menuClock });
+      // Slides in from its own side, and nods when the team changes.
+      const come = clamp(1 - this.screenAge / 0.24, 0, 1) ** 3 * mid;
+      const nod = clamp(1 - (this.menuClock - was.at) / 0.16, 0, 1);
+      g.save();
+      if (!this.calm.matches) g.translate(Math.round((side ? 1 : -1) * come), -Math.round(Math.sin(nod * Math.PI) * 6));
+      this.teamCard({ x: side ? mid + 4 : mid - w - 4, y, w, h }, side, o);
+      g.restore();
+    }
     y = this.drawMenu(o.menu, y + h + 10, 2);
     const tip = o.two ? 'A D AND < > CHANGE TEAMS   ENTER STARTS' : 'ARROWS TO CHANGE   ENTER STARTS';
     if (!o.touch) drawText(g, tip, mid, y + 7, C.muted, { align: 0.5 });

@@ -1,6 +1,8 @@
-import { LOSE, REST, RIFFS, THEME, WIN } from './audio/music';
+import { Booth } from './audio/booth';
+import { GOALS, LOSE, REST, RIFFS, THEME, WIN } from './audio/music';
 import { Sound } from './audio/sound';
 import type { SoundMode } from './audio/sound';
+import { Voice } from './audio/voice';
 import { TEAM_IDS } from './data/teams';
 import type { TeamId } from './data/teams';
 import { LOADING, STEP } from './data/tuning';
@@ -10,10 +12,11 @@ import type { KeySet } from './input/keyboard';
 import { Touch } from './input/touch';
 import { combos, Renderer } from './render/renderer';
 import { BOARDS } from './render/scoreboard';
-import type { Overlay } from './render/renderer';
+import type { Overlay, Sweep } from './render/renderer';
 import { Replay, WIPE } from './replay';
-import { createMatch, stepMatch } from './sim/match';
+import { createMatch, isOvertime, stepMatch } from './sim/match';
 import type { Match } from './sim/match';
+import { CENTER_X, clamp, goalLineY } from './sim/rink';
 import type { Input, World } from './sim/types';
 import { createWorld, step } from './sim/world';
 import { load, save } from './store';
@@ -25,6 +28,8 @@ interface Item { text: string; pick: () => void; step?: (by: -1 | 1) => void }
 
 const LEVEL_NAMES: readonly Level[] = ['easy', 'normal', 'hard'];
 const SOUND_MODES: readonly SoundMode[] = ['on', 'effects', 'off'];
+/** The commentators can be heard and read, only read, or sent home. */
+const TALK_MODES = ['on', 'text', 'off'] as const;
 
 const seed = (): number => (Math.random() * 2 ** 32) >>> 0;
 const blank = (): Input => ({ x: 0, y: 0, b1: false, b2: false });
@@ -36,6 +41,12 @@ const known = (id: string | null): TeamId | undefined => TEAM_IDS.find((t) => t 
 
 const sound = new Sound();
 sound.mode = SOUND_MODES.find((m) => m === load('sound')) ?? 'on';
+const booth = new Booth();
+const voice = new Voice();
+voice.onTalk = (talking) => sound.duck(talking);
+let talk = TALK_MODES.find((t) => t === load('talk')) ?? 'on';
+voice.on = talk !== 'off';
+const aloud = (): boolean => talk === 'on' && sound.mode !== 'off';
 
 let mode: Mode = 'demo';
 let level: Level = LEVEL_NAMES.find((l) => l === load('level')) ?? 'easy';
@@ -64,9 +75,12 @@ let looking = true;
 
 const overlay: Overlay = {
   screen: 'start', menu: null, touch: matchMedia('(pointer: coarse)').matches, hints: [null, null], soloSet: 0,
-  loaded: 0, stats: null, held: new Set(), combosDone: [], picks, two: false, asking: null,
+  loaded: 0, stats: null, held: new Set(), combosDone: [], picks, two: false, asking: null, caption: null,
 };
 renderer.setTouch(overlay.touch);
+renderer.show.onBang = () => {
+  if (mode !== 'demo') sound.firework();
+};
 const keys = new Keyboard(onKey);
 overlay.held = keys.held;
 showMenu();
@@ -78,6 +92,10 @@ function menuItems(): Item[] {
     text: { on: 'SOUND: ON', effects: 'SOUND: NO MUSIC', off: 'SOUND: OFF' }[sound.mode],
     pick: nextSound,
   };
+  const talking: Item = {
+    text: { on: 'ANNOUNCERS: ON', text: 'ANNOUNCERS: TEXT', off: 'ANNOUNCERS: OFF' }[talk],
+    pick: nextTalk,
+  };
   const main: Item = { text: 'MAIN MENU', pick: () => start('demo') };
   switch (overlay.screen) {
     case 'title': return [
@@ -86,6 +104,7 @@ function menuItems(): Item[] {
       { text: 'PRACTICE', pick: () => start('practice') },
       ...(overlay.touch ? [] : [{ text: 'KEYS', pick: openKeys }]),
       audio,
+      talking,
     ];
     case 'teams': {
       const begin = () => start(overlay.two ? 'two' : 'one');
@@ -102,6 +121,7 @@ function menuItems(): Item[] {
       { text: 'START AGAIN', pick: () => start(mode, false, true) },
       ...(match ? [{ text: `SCORES < ${BOARDS[renderer.board]!.name} >`, pick: () => changeBoard(1), step: changeBoard }] : []),
       audio,
+      talking,
       main,
     ];
     case 'over': return [
@@ -127,7 +147,10 @@ function go(screen: Overlay['screen'], index = 0): void {
   overlay.screen = screen;
   menuIndex = index;
   touch.clear();
-  if (screen === 'paused') sound.hush();
+  if (screen === 'paused') {
+    sound.hush();
+    voice.stop();
+  }
   showMenu();
 }
 
@@ -163,6 +186,14 @@ function changeBoard(by: -1 | 1): void {
 function nextSound(): void {
   sound.setMode(SOUND_MODES[(SOUND_MODES.indexOf(sound.mode) + 1) % 3]!);
   save('sound', sound.mode);
+  voice.stop();
+}
+
+function nextTalk(): void {
+  talk = TALK_MODES[(TALK_MODES.indexOf(talk) + 1) % 3]!;
+  save('talk', talk);
+  voice.on = talk !== 'off';
+  voice.stop();
 }
 
 function choose(index: number): void {
@@ -238,6 +269,8 @@ function start(next: Mode, stay = false, quick = false): void {
   const showKeys = match !== null && !demo && !quick;
   if (!stay && !showKeys) sound.hush();
   replay.forget();
+  voice.stop();
+  hold = 0;
   renderer.setTeams(teams);
   renderer.reset();
   renderer.remember(world);
@@ -245,6 +278,9 @@ function start(next: Mode, stay = false, quick = false): void {
   loading = LOADING;
   overlay.loaded = 0;
   if (!stay) go(demo ? 'title' : showKeys ? 'loading' : 'play');
+  if (!match || demo) return;
+  if (showKeys) voice.say(booth.welcome(match), aloud());
+  else booth.reset(match);
 }
 
 /** Counts down the loading screen, then swipes to the face-off. */
@@ -254,9 +290,10 @@ function getReady(dt: number): void {
   const before = loading;
   loading -= dt;
   overlay.loaded = Math.min(1, 1 - (loading - WIPE) / (LOADING - WIPE));
-  if (loading <= WIPE && before > WIPE) swipe();
+  if (loading <= WIPE && before > WIPE) swipe('versus');
   if (loading > 0) return;
   sound.hush();
+  sound.slam();
   go('play');
 }
 
@@ -267,6 +304,7 @@ function skipLoading(): void {
 
 function onKey(code: string): void {
   sound.start();
+  voice.unlock();
   setTouch(false);
   looking = true;
   if (overlay.screen === 'start') {
@@ -335,6 +373,7 @@ function away(): void {
   if (overlay.screen === 'play') go('paused');
   touch.clear();
   looking = false;
+  voice.stop();
   sound.suspend();
 }
 addEventListener('blur', away);
@@ -348,6 +387,7 @@ canvas.addEventListener('pointerdown', (e) => {
   canvas.focus();
   looking = true;
   sound.start();
+  voice.unlock();
   setTouch(e.pointerType === 'touch');
   if (overlay.screen === 'play') {
     const { pads, width } = renderer.layout;
@@ -375,6 +415,7 @@ canvas.addEventListener('pointermove', (e) => {
 canvas.addEventListener('pointerup', (e) => {
   // Phones only allow sound once a finger lifts.
   sound.start();
+  voice.unlock();
   touch.up(e.pointerId);
   if (overlay.screen === 'start') {
     sound.tick(true);
@@ -410,8 +451,8 @@ function skipReplay(): void {
   swipe();
 }
 
-function swipe(): void {
-  renderer.wipe();
+function swipe(sweep: Sweep = 'slant'): void {
+  renderer.wipe(sweep);
   sound.whoosh();
 }
 
@@ -422,13 +463,17 @@ function showAgain(): boolean {
     replay.step();
     if (replay.closing && !closing) swipe();
     if (replay.scored && !scored) sound.roar();
+    if (!replay.playing) voice.stop();
     return replay.playing;
   }
   if (!match || world.phase !== 'goal' || !replay.ready) return false;
   const left = world.phaseTime;
   if (left <= WIPE && left > WIPE - STEP) swipe();
   // The cut comes just as the celebration would have ended.
-  if (left <= STEP) replay.play(world);
+  if (left <= STEP) {
+    replay.play(world);
+    if (replay.playing) voice.say(booth.replay(), aloud());
+  }
   return replay.playing;
 }
 
@@ -449,6 +494,9 @@ function tick(): void {
     return;
   }
   const before = world.phase;
+  const clock = match?.clock ?? 0;
+  // The ice frosts over between periods.
+  if (before === 'break' && world.phaseTime <= WIPE && world.phaseTime > WIPE - STEP) swipe('ice');
   renderer.remember(world);
   if (match) stepMatch(match, players);
   else step(world, practiceInputs);
@@ -458,9 +506,16 @@ function tick(): void {
   renderer.skate(world, match ? match.inputs : practiceInputs);
   const solo = mode === 'one';
   for (const e of world.events) {
-    renderer.onEvent(e);
+    const ours = !solo || e.side !== 1;
+    renderer.onEvent(e, world, ours);
     if (mode === 'demo') continue;
-    sound.play(e, !solo || e.side !== 1);
+    sound.play(e, ours);
+    // Everything stops for a blink, so the big ones feel big.
+    if (e.type === 'hit' && e.on !== undefined) hold = 0.07;
+    if (e.type === 'goal') {
+      hold = 0.1;
+      if (ours) sound.music(GOALS[(world.score[0] + world.score[1]) % GOALS.length]!, false, 1.3);
+    }
     if (overlay.touch && e.type in BUZZ) navigator.vibrate?.(BUZZ[e.type]!);
   }
   if (mode === 'demo') {
@@ -469,6 +524,12 @@ function tick(): void {
     return;
   }
   if (world.phase !== before) stoppage(before);
+  if (match) {
+    const line = booth.watch(match, world.events, STEP);
+    if (line) voice.say(line, aloud());
+    const left = Math.ceil(match.clock);
+    if (world.phase === 'play' && !isOvertime(match) && left < Math.ceil(clock) && left > 0 && left <= 5) sound.count(left);
+  }
   teach();
   if (match && world.phase === 'over' && overlay.screen === 'play') go('over');
 }
@@ -478,11 +539,15 @@ const BUZZ: Record<string, number> = { hit: 35, goal: 90, punch: 12, post: 20, g
 
 /** The organ fills the gaps between plays. */
 function stoppage(before: World['phase']): void {
+  if (world.phase === 'lineup') sound.slam();
+  if (before === 'drop' && world.phase === 'play') renderer.faceWon(world);
   if (world.phase === 'break') sound.music(REST);
   else if (world.phase === 'lineup' && before !== 'break') sound.music(RIFFS[riff++ % RIFFS.length]!);
   else if (world.phase === 'over') {
     const won = mode === 'two' || world.score[0] > world.score[1];
-    sound.music(won ? WIN : LOSE);
+    sound.music(won ? WIN : LOSE, false, 0.9);
+    renderer.finale(world, won);
+    sound.whoosh();
   }
 }
 
@@ -516,6 +581,8 @@ let frames = 0;
 let busy = 0;
 let since = last;
 let slowSeconds = 0;
+/** Seconds the match stands still after a big moment. */
+let hold = 0;
 
 function frame(now: number): void {
   requestAnimationFrame(frame);
@@ -527,8 +594,10 @@ function frame(now: number): void {
   const moving = () => overlay.screen === 'play' || (mode === 'demo' && overlay.screen !== 'keys' && overlay.screen !== 'start');
   const running = moving();
   if (running) {
-    behind += dt;
-    while (behind >= STEP && moving()) {
+    const still = Math.min(hold, dt);
+    hold -= still;
+    behind += dt - still;
+    while (behind >= STEP && moving() && hold <= 0) {
       behind -= STEP;
       tick();
     }
@@ -536,8 +605,20 @@ function frame(now: number): void {
   if (overlay.screen === 'loading') getReady(dt);
   if (overlay.screen === 'title' || overlay.screen === 'teams' || overlay.screen === 'loading') sound.music(THEME, true);
   sound.update();
+  voice.update(dt, aloud());
+  overlay.caption = voice.now;
+  listen();
   renderer.draw(world, match, Math.min(1, behind / STEP), running ? dt : 0, overlay, touch);
   measure(now, performance.now() - begin);
+}
+
+/** Skates on the ice, and a crowd that gets louder as the puck nears a net. */
+function listen(): void {
+  const { puck } = world;
+  const me = world.skaters[match ? Math.max(0, match.control[0]) : 0]!;
+  if (overlay.screen !== 'play' || mode === 'demo' || world.phase !== 'play') return sound.ice(0, 0, 0);
+  const away = Math.min(...([0, 1] as const).map((side) => Math.hypot(puck.x - CENTER_X, puck.y - goalLineY(side))));
+  sound.ice(me.down > 0 ? 0 : Math.hypot(me.vx, me.vy), world.time * 7, match ? clamp(1 - (away - 60) / 200, 0, 1) : 0);
 }
 
 function measure(now: number, ms: number): void {

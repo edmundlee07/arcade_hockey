@@ -3,7 +3,7 @@ import { rgb } from './figure';
 import type { Quads } from './stage';
 
 /** Small bits of ice, confetti and puck trail. A fixed pool, reused forever. */
-const MAX = 300;
+const MAX = 460;
 const colors = new Map<string, number[]>();
 const colorOf = (hex: string): number[] => {
   let c = colors.get(hex);
@@ -49,13 +49,30 @@ export class Effects {
     }
   }
 
-  confetti(x: number, y: number): void {
+  confetti(x: number, y: number, colors: readonly string[] = CONFETTI): void {
     for (let i = 0; i < 130; i++) {
       const a = Math.random() * Math.PI * 2;
       const v = 20 + Math.random() * 130;
       this.add(x, y, 14, Math.cos(a) * v, Math.sin(a) * v, 90 + Math.random() * 150, 1.2 + Math.random() * 1.2,
-        1, CONFETTI[i % CONFETTI.length]!, 150);
+        1, colors[i % colors.length]!, 150);
     }
+  }
+
+  /** A firework, opening like a flower. */
+  burst(x: number, y: number, z: number, colors: readonly string[]): void {
+    this.add(x, y, z, 0, 0, 0, 0.1, 7, C.white);
+    for (let i = 0; i < 44; i++) {
+      const a = i * 2.4;
+      const up = 1 - (2 * (i + 0.5)) / 44;
+      const v = 150 + (i % 3) * 45;
+      const flat = Math.sqrt(1 - up * up) * v;
+      this.add(x, y, z, Math.cos(a) * flat, Math.sin(a) * flat, up * v, 0.6 + Math.random() * 0.45, 1.9, colors[i % colors.length]!, 60);
+    }
+  }
+
+  /** Paper drifting down over the winners. */
+  shower(x: number, y: number, colors: readonly string[]): void {
+    this.add(x + rnd(70), y + rnd(45), 78, rnd(12), rnd(12), -26, 3, 0.8, colors[Math.floor(Math.random() * colors.length)]!, 0);
   }
 
   update(dt: number): void {

@@ -1,4 +1,6 @@
-import { notesOf, LOSE, REST, RIFFS, THEME, WIN } from '../src/audio/music';
+import { Booth } from '../src/audio/booth';
+import type { Line } from '../src/audio/booth';
+import { GOALS, notesOf, LOSE, REST, RIFFS, THEME, WIN } from '../src/audio/music';
 import { Touch } from '../src/input/touch';
 import { kitsFor, numberOf, plate, TEAM_IDS, TEAMS } from '../src/data/teams';
 import { lookOf } from '../src/render/outfit';
@@ -322,12 +324,59 @@ describe('teams', () => {
 
 describe('music', () => {
   it('keeps the parts of each tune the same length', () => {
-    for (const tune of [THEME, REST, WIN, LOSE, ...RIFFS]) {
+    for (const tune of [THEME, REST, WIN, LOSE, ...RIFFS, ...GOALS]) {
       const lengths = [tune.lead, tune.chords, tune.bass].filter((p) => p !== undefined).map((p) => p.split(' ').length);
       expect(new Set(lengths).size, tune.lead).toBe(1);
       const { notes } = notesOf(tune);
-      expect(notes.every((n) => n.hertz > 50 && n.hertz < 2000)).toBe(true);
+      expect(notes.every((n) => n.drum || (n.hertz > 50 && n.hertz < 2000))).toBe(true);
     }
+  });
+});
+
+describe('commentators', () => {
+  /** A whole match between computer players, and everything said about it. */
+  const listen = (seed: number, booth: Booth | null) => {
+    const m = createMatch([false, false], 'normal', seed);
+    const said: { line: Line; phase: string; goals: number }[] = [];
+    if (booth) said.push({ line: booth.welcome(m), phase: 'lineup', goals: 0 });
+    for (let i = 0; i < 60 * 600 && m.world.phase !== 'over'; i++) {
+      stepMatch(m, [NO_INPUT, NO_INPUT]);
+      const line = booth?.watch(m, m.world.events, STEP);
+      if (line) said.push({ line, phase: m.world.phase, goals: m.world.score[0] + m.world.score[1] });
+    }
+    return { m, said };
+  };
+
+  it('calls every goal and the final score, in whole sentences', () => {
+    let goals = 0;
+    for (let seed = 1; seed <= 6; seed++) {
+      const { m, said } = listen(seed * 53, new Booth());
+      for (const { line } of said) {
+        for (const { text } of [line, line.then].filter((l) => l !== undefined)) {
+          expect(text, text).toMatch(/^[A-Z][A-Za-z0-9 ,.!?'-]*[.!?]$/);
+          expect(text, text).not.toMatch(/undefined|null|NaN| {2}| [.!?,]|[.!?] [a-z]/);
+        }
+      }
+      // One shout for each goal, as it goes in.
+      const total = m.world.score[0] + m.world.score[1];
+      const calls = said.filter((s, i) => s.goals > (said[i - 1]?.goals ?? 0));
+      expect(calls).toHaveLength(total);
+      // The last goal of overtime ends the match too.
+      expect(calls.every((s) => s.line.weight === 3)).toBe(true);
+      expect(said.at(-1)!.phase).toBe('over');
+      goals += total;
+    }
+    expect(goals).toBeGreaterThan(5);
+  });
+
+  it('never changes a match by watching it', () => {
+    expect(listen(77, new Booth()).m.world).toEqual(listen(77, null).m.world);
+  });
+
+  it('does not say the same thing twice running', () => {
+    const { said } = listen(9, new Booth(() => 0));
+    const texts = said.map((s) => s.line.text);
+    expect(texts.some((t, i) => i > 0 && t === texts[i - 1])).toBe(false);
   });
 });
 

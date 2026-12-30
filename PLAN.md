@@ -85,6 +85,31 @@ NHL '94 on the Genesis put nearly everything on two buttons, and we do the same.
   head drops. A goalie also stands up out of the crouch while the puck is far away.
 - **Target score:** 6 to 10 goals a match between both teams.
 
+### Arcade polish *(Built)*
+
+Everything here is only for show. None of it can change how a match goes.
+
+- **Two commentators, Max and Sam.** Max calls the play and Sam adds a word
+  after the big moments, using the real names of the players and teams. They
+  speak with the voices already on the device, so there is nothing to download,
+  and every line is shown along the bottom too. A device with no voices still
+  gets the captions. ANNOUNCERS in the menu: ON, TEXT or OFF.
+- **Hits.** The match stops for a blink, the camera jumps in, a ring spreads
+  over the ice and a word bursts out beside it. The player on the ice sees stars.
+- **Face-offs.** Both teams' colours slam together, the two centres' names
+  charge in and meet at VS, GO! bursts out on the drop, and the winner's colours
+  ring the dot.
+- **Goals.** The letters of GOAL! slam down one at a time, with fireworks,
+  spotlights and confetti in team colours. A third goal brings hats onto the ice.
+- **Fire.** Full-power shots burn. So does anyone with two goals in a match.
+- **Sound.** Arena echo, rattling glass, a crowd that goes "ooh" and gets louder
+  near a net, a real-sounding whistle and horn, skates on the ice, drums behind
+  the organ, three goal songs, and a countdown for the last five seconds.
+- **Transitions.** Team colours before a match, frost between periods, a sweep
+  of the scorer's colours around replays. Menus and team cards slide in.
+- People who ask their device for less movement get the words and captions
+  without the shaking, flashing and flying.
+
 ### Fights
 
 - A big hit sometimes starts one. At most one per period, so it stays a treat.

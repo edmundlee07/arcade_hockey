@@ -347,7 +347,7 @@ void main() {
   vColor = aColor;
   vKind = vec2(aShape.w, aShape.x);
   vec3 v;
-  if (aShape.w < 0.5 || aShape.w > 3.5) v = see(aAt) + vec3(aCorner * aShape.xy, 0.0);
+  if (aShape.w < 0.5 || (aShape.w > 3.5 && aShape.w < 4.5)) v = see(aAt) + vec3(aCorner * aShape.xy, 0.0);
   else {
     vec2 c = aCorner * aShape.xy;
     float s = sin(aShape.z), k = cos(aShape.z);
@@ -367,7 +367,7 @@ void main() {
   float d = length(vAt);
   float a = vColor.a;
   vec3 c = vColor.rgb;
-  // 0 square dot, 1 star, 2 disc, 3 tile, 4 glow.
+  // 0 square dot, 1 star, 2 disc, 3 tile, 4 glow, 5 ring, 6 pool of light.
   if (vKind.x > 0.5 && vKind.x < 1.5) {
     // Distance in from the edge of a five-pointed star, in rink units.
     const float k = 0.62831853;
@@ -380,7 +380,9 @@ void main() {
     if (in_ < 0.0 || in_ > 1.7 * fwidth(in_)) discard;
   }
   if (vKind.x > 1.5 && vKind.x < 2.5 && d > 1.0) discard;
-  if (vKind.x > 3.5) a *= max(0.0, 1.0 - d) * 1.3;
+  if (vKind.x > 3.5 && vKind.x < 4.5) a *= max(0.0, 1.0 - d) * 1.3;
+  if (vKind.x > 4.5 && vKind.x < 5.5 && (d > 1.0 || d < 0.78)) discard;
+  if (vKind.x > 5.5) a *= smoothstep(1.0, 0.55, d);
   if (a <= pattern()) discard;
   color = vec4(c, 0.0);
 }`;
@@ -418,6 +420,8 @@ void main() {
     }
     c = mix(c, ${INK}, dark);
   }
+  // A little richer than life, like a cartridge label.
+  c = clamp(mix(vec3(dot(c, vec3(0.3, 0.59, 0.11))), c, 1.16), 0.0, 1.0);
   // The consoles had 32 steps of each colour.
   color = vec4(floor(c * 31.0 + 0.5) / 31.0, 1.0);
 }`;
@@ -425,7 +429,7 @@ void main() {
 /** Small flat shapes, gathered afresh each frame. */
 export class Quads {
   static readonly SIZE = 11;
-  static readonly MAX = 420;
+  static readonly MAX = 640;
   readonly data = new Float32Array(Quads.SIZE * Quads.MAX);
   count = 0;
 
@@ -442,12 +446,20 @@ export class Quads {
     this.put(x, y, 0.5, size, size * 0.62, 0, 1, c, 1);
   }
 
-  disc(x: number, y: number, size: number, c: readonly number[], alpha: number): void {
-    this.put(x, y, 0.4, size, size, 0, 2, c, alpha);
+  disc(x: number, y: number, size: number, c: readonly number[], alpha: number, z = 0.4): void {
+    this.put(x, y, z, size, size, 0, 2, c, alpha);
   }
 
   tile(x: number, y: number, w: number, h: number, turn: number, c: readonly number[], alpha: number): void {
     this.put(x, y, 0.6, w, h, turn, 3, c, alpha);
+  }
+
+  ring(x: number, y: number, size: number, c: readonly number[], alpha: number): void {
+    this.put(x, y, 0.5, size, size, 0, 5, c, alpha);
+  }
+
+  pool(x: number, y: number, size: number, c: readonly number[], alpha: number): void {
+    this.put(x, y, 0.3, size, size, 0, 6, c, alpha);
   }
 
   glow(x: number, y: number, z: number, size: number, c: readonly number[], alpha: number): void {
