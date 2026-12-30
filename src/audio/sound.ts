@@ -3,7 +3,7 @@ import { CENTER_X } from '../sim/rink';
 import type { GameEvent } from '../sim/types';
 import { notesOf } from './music';
 import type { Drum, Note, Tune } from './music';
-import { MAKERS, RATE, SAMPLE_NAMES } from './samples';
+import { make, MAKERS, rateOf, SAMPLE_NAMES } from './samples';
 import type { SampleName } from './samples';
 import type { Knock } from './sticks';
 
@@ -15,8 +15,8 @@ const TENSE = 0.4;
 
 /** Where a sound goes: seconds from now, how fast it starts, and how much of it echoes round the arena. */
 interface Way { at?: number; attack?: number; wet?: number }
-/** For made sounds: `rate` plays it faster and higher, or slower and lower. */
-interface Play { at?: number; wet?: number; rate?: number; side?: number }
+/** For made sounds: `rate` plays it faster and higher, or slower and lower. `long` cuts it short. */
+interface Play { at?: number; wet?: number; rate?: number; side?: number; long?: number }
 
 /** All sounds are made on the fly, so there is nothing to download. */
 export class Sound {
@@ -40,6 +40,7 @@ export class Sound {
   /** Where the play is. Things further away are quieter. */
   private readonly ear = { x: CENTER_X, y: 0 };
   /** Seconds until someone in the crowd does something, and until everybody claps along. */
+  private mood = 0;
   private lone = 3;
   private along = 12;
   /** The tune that is playing. Notes are handed over a moment before they are due. */
@@ -101,8 +102,8 @@ export class Sound {
     for (const name of SAMPLE_NAMES) {
       const set = (this.made[name] = { copies: [] as AudioBuffer[], last: -1 });
       for (let i = 0; i < MAKERS[name].copies; i++) {
-        const data = yield* MAKERS[name].make();
-        const buffer = ctx.createBuffer(1, data.length, RATE);
+        const data = yield* make(name);
+        const buffer = ctx.createBuffer(1, data.length, rateOf(name));
         buffer.getChannelData(0).set(data);
         set.copies.push(buffer);
         yield;
@@ -110,11 +111,16 @@ export class Sound {
       // These two never stop, only get louder and quieter.
       const out = name === 'murmur' ? this.crowd : name === 'glide' ? this.blades : null;
       if (!out) continue;
-      const loop = ctx.createBufferSource();
-      loop.buffer = set.copies[0]!;
-      loop.loop = true;
-      loop.connect(out);
-      loop.start();
+      set.copies.forEach((copy, i) => {
+        const loop = ctx.createBufferSource();
+        loop.buffer = copy;
+        loop.loop = true;
+        // The crowd is all around: a different half of it in each ear.
+        const pan = ctx.createStereoPanner();
+        pan.pan.value = set.copies.length > 1 ? i * 1.7 - 0.85 : 0;
+        loop.connect(pan).connect(out);
+        loop.start();
+      });
     }
   }
 
@@ -150,8 +156,8 @@ export class Sound {
 
   /** Call every frame, to keep the music going and finish making the sounds. */
   update(): void {
-    // One slice a frame, so that a phone never has to stop for it.
-    if (this.making?.next().done) this.making = null;
+    // A few thousandths of a second each frame, so that a phone never has to stop for it.
+    for (const until = performance.now() + 5; this.making && performance.now() < until;) if (this.making.next().done) this.making = null;
     const p = this.playing;
     if (!p || !this.ctx) return;
     const ahead = this.ctx.currentTime + 0.35;
@@ -200,7 +206,7 @@ export class Sound {
   }
 
   /** Plays a made sound. Never the same copy twice running, and never at quite the same pitch. */
-  private sample(name: SampleName, volume: number, { at = 0, wet = 0, rate = 1, side = this.side }: Play = {}): void {
+  private sample(name: SampleName, volume: number, { at = 0, wet = 0, rate = 1, side = this.side, long }: Play = {}): void {
     const ctx = this.ctx!;
     const set = this.made[name];
     if (!set?.copies.length || volume < 0.01) return;
@@ -210,6 +216,7 @@ export class Sound {
     source.playbackRate.value = rate * (0.95 + Math.random() * 0.1);
     const g = ctx.createGain();
     g.gain.value = volume;
+    if (long) g.gain.setTargetAtTime(0, ctx.currentTime + at + long, 0.05);
     let last: AudioNode = source.connect(g);
     if (side) {
       const pan = ctx.createStereoPanner();
@@ -240,8 +247,11 @@ export class Sound {
     this.ear.x = x;
     this.ear.y = y;
     const t = this.ctx.currentTime;
-    this.blades.gain.setTargetAtTime(speed < 30 ? 0 : Math.min(1, speed / 230) * 0.16, t, 0.08);
+    this.blades.gain.setTargetAtTime(speed < 30 ? 0 : Math.min(1, speed / 230) * 0.03, t, 0.08);
     this.base = MURMUR + (TENSE - MURMUR) * danger;
+    // It breathes a little, even when nothing is happening.
+    this.mood += (Math.random() * 2 - 1) * 0.6 * Math.sqrt(dt) - this.mood * 0.35 * dt;
+    this.base *= Math.exp(Math.max(-0.4, Math.min(0.4, this.mood * 0.5)));
     if (t > this.swelling) this.crowd.gain.setTargetAtTime(this.base, t, 0.4);
     if ((this.lone -= dt) <= 0) {
       this.lone = 2.5 + Math.random() * 5;
@@ -262,12 +272,16 @@ export class Sound {
     }
   }
 
-  /** One push of a skate, or both thrown sideways to stop. `power` is 0 to 1. */
-  skate(x: number, y: number, power: number, stopping = false): void {
+  /**
+   * One push of a skate, or both thrown sideways to stop. `power` is 0 to 1.
+   * It sits just above the crowd: `mine`, the player being steered, is heard
+   * clearly, and everyone else is only a hint of movement around them.
+   */
+  skate(x: number, y: number, power: number, stopping: boolean, mine: boolean): void {
     if (!this.ctx || this.muted) return;
-    const near = this.place(x, y);
-    if (stopping) this.sample('stop', near * (0.6 + power * 0.9), { wet: 0.12, rate: 1.1 - power * 0.15 });
-    else this.sample('push', near * (0.3 + power * 0.85), { wet: 0.06, rate: 0.88 + power * 0.25 });
+    const near = this.place(x, y) * (mine ? 1 : 0.35);
+    if (stopping) this.sample('stop', near * (0.16 + power * 0.2), { wet: 0.25 });
+    else this.sample('push', near * (0.1 + power * 0.16), { wet: 0.25, rate: 0.95 + power * 0.08 });
   }
 
   /** What the sticks are doing. */
@@ -304,7 +318,7 @@ export class Sound {
         this.sample('tick', 0.9 * near);
         break;
       case 'burst':
-        for (const at of [0, 0.13, 0.27]) this.sample('push', 1.1 * near, { at, rate: 1.2 });
+        for (const at of [0, 0.16]) this.sample('push', 0.3 * near, { at, wet: 0.25, rate: 1.08 });
         break;
       case 'board':
         this.sample('boards', (0.2 + p * 0.8) * near, { wet: 0.35, rate: 1.35 - p * 0.2 });
@@ -333,10 +347,10 @@ export class Sound {
         if (!ours) {
           this.horn([110, 138.6], 0.9, 0.09);
           this.react('groan', 0.6);
-          this.sample('boo', 0.28, { at: 0.8, wet: 0.7, side: 0 });
+          this.around('boo', 0.28, 0.8);
           break;
         }
-        this.horn([116.5, 146.8, 174.6, 233.1], 1.7, 0.24);
+        this.sample('horn', 0.62, { wet: 0.5, side: 0, long: 2.4 });
         this.react('yeah', 0.8, 3.4);
         this.sample('yeah', 0.4, { at: 0.9, wet: 0.8, rate: 1.08, side: 0.3 });
         this.sample('applause', 0.5, { at: 0.35, wet: 0.5, side: -0.2 });
@@ -390,7 +404,7 @@ export class Sound {
         break;
       case 'horn':
         this.side = 0;
-        this.horn([146.8, 185, 220], 1.5, 0.17);
+        this.sample('horn', 0.4, { wet: 0.5, rate: 1.3, long: 1.6 });
         this.swell(0.45, 2);
         this.sample('applause', 0.4, { at: 0.5, wet: 0.5 });
         break;
@@ -424,9 +438,14 @@ export class Sound {
     }
   }
 
+  /** From both sides of the building, a different crowd on each. */
+  private around(what: SampleName, volume: number, at: number): void {
+    for (const side of [-0.8, 0.8]) this.sample(what, volume * 0.75, { at: at + (side > 0 ? 0.03 : 0), wet: 0.6, side });
+  }
+
   /** Everybody in the building at once. */
   private react(how: 'ooh' | 'yeah' | 'groan', volume: number, seconds = 1): void {
-    this.sample(how, volume, { at: 0.07, wet: 0.7, side: 0 });
+    this.around(how, volume, 0.07);
     this.swell(0.3 + volume * 0.45, seconds);
   }
 

@@ -1,4 +1,3 @@
-import type { Line } from '../audio/booth';
 import { kitOf, kitsFor, numberOf, plate, TEAM_IDS } from '../data/teams';
 import type { Kit, TeamId } from '../data/teams';
 import { FIGHT, MATCH, NET, SHOT, SKATER, STEP } from '../data/tuning';
@@ -56,8 +55,6 @@ export interface Overlay {
   loaded: number;
   /** While keys are being changed: what to press next. */
   asking: string | null;
-  /** What the commentators are saying. */
-  caption: Line | null;
 }
 
 /** A slanted sheet in one team's colours, both teams slamming together, or frost. */
@@ -104,9 +101,9 @@ export class Renderer {
   private hero = 0;
   private lastPhase = '';
   /** Called as a skate digs in, so that what is heard matches what is seen. */
-  onBlade: (x: number, y: number, power: number, stopping: boolean) => void = () => {};
+  onBlade: (x: number, y: number, power: number, stopping: boolean, who: number) => void = () => {};
   /** Which foot each skater last pushed with, and whether they are stopping. */
-  private readonly feet: { left: boolean; stopping: number }[] = [];
+  private readonly feet: { left: boolean; stopping: number; rest: number }[] = [];
   private readonly strides: number[] = [];
   /** How fast each skater was going, and is gaining speed. */
   private readonly gains: { speed: number; rate: number }[] = [];
@@ -143,8 +140,6 @@ export class Renderer {
   private screenAge = 0;
   /** When each team card last changed. */
   private readonly picked: { id: string; at: number }[] = [];
-  /** Fades the caption while the play is underneath it. */
-  private captionFade = 1;
   /** Where the replay camera is looking, and how much it takes in. */
   private readonly aimed = { x: 0, y: 0, tall: 0 };
   /** Fades the score box while the play is underneath it. */
@@ -381,14 +376,19 @@ export class Renderer {
       }
       const { x, y } = inputs[i]!;
       const speed = Math.hypot(s.vx, s.vy);
-      const feet = (this.feet[i] ??= { left: false, stopping: 0 });
+      const feet = (this.feet[i] ??= { left: false, stopping: 0, rest: 0 });
       const left = Math.sin((this.strides[i] ?? 0) * 1.05) > 0;
       const braking = speed > 80 && s.vx * x + s.vy * y < -30;
-      if (braking && feet.stopping <= 0) this.onBlade(s.x, s.y, clamp(speed / 200, 0, 1), true);
+      if (braking && feet.stopping <= 0) this.onBlade(s.x, s.y, clamp(speed / 200, 0, 1), true, i);
       // Once for each stop, however long it takes.
       feet.stopping = braking ? 0.35 : feet.stopping - STEP;
-      // They only push while they want to go somewhere.
-      if (left !== feet.left && speed > 24 && !braking && x * x + y * y > 0.05) this.onBlade(s.x, s.y, clamp(speed / 190, 0.25, 1) * (s.burst > 0 ? 1 : 0.8), false);
+      // They only push while they want to go somewhere. Little legs move faster than
+      // real ones, so at full speed only every other push is heard, or it blurs into a hiss.
+      feet.rest -= STEP;
+      if (left !== feet.left && feet.rest <= 0 && speed > 24 && !braking && x * x + y * y > 0.05) {
+        feet.rest = 0.42;
+        this.onBlade(s.x, s.y, clamp(speed / 190, 0.25, 1) * (s.burst > 0 ? 1 : 0.8), false, i);
+      }
       feet.left = left;
       const from = this.prevSkaters[i];
       if (from && speed > 25 && Math.hypot(s.x - from.x, s.y - from.y) < 12) {
@@ -486,7 +486,6 @@ export class Renderer {
     if (!this.stage.works) drawText(g, 'THIS BROWSER CAN\'T DRAW 3D', layout.width / 2, 40, C.gold, { align: 0.5 });
     this.drawInterface(w, m, o);
     if (o.screen === 'play' && layout.pads) this.drawPads(w, m, touch);
-    if (o.caption && (o.screen === 'play' || over)) this.drawCaption(o.caption, puck, dt);
     if (o.screen !== 'paused') this.drawWipe(real);
   }
 
@@ -642,36 +641,6 @@ export class Renderer {
   private clearOf(mid: number): number {
     const { pads, upright } = this.layout;
     return pads && !upright ? Math.min(mid - pads.stick.x - pads.stick.r, pads.b1.x - pads.b1.r - mid) : mid;
-  }
-
-  /** The commentary, along the bottom. */
-  private drawCaption(line: Line, puck: Spot, dt: number): void {
-    const { g, layout } = this;
-    const { view } = layout;
-    const words = line.text.toUpperCase().split(' ');
-    const most = Math.floor((Math.min(this.clearOf(layout.width / 2) * 2 - 24, 330) - 34) / 6);
-    const rows = [''];
-    for (const word of words) {
-      const row = `${rows.at(-1)} ${word}`.trim();
-      if (row.length > most) rows.push(word);
-      else rows[rows.length - 1] = row;
-    }
-    const name = line.who ? 'SAM' : 'MAX';
-    const w = Math.max(...rows.map((r) => textWidth(r))) + 42;
-    const h = rows.length * 10 + 7;
-    const low = view.y + view.h < layout.height ? 0 : layout.inset.bottom;
-    const r = { x: Math.round(view.x + (view.w - w) / 2), y: Math.round(view.y + view.h - 34 - low - h), w, h };
-    const [px, py] = this.onScreen(puck.x, puck.y, 4);
-    const under = !this.film && layout.view === view && this.phase === 'play' && px > r.x - 12 && px < r.x + w + 12 && py > r.y - 16 && py < r.y + h + 12;
-    this.captionFade += ((under ? 0.25 : 1) - this.captionFade) * (1 - Math.exp(-10 * dt));
-    g.globalAlpha = this.captionFade;
-    g.fillStyle = 'rgba(8, 8, 12, 0.82)';
-    g.fillRect(r.x, r.y, w, h);
-    g.fillStyle = line.who ? C.blue : C.red;
-    g.fillRect(r.x, r.y, 26, h);
-    drawText(g, name, r.x + 13, r.y + Math.round(h / 2) - 3, C.white, { align: 0.5 });
-    rows.forEach((row, i) => drawText(g, row, r.x + 33, r.y + 5 + i * 10, line.weight === 3 ? C.gold : C.white));
-    g.globalAlpha = 1;
   }
 
   /** Where the score box floats: always the top left corner. */
