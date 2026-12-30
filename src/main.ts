@@ -37,9 +37,9 @@ const anyTeam = (not?: TeamId): TeamId => {
 };
 const known = (id: string | null): TeamId | undefined => TEAM_IDS.find((t) => t === id);
 
-/** A skating recording to use in place of our own sounds. It is only on some computers: see .gitignore. */
-const [skates] = Object.values(import.meta.glob<string>('./audio/recorded/skates.mp3', { eager: true, query: '?inline', import: 'default' }));
-const sound = new Sound(skates);
+/** Recordings to use in place of our own sounds. They are only on some computers: see .gitignore. */
+const files = import.meta.glob<string>('./audio/recorded/*.mp3', { eager: true, query: '?inline', import: 'default' });
+const sound = new Sound(Object.fromEntries(Object.entries(files).map(([path, address]) => [path.slice(path.lastIndexOf('/') + 1, -4), address])));
 sound.mode = SOUND_MODES.find((m) => m === load('sound')) ?? 'on';
 const sticks = new Sticks();
 

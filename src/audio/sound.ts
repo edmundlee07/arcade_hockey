@@ -18,14 +18,21 @@ const TENSE = 0.4;
 /** Where a sound goes: seconds from now, how fast it starts, and how much of it echoes round the arena. */
 interface Way { at?: number; attack?: number; wet?: number }
 /**
- * Where things are in a skating recording, in seconds: from, and how long.
- * Each has a little silence around it, as browsers unpack mp3 slightly early or late.
+ * Where things are in each recording, in seconds: from, and how long. Each has
+ * a little silence around it, as browsers unpack mp3 slightly early or late.
  */
-const PIECES = {
-  push: [[0, 0.85], [0.9, 0.85], [1.8, 0.85], [2.7, 0.85]],
-  stop: [[3.6, 0.85]],
-  glide: [[5, 4]],
-} as const satisfies Partial<Record<SampleName, readonly (readonly [number, number])[]>>;
+const PIECES: Record<string, Partial<Record<SampleName, readonly (readonly [from: number, long: number])[]>>> = {
+  skates: {
+    push: [[0, 0.85], [0.9, 0.85], [1.8, 0.85], [2.7, 0.85]],
+    stop: [[3.6, 0.85]],
+    glide: [[5, 4]],
+  },
+  crowd: {
+    murmur: [[0.35, 10.1]],
+    yeah: [[10.87, 6.7], [17.62, 6.7]],
+    cheer: [[24.37, 3.3], [27.72, 3.3]],
+  },
+};
 /** For made sounds: `rate` plays it faster and higher, or slower and lower. `copy` asks for one in particular, exactly as it is. */
 interface Play { at?: number; wet?: number; rate?: number; side?: number; copy?: number }
 
@@ -48,8 +55,7 @@ export class Sound {
   /** The made sounds, a few of each, and which was used last. */
   private readonly made: Partial<Record<SampleName, { copies: AudioBuffer[]; last: number }>> = {};
   private making: Generator<void> | null = null;
-  /** Real skating, used in place of ours once it has been unpacked. */
-  private readonly recorded: Partial<Record<SampleName, { copies: AudioBuffer[]; last: number }>> = {};
+  /** Recordings go first, as they take the place of sounds that would be made. */
   private unpacking = false;
   /** Where the play is. Things further away are quieter. */
   private readonly ear = { x: CENTER_X, y: 0 };
@@ -60,8 +66,8 @@ export class Sound {
   /** The tune that is playing. Notes are handed over a moment before they are due. */
   private playing: { tune: Tune; notes: Note[]; seconds: number; from: number; next: number; loop: boolean } | null = null;
 
-  /** `skates` is a recording of skating to use, if there is one, as a data: address. */
-  constructor(private readonly skates?: string) {}
+  /** `recordings` are used in place of our own sounds, if there are any: data: addresses, by their names in PIECES. */
+  constructor(private readonly recordings: Readonly<Record<string, string>> = {}) {}
 
   /** Browsers only allow sound after a key press or click. */
   start(): void {
@@ -107,25 +113,25 @@ export class Sound {
     this.blades = ctx.createGain();
     this.blades.gain.value = 0;
     this.blades.connect(this.master);
-    if (this.skates) {
-      this.unpacking = true;
-      this.unpack(ctx, this.skates).catch(() => {}).finally(() => (this.unpacking = false));
-    }
+    this.unpacking = true;
+    // Whatever can't be unpacked is made as usual.
+    void Promise.allSettled(Object.entries(this.recordings).map(([name, address]) => this.unpack(ctx, address, PIECES[name] ?? {})))
+      .then(() => (this.unpacking = false));
     this.making = this.make(ctx);
   }
 
-  /** Cuts a recording into strides, a stop and a glide. */
-  private async unpack(ctx: AudioContext, address: string): Promise<void> {
+  /** Cuts a recording into its pieces. */
+  private async unpack(ctx: AudioContext, address: string, pieces: (typeof PIECES)[string]): Promise<void> {
     const packed = Uint8Array.from(atob(address.slice(address.indexOf(',') + 1)), (c) => c.charCodeAt(0));
     const all = await ctx.decodeAudioData(packed.buffer);
-    for (const [name, pieces] of Object.entries(PIECES)) {
-      const copies = pieces.map(([from, long]) => {
+    for (const name of SAMPLE_NAMES) {
+      const copies = pieces[name]?.map(([from, long]) => {
         const at = Math.round(from * all.sampleRate);
         const piece = ctx.createBuffer(all.numberOfChannels, Math.round(long * all.sampleRate), all.sampleRate);
         for (let c = 0; c < all.numberOfChannels; c++) piece.copyToChannel(all.getChannelData(c).subarray(at, at + piece.length), c);
         return piece;
       });
-      this.recorded[name as keyof typeof PIECES] = { copies, last: -1 };
+      if (copies) this.made[name] = { copies, last: -1 };
     }
   }
 
@@ -136,8 +142,9 @@ export class Sound {
 
   private *make(ctx: AudioContext): Generator<void> {
     for (const name of SAMPLE_NAMES) {
-      const set = (this.made[name] = { copies: [] as AudioBuffer[], last: -1 });
-      for (let i = 0; i < MAKERS[name].copies; i++) {
+      const real = this.made[name];
+      const set = (this.made[name] ??= { copies: [], last: -1 });
+      for (let i = 0; !real && i < MAKERS[name].copies; i++) {
         const data = yield* make(name, i);
         const buffer = ctx.createBuffer(1, data.length, rateOf(name));
         buffer.getChannelData(0).set(data);
@@ -147,8 +154,7 @@ export class Sound {
       // These two never stop, only get louder and quieter.
       const out = name === 'murmur' ? this.crowd : name === 'glide' ? this.blades : null;
       if (!out) continue;
-      while (this.unpacking) yield;
-      (this.recorded[name] ?? set).copies.forEach((copy, i) => {
+      set.copies.forEach((copy, i) => {
         const loop = ctx.createBufferSource();
         loop.buffer = copy;
         loop.loop = true;
@@ -194,7 +200,7 @@ export class Sound {
   /** Call every frame, to keep the music going and finish making the sounds. */
   update(): void {
     // A few thousandths of a second each frame, so that a phone never has to stop for it.
-    for (const until = performance.now() + 5; this.making && performance.now() < until;) if (this.making.next().done) this.making = null;
+    for (const until = performance.now() + 5; this.making && !this.unpacking && performance.now() < until;) if (this.making.next().done) this.making = null;
     const p = this.playing;
     if (!p || !this.ctx) return;
     const ahead = this.ctx.currentTime + 0.35;
@@ -245,7 +251,7 @@ export class Sound {
   /** Plays a made sound. Never the same copy twice running, and never at quite the same pitch. */
   private sample(name: SampleName, volume: number, { at = 0, wet = 0, rate = 1, side = this.side, copy }: Play = {}): void {
     const ctx = this.ctx!;
-    const set = this.recorded[name] ?? this.made[name];
+    const set = this.made[name];
     if (!set?.copies.length || volume < 0.01) return;
     set.last = copy ?? (set.last + 1 + Math.floor(Math.random() * Math.max(1, set.copies.length - 1))) % set.copies.length;
     const source = ctx.createBufferSource();

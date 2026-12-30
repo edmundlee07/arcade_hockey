@@ -107,9 +107,10 @@ Everything here is only for show. None of it can change how a match goes.
   near them. The crowd is thousands blurred into one, different in each ear. A
   goal takes it a second to build and then it stays up. The bench bangs its sticks
   on the boards for a good play.
-- **Real skating, if it is there.** A recording at `src/audio/recorded/skates.mp3`
-  is used in place of the made skating. That folder is left out of the project on
-  purpose: a recording goes in only once we know it is ours to share.
+- **Real skating and crowds, if they are there.** Recordings in `src/audio/recorded/`
+  (`skates.mp3`, `crowd.mp3`) are used in place of the made ones. That folder is left
+  out of the project on purpose: a recording goes in only once we know it is ours
+  to share.
 - **A goal horn for each team**, all our own (`src/audio/horns.ts`). Boston: a ship
   in the harbour. Chicago: two barks and a howl. Detroit: a big truck. Montreal:
   hoo, hoo-hoo, hoooo. New York: an express train. Toronto: the steam whistle at
