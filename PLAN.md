@@ -41,7 +41,7 @@ NHL '94 on the Genesis put nearly everything on two buttons, and we do the same.
 
 | | Move | Button 1 | Button 2 |
 |---|---|---|---|
-| Player 1 | W A S D | F | G |
+| Player 1 | W A S D | N | Space |
 | Player 2 | Arrow keys | K | L |
 
 - **Solo:** both sets of keys work, so people can use whichever hand position
@@ -49,6 +49,8 @@ NHL '94 on the Genesis put nearly everything on two buttons, and we do the same.
 - **Two players:** both share one keyboard, one on each side.
 - **Menus:** move with W A S D or the arrow keys, Enter to select, Esc to go
   back. The mouse is never needed.
+- **Changing keys:** Controls, on the title screen and the pause menu. Pick one, press
+  its new key. If that key was in use, the two swap.
 - **Pause:** P or Esc. The game also pauses if you switch to another window.
 - **Learning the keys:** each player's keys appear on screen before the opening
   face-off, so nobody has to look them up.
@@ -168,7 +170,7 @@ reflections, rafters and detailed players only appear in close-ups, to keep play
 ### Screens
 
 Startup screen (any key or a tap) → title → 1 or 2 players (Easy, Normal or Hard against the computer) → pick teams
-→ five seconds of loading screen showing everyone's controls (Enter or a tap skips it)
+→ eight seconds of loading screen showing everyone's controls (Enter or a tap skips it)
 → match → the winners celebrating beside a table of numbers, with **Rematch** already selected. From the
 title to the first face-off should take under 15 seconds.
 
@@ -299,7 +301,7 @@ right.
 |---|---|
 | It works but isn't fun | Stage 1 is only about feel, before any art exists |
 | Pixel art is the largest single job: skating, shooting, checking, falling and fighting, in several directions | Solved in stage 2: players are 3D figures posed by code, then recoloured for each team |
-| Many keyboards miss keys when two people press at once, and both players share one | Test in stage 1, a keyboard test and changeable keys are on the title screen |
+| Many keyboards miss keys when two people press at once, and both players share one | Test in stage 1, and every key can be changed under Controls, where keys light up as they are held |
 | Computer players look dumb or unbeatable | Tune with automated matches plus real play |
 | Thumbs on glass are less precise than keys | Passes and shots aim themselves a little on phones; tune in stage 6 |
 | Too close to NHL '94 legally | Borrow the style of play only; all names, art and music are our own |

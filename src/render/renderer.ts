@@ -1,7 +1,8 @@
 import { kitOf, kitsFor, numberOf, plate, TEAM_IDS } from '../data/teams';
 import type { Kit, TeamId } from '../data/teams';
 import { FIGHT, MATCH, NET, SHOT, SKATER, STEP } from '../data/tuning';
-import { keyLabel as label, PLAYER_KEYS } from '../input/keyboard';
+import { ACTIONS, keyLabel as label, PLAYER_KEYS } from '../input/keyboard';
+import type { Action } from '../input/keyboard';
 import type { Touch } from '../input/touch';
 import { WIPE } from '../replay';
 import type { Replay } from '../replay';
@@ -47,14 +48,14 @@ export interface Overlay {
   soloSet: 0 | 1;
   stats: { fps: number; ms: number } | null;
   held: ReadonlySet<string>;
-  combosDone: readonly boolean[];
   /** The teams picked so far, and whether two people are picking. */
   picks: readonly [TeamId, TeamId];
   two: boolean;
   /** How far through the loading screen, from 0 to 1. */
   loaded: number;
-  /** While keys are being changed: what to press next. */
-  asking: string | null;
+  /** The square of the controls screen that is waiting for a key, and what just happened there. */
+  asking: number | null;
+  note: string;
 }
 
 /** A slanted sheet in one team's colours, both teams slamming together, or frost. */
@@ -62,12 +63,12 @@ export type Sweep = 'slant' | 'versus' | 'ice';
 
 interface Spot { x: number; y: number }
 
-/** Two people pressing at once: three keys each, the hardest real cases. */
-export function combos(): string[][] {
-  const [a, b] = PLAYER_KEYS;
-  return ([['up', 'right', 'b2'], ['up', 'left', 'b2'], ['down', 'right', 'b1'], ['down', 'left', 'b1']] as const)
-    .map((set) => [a, b].flatMap((keys) => set.map((k) => keys[k])));
-}
+export const ACTION_NAMES: Record<Action, string> = {
+  up: 'SKATE UP', left: 'SKATE LEFT', down: 'SKATE DOWN', right: 'SKATE RIGHT', b2: 'SHOOT / HIT', b1: 'PASS / SWITCH',
+};
+
+/** How wide a key is drawn. Keys with long names get longer caps. */
+const capWidth = (code: string): number => (label(code).length > 2 ? textWidth(label(code)) + 8 : 15);
 
 export const periodName = (n: number): string => ['1ST', '2ND', '3RD', 'OT'][n - 1] ?? 'OT';
 const clockText = (s: number): string => {
@@ -1081,14 +1082,16 @@ export class Renderer {
     this.bevel(r);
   }
 
-  private keycap(code: string, x: number, y: number, on: boolean): void {
+  /** `short` fits any key into a square, for the four that skate. */
+  private keycap(code: string, x: number, y: number, on: boolean, short = false): void {
     const { g } = this;
+    const text = label(code, short);
+    const w = short ? 15 : capWidth(code);
     g.fillStyle = on ? C.keyDark : C.net;
-    g.fillRect(x, y + 2, 15, 15);
+    g.fillRect(x, y + 2, w, 15);
     g.fillStyle = on ? C.key : C.white;
-    g.fillRect(x, y + (on ? 2 : 0), 15, 14);
-    const text = label(code);
-    drawText(g, text, x + (text.length > 1 ? 2 : 5), y + (on ? 5 : 3), on ? C.white : C.ink);
+    g.fillRect(x, y + (on ? 2 : 0), w, 14);
+    drawText(g, text, x + Math.floor((w - textWidth(text)) / 2), y + (on ? 5 : 3), on ? C.white : C.ink);
   }
 
   // ------------------------------------------------------------------ interface
@@ -1254,7 +1257,9 @@ export class Renderer {
   private controls(o: Overlay): void {
     const { layout } = this;
     if (layout.upright || o.touch) return;
-    this.keyPanel({ x: layout.width - 118, y: 12, w: 106, h: 178 }, o.soloSet, 'YOUR KEYS', this.kits[0], o.held);
+    const k = PLAYER_KEYS[o.soloSet];
+    const w = 91 + Math.max(capWidth(k.b1), capWidth(k.b2));
+    this.keyPanel({ x: layout.width - 12 - w, y: 12, w, h: 178 }, o.soloSet, 'YOUR KEYS', this.kits[0], o.held);
   }
 
   private keyPanel(r: Rect, set: 0 | 1, title: string, kit: Kit, held: ReadonlySet<string>): void {
@@ -1267,14 +1272,15 @@ export class Renderer {
     drawText(g, title, cx, r.y + 5, C.white, { align: 0.5, shadow: C.ink });
     const x = cx - 25;
     const y = r.y + 26;
-    this.keycap(k.up, x + 17, y, held.has(k.up));
-    this.keycap(k.left, x, y + 18, held.has(k.left));
-    this.keycap(k.down, x + 17, y + 18, held.has(k.down));
-    this.keycap(k.right, x + 34, y + 18, held.has(k.right));
+    this.keycap(k.up, x + 17, y, held.has(k.up), true);
+    this.keycap(k.left, x, y + 18, held.has(k.left), true);
+    this.keycap(k.down, x + 17, y + 18, held.has(k.down), true);
+    this.keycap(k.right, x + 34, y + 18, held.has(k.right), true);
+    const words = r.x + 18 + Math.max(capWidth(k.b1), capWidth(k.b2));
     const row = (dy: number, code: string, first: string, second: string) => {
       this.keycap(code, r.x + 10, r.y + dy, held.has(code));
-      drawText(g, first, r.x + 33, r.y + dy, C.white, { shadow: C.ink });
-      drawText(g, second, r.x + 33, r.y + dy + 11, C.white, { shadow: C.ink });
+      drawText(g, first, words, r.y + dy, C.white, { shadow: C.ink });
+      drawText(g, second, words, r.y + dy + 11, C.white, { shadow: C.ink });
     };
     row(80, k.b2, 'SHOOT', 'OR HIT');
     row(108, k.b1, 'PASS', 'OR SWITCH');
@@ -1719,7 +1725,7 @@ export class Renderer {
     drawText(g, 'FIGHT', left + 14, foot + 15, C.gold);
     drawText(g, `MASH ${shoot} UNTIL ONE OF YOU FALLS`, left + 74, foot + 15, C.white);
     const spare = PLAYER_KEYS[o.soloSet === 0 ? 1 : 0];
-    const arrows = spare.up === 'ArrowUp' ? 'THE ARROWS' : `${label(spare.up)}${label(spare.left)}${label(spare.down)}${label(spare.right)}`;
+    const arrows = spare.up === 'ArrowUp' ? 'THE ARROWS' : [spare.up, spare.left, spare.down, spare.right].map((c) => label(c, true)).join('');
     drawText(g, o.touch ? 'PAUSE' : two ? 'ALSO' : 'OR USE', left + 14, foot + 28, C.gold);
     drawText(g, o.touch ? 'THE BUTTON IN THE TOP CORNER' : two ? 'P PAUSE   B SCOREBOARD   M SOUND' : `${arrows}, ${label(spare.b2)} AND ${label(spare.b1)}      P PAUSES`,
       left + 74, foot + 28, C.white);
@@ -1752,7 +1758,7 @@ export class Renderer {
       const t = this.calm.matches ? 0 : this.menuClock * 2.2;
       disc(x + 26 + Math.cos(t) * 11, y + 28 + Math.sin(t) * 11, 11, C.gold);
     } else {
-      const cap = (code: string, dx: number, dy: number) => this.keycap(code, x + dx, y + dy, o.held.has(code));
+      const cap = (code: string, dx: number, dy: number) => this.keycap(code, x + dx, y + dy, o.held.has(code), true);
       cap(k.up, 18, 8);
       cap(k.left, 0, 27);
       cap(k.down, 18, 27);
@@ -1760,7 +1766,8 @@ export class Renderer {
     }
     drawText(g, 'SKATE', x + 26, y + 58, C.white, { align: 0.5 });
     const table = x + 74;
-    const [one, both] = [table + 26, table + 138];
+    const cap = o.touch ? 15 : Math.max(capWidth(k.b1), capWidth(k.b2));
+    const [one, both] = [table + 11 + cap, table + 138 + (cap > 15 ? 10 : 0)];
     drawText(g, 'WITH THE PUCK', one, y, C.gold);
     drawText(g, 'WITHOUT IT', both, y, C.gold);
     const row = (at: number, code: string, color: string, a: readonly [string, string], b: readonly [string, string]) => {
@@ -1992,37 +1999,51 @@ export class Renderer {
     if (o.menu) this.drawMenu(o.menu, y + 94, 0, mid);
   }
 
+  /** Every control for both players. Pick a square, then press its new key. */
   private drawKeys(o: Overlay): void {
     const { g, layout } = this;
+    if (!o.menu) return;
     this.dim(0.5);
     const mid = Math.round(layout.width / 2);
-    let y = Math.max(16, Math.round(layout.height / 2) - 125);
-    const wide = Math.min(layout.width - 12, 400);
-    this.plaque({ x: Math.round(mid - wide / 2), y: y - 12, w: wide, h: 254 }, C.dark);
-    drawText(g, 'KEYBOARD TEST', mid, y, C.white, { size: 2, align: 0.5 });
-    drawText(g, 'HOLD ALL SIX KEYS IN A ROW AT THE SAME TIME.', mid, y + 26, C.white, { align: 0.5 });
-    drawText(g, 'IF ONE STAYS WHITE, YOUR KEYBOARD MISSED IT.', mid, y + 38, C.white, { align: 0.5 });
-    y += 62;
-    combos().forEach((combo, i) => {
-      const done = o.combosDone[i];
-      combo.forEach((code, k) => {
-        this.keycap(code, mid - 88 + k * 19 + (k > 2 ? 14 : 0), y + i * 34, o.held.has(code));
+    const wide = Math.min(layout.width - 12, 372);
+    const left = mid - Math.round(wide / 2);
+    const names = Math.round(wide * 0.3);
+    const cell = Math.floor((wide - names - 20) / 2);
+    const step = 23;
+    const y = Math.max(8, Math.round((layout.height - 272) / 2));
+    this.plaque({ x: left, y, w: wide, h: 272 }, C.dark);
+    drawText(g, 'CONTROLS', mid, y + 11, C.white, { size: 2, align: 0.5, shadow: C.red });
+    const top = y + 54;
+    const square = (r: Rect, i: number) => {
+      g.fillStyle = o.asking === i ? C.gold : o.menu!.index === i ? C.one : C.item;
+      g.fillRect(r.x, r.y, r.w, r.h);
+      this.tappable(r, i, false);
+    };
+    for (const who of [0, 1] as const) {
+      const x = left + 10 + names + who * (cell + 4);
+      drawText(g, `PLAYER ${who + 1}`, x + cell / 2, top - 15, C.gold, { align: 0.5 });
+      ACTIONS.forEach((action, row) => {
+        const code = PLAYER_KEYS[who][action];
+        const r = { x, y: top + row * step, w: cell, h: step - 3 };
+        const i = row * 2 + who;
+        square(r, i);
+        const w = capWidth(code);
+        if (o.asking !== i) this.keycap(code, Math.round(x + (cell - w) / 2), r.y + 2, o.held.has(code));
+        else drawText(g, 'PRESS A KEY', x + cell / 2, r.y + 7, C.ink, { align: 0.5 });
       });
-      drawText(g, done ? 'OK' : `${combo.filter((c) => o.held.has(c)).length} OF 6`,
-        mid + 54, y + i * 34 + 4, done ? C.gold : C.white);
-    });
-    y += 4 * 34 + 12;
-    if (o.asking) {
-      g.fillStyle = C.gold;
-      g.fillRect(mid - 150, y - 8, 300, 38);
-      drawText(g, o.asking, mid, y - 1, C.ink, { size: 1, align: 0.5 });
-      drawText(g, 'ESC CANCELS', mid, y + 15, C.ink, { align: 0.5 });
-      return;
     }
-    const all = o.combosDone.every(Boolean);
-    drawText(g, all ? 'ALL GOOD FOR TWO PLAYERS' : 'LEFT THREE: PLAYER 1   RIGHT THREE: PLAYER 2',
-      mid, y, all ? C.gold : C.white, { align: 0.5 });
-    drawText(g, 'ENTER  CHANGE THE KEYS     DELETE  USUAL KEYS     ESC  BACK', mid, y + 20, C.white, { align: 0.5 });
+    ACTIONS.forEach((action, row) => drawText(g, ACTION_NAMES[action], left + 12, top + row * step + 7, C.white));
+    const foot = top + ACTIONS.length * step + 7;
+    const half = Math.floor((wide - 24) / 2);
+    for (const k of [0, 1]) {
+      const r = { x: left + 10 + k * (half + 4), y: foot, w: half, h: 20 };
+      const i = ACTIONS.length * 2 + k;
+      square(r, i);
+      drawText(g, o.menu.items[i]!, r.x + half / 2, foot + 7, C.white, { align: 0.5, shadow: C.ink });
+    }
+    drawText(g, o.note || (o.asking === null ? 'PICK A KEY TO CHANGE IT' : `NEW KEY FOR PLAYER ${o.asking % 2 + 1} ${ACTION_NAMES[ACTIONS[o.asking >> 1]!]}`),
+      mid, foot + 29, C.gold, { align: 0.5 });
+    drawText(g, o.asking === null ? 'PLAYING ALONE, EITHER SET WORKS' : 'ESC CANCELS', mid, foot + 43, C.white, { align: 0.5 });
   }
 }
 

@@ -135,7 +135,7 @@ export const GOALIE = {
 };
 
 /** The controls are shown for this long before each match. */
-export const LOADING = 5;
+export const LOADING = 8;
 
 /** Pause between a goal and the next drop of the puck. */
 export const GOAL_PAUSE = 2.1;

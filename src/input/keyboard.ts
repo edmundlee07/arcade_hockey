@@ -11,23 +11,45 @@ export interface KeySet {
 }
 
 export const ACTIONS = ['up', 'left', 'down', 'right', 'b2', 'b1'] as const;
+export type Action = (typeof ACTIONS)[number];
 
 /** Physical key positions, so the layout holds on any language keyboard. */
 const DEFAULTS: readonly [KeySet, KeySet] = [
-  { up: 'KeyW', down: 'KeyS', left: 'KeyA', right: 'KeyD', b1: 'KeyF', b2: 'KeyG' },
+  { up: 'KeyW', down: 'KeyS', left: 'KeyA', right: 'KeyD', b1: 'KeyN', b2: 'Space' },
   { up: 'ArrowUp', down: 'ArrowDown', left: 'ArrowLeft', right: 'ArrowRight', b1: 'KeyK', b2: 'KeyL' },
 ];
 
 export const PLAYER_KEYS: readonly [KeySet, KeySet] = [{ ...DEFAULTS[0] }, { ...DEFAULTS[1] }];
 
 /** Keys people may pick. The rest are menu keys, or belong to the browser. */
-const ALLOWED = /^(Key[A-Z]|Digit\d|Arrow\w+|Numpad\d|Space|ShiftLeft|ShiftRight)$/;
+const ALLOWED = /^(Key[A-Z]|Digit\d|Arrow\w+|Numpad\d|Space|ShiftLeft|ShiftRight|Comma|Period|Slash|Semicolon|Quote|Minus)$/;
 const TAKEN = new Set(['KeyP', 'KeyM', 'KeyI']);
 export const canUse = (code: string): boolean => ALLOWED.test(code) && !TAKEN.has(code);
 
+/** Null brings back the usual keys. */
 export function setKeys(sets: readonly [KeySet, KeySet] | null): void {
   for (const i of [0, 1] as const) Object.assign(PLAYER_KEYS[i], (sets ?? DEFAULTS)[i]);
   save('keys', sets ? JSON.stringify(sets) : '');
+}
+
+/**
+ * Gives one action a new key. If another action had that key, it gets the old
+ * one, so no key ever does two things. Returns the action that had to swap.
+ */
+export function changeKey(player: 0 | 1, action: Action, code: string): [0 | 1, Action] | null {
+  const old = PLAYER_KEYS[player][action];
+  if (old === code) return null;
+  let swapped: [0 | 1, Action] | null = null;
+  for (const who of [0, 1] as const) {
+    for (const a of ACTIONS) {
+      if (PLAYER_KEYS[who][a] !== code) continue;
+      PLAYER_KEYS[who][a] = old;
+      swapped = [who, a];
+    }
+  }
+  PLAYER_KEYS[player][action] = code;
+  save('keys', JSON.stringify(PLAYER_KEYS));
+  return swapped;
 }
 
 try {
@@ -37,9 +59,13 @@ try {
   // Damaged setting: carry on with the usual keys.
 }
 
-/** What to print on a key cap: one or two letters. */
-export const keyLabel = (code: string): string =>
-  ({ ArrowUp: '^', ArrowDown: '_', ArrowLeft: '<', ArrowRight: '>', Space: 'SP', ShiftLeft: 'LS', ShiftRight: 'RS' })[code]
+const LONG: Record<string, string> = { Space: 'SPACE', ShiftLeft: 'L SHIFT', ShiftRight: 'R SHIFT' };
+const SHORT: Record<string, string> = { Space: 'SP', ShiftLeft: 'LS', ShiftRight: 'RS' };
+
+/** What to print on a key cap. `short` keeps it to one or two letters. */
+export const keyLabel = (code: string, short = false): string =>
+  (short ? SHORT : LONG)[code]
+  ?? ({ ArrowUp: '^', ArrowDown: '_', ArrowLeft: '<', ArrowRight: '>', Comma: ',', Period: '.', Slash: '/', Semicolon: ';', Quote: "'", Minus: '-' })[code]
   ?? code.replace(/^(Key|Digit)/, '').replace('Numpad', 'N');
 
 export class Keyboard {

@@ -8,7 +8,7 @@ the odd fight. See [PLAN.md](PLAN.md) for the thinking behind it.
 
 | | Skate | With the puck | Without the puck |
 |---|---|---|---|
-| Player 1 | W A S D | G shoot (hold for power), F pass | G hit, F switch player or poke |
+| Player 1 | W A S D | Space shoot (hold for power), N pass | Space hit, N switch player or poke |
 | Player 2 | Arrow keys | L shoot (hold for power), K pass | L hit, K switch player or poke |
 | Phone | Left thumb | Red shoot (hold for power), blue pass | Red hit, blue swap player or poke |
 
@@ -19,12 +19,12 @@ the odd fight. See [PLAN.md](PLAN.md) for the thinking behind it.
 - In a fight, press either button as fast as you can. The loser sits out for ten
   seconds.
 - B changes the score box: Broadcast, Ribbon, Corner, Arena or Classic.
-- Before each match a five-second loading screen shows the controls. Enter or a tap skips it.
+- Before each match an eight-second loading screen shows the controls. Enter or a tap skips it.
 - You choose who to play as: press switch for the teammate nearest the puck, and again for the next.
   Control only moves by itself once a teammate has the puck. Until a pass is caught you still steer the passer.
 - Goals are shown again in slow motion. Pass, shoot, Enter or a tap skips the replay.
-- P pauses, M changes the sound and I shows the frame rate. Keys can be changed
-  from the title screen.
+- P pauses, M changes the sound and I shows the frame rate. Every key can be
+  changed under Controls, on the title screen or while paused.
 
 ## Teams
 

@@ -2,6 +2,7 @@ import { HORNS, lengthOf } from '../src/audio/horns';
 import { make, rateOf, SAMPLE_NAMES } from '../src/audio/samples';
 import { Sticks } from '../src/audio/sticks';
 import { GOALS, notesOf, LOSE, REST, RIFFS, THEME, WIN } from '../src/audio/music';
+import { ACTIONS, canUse, changeKey, keyLabel, PLAYER_KEYS, setKeys } from '../src/input/keyboard';
 import { Touch } from '../src/input/touch';
 import { kitsFor, numberOf, plate, TEAM_IDS, TEAMS } from '../src/data/teams';
 import { lookOf } from '../src/render/outfit';
@@ -418,6 +419,32 @@ describe('rink sounds', () => {
     expect(heard.tap / seconds).toBeLessThan(1);
     expect(heard.tick / seconds).toBeGreaterThan(0.3);
     expect(heard.tick / seconds).toBeLessThan(4);
+  });
+});
+
+describe('keys', () => {
+  const all = () => PLAYER_KEYS.flatMap((k) => ACTIONS.map((a) => k[a]));
+
+  it('shoots with space and passes with N', () => {
+    expect(PLAYER_KEYS[0]).toMatchObject({ up: 'KeyW', left: 'KeyA', down: 'KeyS', right: 'KeyD', b2: 'Space', b1: 'KeyN' });
+    expect(all().every(canUse)).toBe(true);
+  });
+
+  it('never lets one key do two things', () => {
+    expect(changeKey(0, 'b1', 'KeyJ')).toBeNull();
+    expect(PLAYER_KEYS[0].b1).toBe('KeyJ');
+    // Taking the other player's pass key gives them ours.
+    expect(changeKey(0, 'b1', PLAYER_KEYS[1].b1)).toEqual([1, 'b1']);
+    expect([PLAYER_KEYS[0].b1, PLAYER_KEYS[1].b1]).toEqual(['KeyK', 'KeyJ']);
+    expect(changeKey(0, 'b2', 'KeyK')).toEqual([0, 'b1']);
+    expect(new Set(all()).size).toBe(12);
+    setKeys(null);
+    expect([PLAYER_KEYS[0].b1, PLAYER_KEYS[0].b2, PLAYER_KEYS[1].b1]).toEqual(['KeyN', 'Space', 'KeyK']);
+  });
+
+  it('leaves the menu keys alone, and fits every label in a square when asked', () => {
+    for (const code of ['KeyP', 'KeyM', 'KeyI', 'Enter', 'Escape', 'Tab']) expect(canUse(code)).toBe(false);
+    for (const code of ['Space', 'ShiftLeft', 'Comma', 'Numpad4', 'Digit1', 'ArrowUp']) expect(keyLabel(code, true).length).toBeLessThan(3);
   });
 });
 

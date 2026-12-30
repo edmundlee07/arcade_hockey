@@ -7,10 +7,9 @@ import { TEAM_IDS } from './data/teams';
 import type { TeamId } from './data/teams';
 import { LOADING, STEP } from './data/tuning';
 import type { Level } from './data/tuning';
-import { ACTIONS, canUse, Keyboard, keyLabel, PLAYER_KEYS, setKeys } from './input/keyboard';
-import type { KeySet } from './input/keyboard';
+import { ACTIONS, canUse, changeKey, Keyboard, keyLabel, PLAYER_KEYS, setKeys } from './input/keyboard';
 import { Touch } from './input/touch';
-import { combos, Renderer } from './render/renderer';
+import { ACTION_NAMES, Renderer } from './render/renderer';
 import { BOARDS } from './render/scoreboard';
 import type { Overlay, Sweep } from './render/renderer';
 import { Replay, WIPE } from './replay';
@@ -63,8 +62,10 @@ renderer.setBoard(Math.max(0, BOARDS.findIndex((b) => b.name === load('board')))
 let learned: { puck: boolean; chase: boolean }[] = [];
 let menuIndex = 0;
 let items: Item[] = [];
-/** While keys are being changed: the ones chosen so far. */
-let newKeys: string[] | null = null;
+/** Where the controls screen was opened from. */
+let keysFrom: 'title' | 'paused' = 'title';
+/** When this screen came up. */
+let arrived = 0;
 let riff = 0;
 /** Seconds left of the loading screen, and whether anyone is here to see it. */
 let loading = 0;
@@ -72,7 +73,7 @@ let looking = true;
 
 const overlay: Overlay = {
   screen: 'start', menu: null, touch: matchMedia('(pointer: coarse)').matches, hints: [null, null], soloSet: 0,
-  loaded: 0, stats: null, held: new Set(), combosDone: [], picks, two: false, asking: null,
+  loaded: 0, stats: null, held: new Set(), picks, two: false, asking: null, note: '',
 };
 renderer.setTouch(overlay.touch);
 renderer.onBlade = (x, y, power, stopping, who) => {
@@ -92,13 +93,14 @@ function menuItems(): Item[] {
     text: { on: 'SOUND: ON', effects: 'SOUND: NO MUSIC', off: 'SOUND: OFF' }[sound.mode],
     pick: nextSound,
   };
+  const changing: Item[] = overlay.touch ? [] : [{ text: 'CONTROLS', pick: openKeys }];
   const main: Item = { text: 'MAIN MENU', pick: () => start('demo') };
   switch (overlay.screen) {
     case 'title': return [
       { text: overlay.touch ? 'PLAY' : '1 PLAYER', pick: () => openTeams(false) },
       ...(overlay.touch ? [] : [{ text: '2 PLAYERS', pick: () => openTeams(true) }]),
       { text: 'PRACTICE', pick: () => start('practice') },
-      ...(overlay.touch ? [] : [{ text: 'KEYS', pick: openKeys }]),
+      ...changing,
       audio,
     ];
     case 'teams': {
@@ -115,6 +117,7 @@ function menuItems(): Item[] {
       { text: 'KEEP PLAYING', pick: () => go('play') },
       { text: 'START AGAIN', pick: () => start(mode, false, true) },
       ...(match ? [{ text: `SCORES < ${BOARDS[renderer.board]!.name} >`, pick: () => changeBoard(1), step: changeBoard }] : []),
+      ...changing,
       audio,
       main,
     ];
@@ -126,6 +129,15 @@ function menuItems(): Item[] {
         openTeams(two, false);
       } },
       main,
+    ];
+    // Two columns: every action for both players, then a last row of buttons.
+    case 'keys': return [
+      ...ACTIONS.flatMap(() => [0, 1]).map((_, i) => ({ text: '', pick: () => askForKey(i) })),
+      { text: 'USUAL KEYS', pick: () => {
+        setKeys(null);
+        askForKey(null, 'THE USUAL KEYS ARE BACK');
+      } },
+      { text: 'BACK', pick: closeKeys },
     ];
     default: return [];
   }
@@ -140,6 +152,7 @@ function showMenu(): void {
 function go(screen: Overlay['screen'], index = 0): void {
   overlay.screen = screen;
   menuIndex = index;
+  arrived = performance.now();
   touch.clear();
   if (screen === 'paused') {
     sound.hush();
@@ -199,44 +212,37 @@ function nudge(index: number, by: -1 | 1): void {
 // ------------------------------------------------------------ changing keys
 
 function openKeys(): void {
-  overlay.combosDone = combos().map(() => false);
-  newKeys = overlay.asking = null;
-  go('keys');
+  keysFrom = overlay.screen === 'paused' ? 'paused' : 'title';
+  askForKey(null);
+  // Starts on shoot, the one people most often want to move.
+  go('keys', ACTIONS.indexOf('b2') * 2 + (overlay.soloSet && mode !== 'two' ? 1 : 0));
 }
 
-function askForKey(): void {
-  const n = newKeys!.length;
-  if (n === ACTIONS.length * 2) {
-    const set = (from: number) =>
-      Object.fromEntries(ACTIONS.map((a, i) => [a, newKeys![from + i]])) as unknown as KeySet;
-    setKeys([set(0), set(ACTIONS.length)]);
-    openKeys();
-    return;
-  }
-  const what = { up: 'UP', left: 'LEFT', down: 'DOWN', right: 'RIGHT', b2: 'SHOOT AND HIT', b1: 'PASS AND SWITCH' }[ACTIONS[n % ACTIONS.length]!];
-  overlay.asking = `PLAYER ${n < ACTIONS.length ? 1 : 2}: PRESS THE KEY FOR ${what}`;
+function closeKeys(): void {
+  askForKey(null);
+  go(keysFrom);
+  menuIndex = items.findIndex((i) => i.text === 'CONTROLS');
+  showMenu();
 }
 
-function onKeysScreen(code: string): void {
-  if (newKeys) {
-    if (code === 'Escape') openKeys();
-    else if (canUse(code) && !newKeys.includes(code)) {
-      newKeys.push(code);
-      sound.tick(true);
-      askForKey();
-    }
-    return;
-  }
-  combos().forEach((combo, i) => {
-    if (combo.every((c) => keys.held.has(c))) overlay.combosDone = overlay.combosDone.with(i, true);
-  });
-  if (code === 'Enter') {
-    newKeys = [];
-    askForKey();
-  } else if (code === 'Delete' || code === 'Backspace') {
-    setKeys(null);
-    openKeys();
-  } else if (code === 'Escape') go('title', 3);
+/** Waits for the new key for one square of the controls screen, or for none. */
+function askForKey(square: number | null, note = ''): void {
+  overlay.asking = square;
+  overlay.note = note;
+}
+
+function giveKey(code: string): void {
+  const square = overlay.asking!;
+  if (code === 'Escape') return askForKey(null);
+  const name = keyLabel(code).toUpperCase();
+  if (!canUse(code)) return askForKey(square, `${name} CAN'T BE USED. TRY ANOTHER KEY.`);
+  const player = (square % 2) as 0 | 1;
+  const action = ACTIONS[square >> 1]!;
+  const swapped = changeKey(player, action, code);
+  askForKey(null, swapped
+    ? `SWAPPED WITH PLAYER ${swapped[0] + 1} ${ACTION_NAMES[swapped[1]]}`
+    : `PLAYER ${player + 1} ${ACTION_NAMES[action]} IS NOW ${name}`);
+  sound.tick(true);
 }
 
 // ------------------------------------------------------------------ playing
@@ -293,7 +299,7 @@ function onKey(code: string): void {
     sound.tick(true);
     return go('title');
   }
-  if (overlay.screen === 'keys') return onKeysScreen(code);
+  if (overlay.asking !== null) return giveKey(code);
   if (code === 'KeyM') {
     nextSound();
     return showMenu();
@@ -325,16 +331,23 @@ function onKey(code: string): void {
   const picking = overlay.screen === 'teams';
   const move = code === 'ArrowDown' || code === 'KeyS' ? 1 : code === 'ArrowUp' || code === 'KeyW' ? -1 : 0;
   const side = code === 'ArrowRight' || code === 'KeyD' ? 1 : code === 'ArrowLeft' || code === 'KeyA' ? -1 : 0;
-  if (move) {
+  const changing = overlay.screen === 'keys';
+  if (changing && (move || side)) {
+    menuIndex = move ? (menuIndex + move * 2 + items.length) % items.length : menuIndex ^ 1;
+    sound.tick();
+    showMenu();
+  } else if (move) {
     do menuIndex = (menuIndex + move + items.length) % items.length;
     while (picking && overlay.two && menuIndex < 2);
     sound.tick();
     showMenu();
   } else if (side && picking && overlay.two) nudge(code.startsWith('Arrow') ? 1 : 0, side);
   else if (side) nudge(items[menuIndex]?.step ? menuIndex : 0, side);
-  else if (code === 'Enter' || code === 'Space') choose(menuIndex);
+  // Space also shoots, and nobody mashing it at the horn wants a rematch yet.
+  else if (code === 'Enter' || (code === 'Space' && (overlay.screen !== 'over' || performance.now() - arrived > 1200))) choose(menuIndex);
   else if (pause && overlay.screen === 'paused') go('play');
   else if (pause && picking) go('title');
+  else if (pause && changing) closeKeys();
 }
 
 /** Remembers which set of keys somebody playing alone is using. */
@@ -381,7 +394,6 @@ canvas.addEventListener('pointerdown', (e) => {
     return;
   }
   if (overlay.screen === 'loading') return skipLoading();
-  if (overlay.screen === 'keys') return go('title');
   highlight(e);
 });
 canvas.addEventListener('pointermove', (e) => {
