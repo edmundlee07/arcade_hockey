@@ -3,7 +3,7 @@ import { Sound } from './audio/sound';
 import type { SoundMode } from './audio/sound';
 import { TEAM_IDS } from './data/teams';
 import type { TeamId } from './data/teams';
-import { STEP } from './data/tuning';
+import { LOADING, STEP } from './data/tuning';
 import type { Level } from './data/tuning';
 import { ACTIONS, canUse, Keyboard, keyLabel, PLAYER_KEYS, setKeys } from './input/keyboard';
 import type { KeySet } from './input/keyboard';
@@ -58,10 +58,13 @@ let items: Item[] = [];
 /** While keys are being changed: the ones chosen so far. */
 let newKeys: string[] | null = null;
 let riff = 0;
+/** Seconds left of the loading screen, and whether anyone is here to see it. */
+let loading = 0;
+let looking = true;
 
 const overlay: Overlay = {
-  screen: 'title', menu: null, touch: matchMedia('(pointer: coarse)').matches, hints: [null, null], soloSet: 0,
-  stats: null, held: new Set(), combosDone: [], picks, two: false, asking: null,
+  screen: 'start', menu: null, touch: matchMedia('(pointer: coarse)').matches, hints: [null, null], soloSet: 0,
+  loaded: 0, stats: null, held: new Set(), combosDone: [], picks, two: false, asking: null,
 };
 renderer.setTouch(overlay.touch);
 const keys = new Keyboard(onKey);
@@ -96,7 +99,7 @@ function menuItems(): Item[] {
     }
     case 'paused': return [
       { text: 'KEEP PLAYING', pick: () => go('play') },
-      { text: 'START AGAIN', pick: () => start(mode) },
+      { text: 'START AGAIN', pick: () => start(mode, false, true) },
       ...(match ? [{ text: `SCORES < ${BOARDS[renderer.board]!.name} >`, pick: () => changeBoard(1), step: changeBoard }] : []),
       audio,
       main,
@@ -221,7 +224,8 @@ function onKeysScreen(code: string): void {
 
 // ------------------------------------------------------------------ playing
 
-function start(next: Mode, stay = false): void {
+/** `stay` leaves the menus alone. `quick` goes straight to the face-off. */
+function start(next: Mode, stay = false, quick = false): void {
   mode = next;
   const demo = next === 'demo';
   const first = demo ? anyTeam() : picks[0];
@@ -230,18 +234,45 @@ function start(next: Mode, stay = false): void {
     : createMatch([!demo, next === 'two'], demo ? 'normal' : level, seed(), demo ? 'normal' : level, teams);
   world = match ? match.world : createWorld([0], seed());
   learned = [{ puck: false, chase: false }, { puck: false, chase: false }];
-  if (!stay) sound.hush();
+  // Everyone sees the controls before a match. Practice has them beside the rink.
+  const showKeys = match !== null && !demo && !quick;
+  if (!stay && !showKeys) sound.hush();
   replay.forget();
   renderer.setTeams(teams);
   renderer.reset();
   renderer.remember(world);
   behind = 0;
-  if (!stay) go(demo ? 'title' : 'play');
+  loading = LOADING;
+  overlay.loaded = 0;
+  if (!stay) go(demo ? 'title' : showKeys ? 'loading' : 'play');
+}
+
+/** Counts down the loading screen, then swipes to the face-off. */
+function getReady(dt: number): void {
+  // Wait for anyone who has gone to another window.
+  if (!looking) return;
+  const before = loading;
+  loading -= dt;
+  overlay.loaded = Math.min(1, 1 - (loading - WIPE) / (LOADING - WIPE));
+  if (loading <= WIPE && before > WIPE) swipe();
+  if (loading > 0) return;
+  sound.hush();
+  go('play');
+}
+
+/** Cuts the loading screen short. */
+function skipLoading(): void {
+  if (loading > WIPE) getReady(loading - WIPE);
 }
 
 function onKey(code: string): void {
   sound.start();
   setTouch(false);
+  looking = true;
+  if (overlay.screen === 'start') {
+    sound.tick(true);
+    return go('title');
+  }
   if (overlay.screen === 'keys') return onKeysScreen(code);
   if (code === 'KeyM') {
     nextSound();
@@ -257,12 +288,17 @@ function onKey(code: string): void {
     changeBoard(1);
     return showMenu();
   }
+  if (overlay.screen === 'loading') {
+    if (code === 'Enter') skipLoading();
+    else noteKeys(code);
+    return;
+  }
   const pause = code === 'KeyP' || code === 'Escape';
   if (overlay.screen === 'play') {
     if (pause) go('paused');
     // Enter or either player's buttons move on from a replay.
     else if (code === 'Enter' || PLAYER_KEYS.some((set) => code === set.b1 || code === set.b2)) skipReplay();
-    for (const set of [0, 1] as const) if (Object.values(PLAYER_KEYS[set]).includes(code)) overlay.soloSet = set;
+    noteKeys(code);
     return;
   }
   // Everything else is a menu.
@@ -281,6 +317,11 @@ function onKey(code: string): void {
   else if (pause && picking) go('title');
 }
 
+/** Remembers which set of keys somebody playing alone is using. */
+function noteKeys(code: string): void {
+  for (const set of [0, 1] as const) if (Object.values(PLAYER_KEYS[set]).includes(code)) overlay.soloSet = set;
+}
+
 /** Shows thumb controls or key hints, whichever was used last. */
 function setTouch(on: boolean): void {
   if (overlay.touch === on) return;
@@ -293,9 +334,11 @@ function setTouch(on: boolean): void {
 function away(): void {
   if (overlay.screen === 'play') go('paused');
   touch.clear();
+  looking = false;
   sound.suspend();
 }
 addEventListener('blur', away);
+addEventListener('focus', () => (looking = true));
 document.addEventListener('visibilitychange', () => {
   if (document.hidden) away();
 });
@@ -303,6 +346,7 @@ addEventListener('resize', () => renderer.resize());
 
 canvas.addEventListener('pointerdown', (e) => {
   canvas.focus();
+  looking = true;
   sound.start();
   setTouch(e.pointerType === 'touch');
   if (overlay.screen === 'play') {
@@ -316,6 +360,7 @@ canvas.addEventListener('pointerdown', (e) => {
     touch.down(e.pointerId, world.phase === 'fight' ? pads.b2.x : x, world.phase === 'fight' ? pads.b2.y : y, pads, width / 2);
     return;
   }
+  if (overlay.screen === 'loading') return skipLoading();
   if (overlay.screen === 'keys') return go('title');
   highlight(e);
 });
@@ -331,6 +376,10 @@ canvas.addEventListener('pointerup', (e) => {
   // Phones only allow sound once a finger lifts.
   sound.start();
   touch.up(e.pointerId);
+  if (overlay.screen === 'start') {
+    sound.tick(true);
+    return go('title');
+  }
   const tap = renderer.tapAt(e.clientX, e.clientY);
   // Only counts if the finger went down on the same line.
   if (!tap || pressed !== `${overlay.screen}${tap.item}`) return;
@@ -475,7 +524,7 @@ function frame(now: number): void {
   last = now;
   const begin = performance.now();
   // A match between computer players carries on behind the first menus.
-  const moving = () => overlay.screen === 'play' || (mode === 'demo' && overlay.screen !== 'keys');
+  const moving = () => overlay.screen === 'play' || (mode === 'demo' && overlay.screen !== 'keys' && overlay.screen !== 'start');
   const running = moving();
   if (running) {
     behind += dt;
@@ -484,7 +533,8 @@ function frame(now: number): void {
       tick();
     }
   }
-  if (overlay.screen === 'title' || overlay.screen === 'teams') sound.music(THEME, true);
+  if (overlay.screen === 'loading') getReady(dt);
+  if (overlay.screen === 'title' || overlay.screen === 'teams' || overlay.screen === 'loading') sound.music(THEME, true);
   sound.update();
   renderer.draw(world, match, Math.min(1, behind / STEP), running ? dt : 0, overlay, touch);
   measure(now, performance.now() - begin);

@@ -134,6 +134,9 @@ export const GOALIE = {
   reboundBounce: 0.42,
 };
 
+/** The controls are shown for this long before each match. */
+export const LOADING = 5;
+
 /** Pause between a goal and the next drop of the puck. */
 export const GOAL_PAUSE = 2.1;
 
@@ -142,8 +145,8 @@ export const MATCH = {
   periodTime: 60,
   /** Players line up for this long before the puck drops. */
   lineup: 1.1,
-  /** The opening face-off waits longer, so both players can see their keys. */
-  opening: 3.2,
+  /** The opening face-off waits a little longer, to find your player. */
+  opening: 1.9,
   /** After the drop, how long the two centres have to win it. */
   dropWindow: 0.6,
   /** Pressing before the drop locks you out for this long. */

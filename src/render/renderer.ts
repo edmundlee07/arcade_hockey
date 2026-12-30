@@ -1,4 +1,4 @@
-import { kitsFor, plate } from '../data/teams';
+import { kitOf, kitsFor, plate, TEAM_IDS } from '../data/teams';
 import type { Kit, TeamId } from '../data/teams';
 import { FIGHT, MATCH, NET, SHOT, SKATER } from '../data/tuning';
 import { keyLabel as label, PLAYER_KEYS } from '../input/keyboard';
@@ -36,7 +36,7 @@ export interface Tap extends Rect {
 }
 
 export interface Overlay {
-  screen: 'title' | 'teams' | 'play' | 'paused' | 'keys' | 'over';
+  screen: 'start' | 'title' | 'teams' | 'loading' | 'play' | 'paused' | 'keys' | 'over';
   menu: Menu | null;
   touch: boolean;
   /** First-time tips shown under each person's skater. */
@@ -49,6 +49,8 @@ export interface Overlay {
   /** The teams picked so far, and whether two people are picking. */
   picks: readonly [TeamId, TeamId];
   two: boolean;
+  /** How far through the loading screen, from 0 to 1. */
+  loaded: number;
   /** While keys are being changed: what to press next. */
   asking: string | null;
 }
@@ -98,6 +100,7 @@ export class Renderer {
   private clock = 0;
   /** Keeps menus moving while the game itself is paused. */
   private menuClock = 0;
+  private lastDraw = 0;
   private readonly calm = matchMedia('(prefers-reduced-motion: reduce)');
   private kits!: readonly [Kit, Kit];
   /** Pictures for the team cards. */
@@ -307,6 +310,9 @@ export class Renderer {
   draw(w: World, m: Match | null, blend: number, dt: number, o: Overlay, touch: Touch): void {
     const { g, layout, replay } = this;
     const passed = dt;
+    const now = performance.now();
+    const real = clamp((now - this.lastDraw) / 1000, 0, 0.1);
+    this.lastDraw = now;
     const film = replay.playing ? replay : null;
     if (film !== this.film) this.cutTo(film);
     if (film) {
@@ -316,7 +322,7 @@ export class Renderer {
       this.refilm(film);
     }
     // Menus have no score bar or thumb controls, so the rink gets the whole screen.
-    const menus = o.screen === 'title' || o.screen === 'teams' || o.screen === 'keys' || o.screen === 'over';
+    const menus = o.screen !== 'play' && o.screen !== 'paused';
     if (menus !== this.menus) {
       this.menus = menus;
       this.look(menus ? this.full : layout.view);
@@ -324,8 +330,9 @@ export class Renderer {
     const { view } = this;
     const puck = film ? w.puck : mix(this.prevPuck, w.puck, blend);
     this.taps = [];
-    this.clock += dt;
-    this.menuClock += dt || 1 / 60;
+    // The crowd stays lively behind the first screens.
+    this.clock += o.screen === 'start' || o.screen === 'loading' ? real : dt;
+    this.menuClock += real;
     this.effects.update(dt);
     this.shake = Math.max(0, this.shake - dt * 18);
     this.goalFlash = Math.max(0, this.goalFlash - dt * 1.6);
@@ -360,7 +367,7 @@ export class Renderer {
     if (!this.stage.works) drawText(g, 'THIS BROWSER CAN\'T DRAW 3D', layout.width / 2, 40, C.gold, { align: 0.5 });
     this.drawInterface(w, m, o);
     if (o.screen === 'play' && layout.pads) this.drawPads(w, m, touch);
-    if (o.screen !== 'paused') this.drawWipe(passed || 1 / 60);
+    if (o.screen !== 'paused') this.drawWipe(real);
   }
 
   /** To the replay, or back to the match. */
@@ -483,6 +490,16 @@ export class Renderer {
       cam.closeup({ x: at.x + m.fight.bar * 5, y: at.y, z: 21, tall, pitch: 0.16, yaw: Math.sin(this.clock * 0.9) * 0.12 }, dx, dy);
       return;
     }
+    if (o.screen === 'start') {
+      // Down on the ice as the two centres square up, leaving the top for the title.
+      const tall = Math.max(56, (47 * cam.height) / cam.width);
+      cam.closeup({ x: CENTER_X, y: CENTER_Y, z: 14 + tall * 0.36, tall, pitch: 0.13, yaw: 0.95 + Math.sin(this.menuClock * 0.25) * 0.3 }, 0, 0);
+      return;
+    }
+    if (o.screen === 'loading') {
+      cam.closeup({ x: CENTER_X, y: CENTER_Y, z: 30, tall: 120, pitch: 0.4, yaw: 0.5 - o.loaded * 0.5 }, 0, 0);
+      return;
+    }
     if (m && phase === 'over' && o.screen === 'over') {
       const yaw = Math.sin(this.menuClock * 0.4) * 0.12;
       if (this.beside) cam.closeup({ x: CENTER_X + 24, y: CENTER_Y, z: 25, tall: 54, pitch: 0.2, yaw }, 0, 0);
@@ -545,6 +562,8 @@ export class Renderer {
     const ending = w.phase === 'over' && o.screen === 'over';
     w.skaters.forEach((s, i) => {
       const p = spots[i]!;
+      // The left wings would stand in front of the opening picture.
+      if (o.screen === 'start' && i % 3 === 1) return;
       if (ending) {
         // The three winners celebrate together at centre ice, facing the camera.
         if (w.score[s.side] < w.score[s.side === 0 ? 1 : 0]) return;
@@ -816,7 +835,7 @@ export class Renderer {
 
   private drawInterface(w: World, m: Match | null, o: Overlay): void {
     const { g, layout } = this;
-    if (o.screen !== 'title' && o.screen !== 'teams' && o.screen !== 'keys') {
+    if (o.screen === 'play' || o.screen === 'paused' || o.screen === 'over') {
       // The end screen has its own table of numbers.
       if (o.screen === 'paused') this.dim(0.62);
       if (!m) this.practiceBoard(w);
@@ -826,9 +845,10 @@ export class Renderer {
     else if (o.screen === 'play') {
       if (m) this.announce(m, o);
       else if (w.phase === 'goal') this.banner(w.puck.y < CENTER_Y ? 'GOAL!' : 'WRONG NET!', C.red, w.puck.y < CENTER_Y ? 7 : 4);
-      const opening = m && m.period === 1 && m.clock === MATCH.periodTime && w.score[0] + w.score[1] === 0;
-      if (!m || (opening && w.phase === 'lineup')) this.controls(m, o);
+      if (!m) this.controls(o);
     }
+    if (o.screen === 'start') this.drawStart(o);
+    if (o.screen === 'loading' && m) this.drawLoading(m, o);
     if (o.screen === 'title') this.drawTitle(o);
     if (o.screen === 'teams') this.drawTeams(o);
     if (o.screen === 'paused') this.drawPaused(o);
@@ -969,21 +989,13 @@ export class Renderer {
   }
 
   /** Key guide: on the right, and on both sides for two players. */
-  private controls(m: Match | null, o: Overlay): void {
+  private controls(o: Overlay): void {
     const { layout } = this;
     if (layout.upright || o.touch) return;
-    const two = m !== null && m.people[0] && m.people[1];
-    const r = { x: layout.width - 118, y: 12, w: 106, h: 178 };
-    const under = this.board === CLASSIC ? this.inset.y + this.inset.h : this.boardAt.y + this.boardAt.h;
-    if (two) {
-      this.keyPanel({ ...r, x: 12, y: Math.round(under + 12) }, 0, 'PLAYER 1', this.kits[0], o.held, m !== null);
-      this.keyPanel(r, 1, 'PLAYER 2', this.kits[1], o.held, m !== null);
-    } else {
-      this.keyPanel(r, o.soloSet, 'YOUR KEYS', this.kits[0], o.held, m !== null);
-    }
+    this.keyPanel({ x: layout.width - 118, y: 12, w: 106, h: 178 }, o.soloSet, 'YOUR KEYS', this.kits[0], o.held);
   }
 
-  private keyPanel(r: Rect, set: 0 | 1, title: string, kit: Kit, held: ReadonlySet<string>, scores: boolean): void {
+  private keyPanel(r: Rect, set: 0 | 1, title: string, kit: Kit, held: ReadonlySet<string>): void {
     const { g } = this;
     const k = PLAYER_KEYS[set];
     this.plaque(r);
@@ -1004,7 +1016,6 @@ export class Renderer {
     };
     row(80, k.b2, 'SHOOT', 'OR HIT');
     row(108, k.b1, 'PASS', 'OR SWITCH');
-    if (scores) drawText(g, 'B  SCORES', cx, r.y + r.h - 16, C.white, { align: 0.5, shadow: C.ink });
     drawText(g, 'P  PAUSE', cx, r.y + r.h - 30, C.white, { align: 0.5, shadow: C.ink });
   }
 
@@ -1192,6 +1203,213 @@ export class Renderer {
     else {
       this.taps.push({ ...r, w: r.w / 2, item, dir: -1 });
       this.taps.push({ ...r, x: r.x + r.w / 2, w: r.w / 2, item, dir: 1 });
+    }
+  }
+
+  /** The very first screen. */
+  private drawStart(o: Overlay): void {
+    const { g, layout } = this;
+    const { width, height, inset } = layout;
+    const mid = Math.round(width / 2);
+    // Night falls towards the top, in steps.
+    const band = Math.ceil(height * 0.075);
+    for (let i = 0; i < 8; i++) {
+      g.fillStyle = `rgba(6, 8, 24, ${0.88 - i * 0.11})`;
+      g.fillRect(0, i * band, width, band);
+    }
+    const size = clamp(Math.floor(Math.min(width / 42, height / 44)), 4, 14);
+    const mark = logo(null, 56, C.white);
+    const big = height > width * 1.4;
+    let y = inset.top + Math.round(height * (big ? 0.07 : 0.045));
+    if (big) {
+      g.drawImage(mark, mid - mark.width, y, mark.width * 2, mark.width * 2);
+      y += mark.width * 2 + 14;
+    }
+    // Each word drops in, unless movement is unwelcome.
+    const fall = (delay: number) => (this.calm.matches ? 0 : Math.round(-height * 0.5 * Math.max(0, 1 - (this.menuClock - delay) * 3.2) ** 2));
+    const word = (text: string, color: string, delay: number) => {
+      const at = y + fall(delay);
+      const edge = Math.max(2, Math.round(size / 3));
+      for (const [dx, dy] of [[-edge, 0], [edge, 0], [0, -edge], [0, edge], [edge, edge * 2]] as const) {
+        drawText(g, text, mid + dx, at + dy, dy > edge ? C.red : C.ink, { size, align: 0.5 });
+      }
+      drawText(g, text, mid, at, color, { size, align: 0.5 });
+      y += size * 8 + 4;
+    };
+    word('ARCADE', C.white, 0.1);
+    word('HOCKEY', C.gold, 0.35);
+
+    // All six teams along the bottom.
+    const tall = 40;
+    const foot = height - inset.bottom - tall;
+    g.fillStyle = 'rgba(8, 8, 12, 0.88)';
+    g.fillRect(0, foot, width, height - foot);
+    const each = Math.min(110, width / TEAM_IDS.length);
+    TEAM_IDS.forEach((id, i) => {
+      const kit = kitOf(id);
+      const x = mid + (i - (TEAM_IDS.length - 1) / 2) * each;
+      g.fillStyle = plate(kit);
+      g.fillRect(Math.round(x - each / 2), foot, Math.ceil(each), 3);
+      const badge = logo(kit, 30, C.white);
+      g.drawImage(badge, Math.round(x - badge.width / 2), foot + 6);
+    });
+    if (this.calm.matches || this.menuClock % 1.1 < 0.75) {
+      const text = o.touch ? 'TAP TO START' : 'PRESS ANY KEY';
+      const wide = textWidth(text, 2) + 24;
+      this.plaque({ x: Math.round(mid - wide / 2), y: foot - 42, w: wide, h: 24 }, C.dark);
+      drawText(g, text, mid, foot - 37, C.white, { size: 2, align: 0.5, shadow: C.ink });
+    }
+  }
+
+  /** The two teams and everybody's controls, while the ice is made ready. */
+  private drawLoading(m: Match, o: Overlay): void {
+    const { g, layout } = this;
+    const { width, height, inset } = layout;
+    const two = m.people[0] && m.people[1];
+    const beside = two && width > 700;
+    const mid = Math.round(width / 2);
+    const wide = Math.min(width - 16, beside ? 680 : 420);
+    const left = Math.round(mid - wide / 2);
+    const block = two ? 96 : 80;
+    const panel = 34 + block * (two && !beside ? 2 : 1) + 56;
+    const total = 48 + 18 + 8 + panel + 14 + 38;
+    this.dim(0.55);
+    let y = Math.max(inset.top + 4, Math.round((height - total) / 2));
+
+    // Who is playing, and where.
+    for (const side of [0, 1] as const) {
+      const kit = this.kits[side];
+      const half = Math.round(wide / 2);
+      const x = side ? mid : left;
+      g.fillStyle = plate(kit);
+      g.fillRect(x, y, half, 48);
+      g.fillStyle = 'rgba(255, 255, 255, 0.13)';
+      g.fillRect(x, y, half, 20);
+      g.fillStyle = kit.trim;
+      g.fillRect(x, y + 45, half, 3);
+      const badge = logo(kit, 38, C.white);
+      const gap = half < 200 ? 3 : 7;
+      const out = side ? left + wide - gap - badge.width : left + gap;
+      g.drawImage(badge, out, y + 3);
+      const size = this.kits.every((k) => textWidth(k.name, 2) <= half - badge.width - 24) ? 2 : 1;
+      const at = side ? out - gap : out + badge.width + gap;
+      drawText(g, kit.city, at, y + 9, C.white, { align: side, shadow: C.ink });
+      drawText(g, kit.name, at, y + (size > 1 ? 21 : 24), C.white, { size, align: side, shadow: C.ink });
+    }
+    g.fillStyle = C.ink;
+    g.fillRect(mid - 13, y + 13, 26, 21);
+    drawText(g, 'VS', mid, y + 17, C.gold, { size: 2, align: 0.5 });
+    y += 48;
+    g.fillStyle = C.ink;
+    g.fillRect(left, y, wide, 14);
+    drawText(g, `AT ${this.kits[0].rink}`, mid, y + 4, C.white, { align: 0.5 });
+    y += 26;
+
+    this.plaque({ x: left, y, w: wide, h: panel }, C.dark);
+    drawText(g, 'HOW TO PLAY', mid, y + 9, C.white, { size: 2, align: 0.5, shadow: C.red });
+    const top = y + 34;
+    if (two) {
+      const across = beside ? wide / 2 : 0;
+      this.howTo(left, top, beside ? across : wide, 0, 'PLAYER 1', o);
+      this.howTo(left + across, beside ? top : top + block, beside ? across : wide, 1, 'PLAYER 2', o);
+    } else this.howTo(left, top, wide, m.people[0] ? o.soloSet : 1, '', o);
+    const keys = PLAYER_KEYS[two ? 0 : o.soloSet];
+    const foot = y + panel - 48;
+    g.fillStyle = C.grey;
+    g.fillRect(left + 10, foot - 5, wide - 20, 1);
+    const [pass, shoot] = o.touch ? ['PASS', 'PUNCH'] : two ? ['PASS', 'SHOOT'] : [label(keys.b1), label(keys.b2)];
+    drawText(g, 'FACE-OFF', left + 14, foot + 2, C.gold);
+    drawText(g, `PRESS ${pass} AS THE PUCK DROPS`, left + 74, foot + 2, C.white);
+    drawText(g, 'FIGHT', left + 14, foot + 15, C.gold);
+    drawText(g, `MASH ${shoot} UNTIL ONE OF YOU FALLS`, left + 74, foot + 15, C.white);
+    const spare = PLAYER_KEYS[o.soloSet === 0 ? 1 : 0];
+    const arrows = spare.up === 'ArrowUp' ? 'THE ARROWS' : `${label(spare.up)}${label(spare.left)}${label(spare.down)}${label(spare.right)}`;
+    drawText(g, o.touch ? 'PAUSE' : two ? 'ALSO' : 'OR USE', left + 14, foot + 28, C.gold);
+    drawText(g, o.touch ? 'THE BUTTON IN THE TOP CORNER' : two ? 'P PAUSE   B SCOREBOARD   M SOUND' : `${arrows}, ${label(spare.b2)} AND ${label(spare.b1)}      P PAUSES`,
+      left + 74, foot + 28, C.white);
+    y += panel + 14;
+    this.resurfacer(left, y, wide, o.loaded);
+    drawText(g, 'GETTING THE ICE READY', left, y + 28, C.white, { shadow: C.ink });
+    drawText(g, o.touch ? 'TAP TO SKIP' : 'ENTER SKIPS', left + wide, y + 28, C.gold, { align: 1, shadow: C.ink });
+  }
+
+  /** One player's controls: how to skate, then what each button does. */
+  private howTo(x: number, y: number, wide: number, set: 0 | 1, title: string, o: Overlay): void {
+    const { g } = this;
+    if (title) {
+      g.fillStyle = plate(this.kits[set]);
+      g.fillRect(x + 8, y - 2, wide - 16, 12);
+      drawText(g, title, x + wide / 2, y, C.white, { align: 0.5, shadow: C.ink });
+      y += 16;
+    }
+    x += Math.round((wide - 318) / 2) - 2;
+    const k = PLAYER_KEYS[set];
+    const disc = (cx: number, cy: number, r: number, color: string) => {
+      g.fillStyle = color;
+      g.beginPath();
+      g.arc(cx, cy, r, 0, 7);
+      g.fill();
+    };
+    if (o.touch) {
+      disc(x + 26, y + 28, 25, C.net);
+      disc(x + 26, y + 28, 23, C.ink);
+      const t = this.calm.matches ? 0 : this.menuClock * 2.2;
+      disc(x + 26 + Math.cos(t) * 11, y + 28 + Math.sin(t) * 11, 11, C.gold);
+    } else {
+      const cap = (code: string, dx: number, dy: number) => this.keycap(code, x + dx, y + dy, o.held.has(code));
+      cap(k.up, 18, 8);
+      cap(k.left, 0, 27);
+      cap(k.down, 18, 27);
+      cap(k.right, 36, 27);
+    }
+    drawText(g, 'SKATE', x + 26, y + 58, C.white, { align: 0.5 });
+    const table = x + 74;
+    const [one, both] = [table + 26, table + 138];
+    drawText(g, 'WITH THE PUCK', one, y, C.gold);
+    drawText(g, 'WITHOUT IT', both, y, C.gold);
+    const row = (at: number, code: string, color: string, a: readonly [string, string], b: readonly [string, string]) => {
+      if (o.touch) {
+        disc(table + 8, at + 9, 10, C.ink);
+        disc(table + 8, at + 8, 9, color);
+      } else this.keycap(code, table, at, o.held.has(code));
+      for (const [at2, [first, second]] of [[one, a], [both, b]] as const) {
+        drawText(g, first, at2, at + 1, C.white);
+        drawText(g, second, at2, at + 11, '#c0c8dc');
+      }
+    };
+    row(y + 15, k.b2, C.red, ['SHOOT', 'HOLD FOR POWER'], ['HIT', 'BURST OF SPEED']);
+    row(y + 42, k.b1, C.one, ['PASS', 'STEER TO AIM'], ['SWITCH PLAYER', 'POKE IF CLOSE']);
+  }
+
+  /** The machine that cleans the ice, crossing a strip of it as time passes. */
+  private resurfacer(x: number, y: number, wide: number, done: number): void {
+    const { g } = this;
+    const h = 20;
+    this.plaque({ x, y, w: wide, h }, '#b8c8e4');
+    const box = (dx: number, dy: number, w: number, tall: number, color: string) => {
+      g.fillStyle = color;
+      g.fillRect(Math.round(x + dx), y + dy, w, tall);
+    };
+    // Scratched ice ahead of it, and wet shining ice behind.
+    for (let i = 0; i < wide - 8; i += 9) box(4 + i, 3 + ((i * 7) % 13), 5, 1, '#e8f0fc');
+    const at = Math.round(clamp(done, 0, 1) * (wide - 34));
+    box(0, 0, at + 4, h, '#e4f0fc');
+    box(0, 4, at + 4, 1, C.white);
+    box(0, 13, at + 4, 1, C.white);
+    const jolt = this.calm.matches ? 0 : Math.floor(this.menuClock * 9) % 2;
+    const kit = this.kits[0];
+    const color = plate(kit);
+    box(at + 1, 14, 6, 4, C.ink);
+    box(at + 4, 3 + jolt, 26, 12, C.ink);
+    box(at + 5, 4 + jolt, 24, 10, color);
+    box(at + 5, 10 + jolt, 24, 2, kit.trim);
+    box(at + 18, 4 + jolt, 11, 4, '#e8ecf4');
+    box(at + 8, -4 + jolt, 6, 9, C.ink);
+    box(at + 9, -3 + jolt, 4, 3, '#e8b088');
+    box(at + 9, 0 + jolt, 4, 4, kit.trim);
+    for (const wheel of [9, 22]) {
+      box(at + wheel, 13, 6, 6, C.ink);
+      box(at + wheel + 2, 15, 2, 2, '#8890a0');
     }
   }
 

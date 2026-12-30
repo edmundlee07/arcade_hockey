@@ -99,9 +99,22 @@ It plays back recorded positions, so it never affects the match.
 
 ### Screens
 
-Title → 1 or 2 players (Easy, Normal or Hard against the computer) → pick teams
+Startup screen (any key or a tap) → title → 1 or 2 players (Easy, Normal or Hard against the computer) → pick teams
+→ five seconds of loading screen showing everyone's controls (Enter or a tap skips it)
 → match → the winners celebrating beside a table of numbers, with **Rematch** already selected. From the
 title to the first face-off should take under 15 seconds.
+
+### Difficulty
+
+Measured with stand-in people over 120 full matches each: a beginner who only chases,
+shoots and mashes, and a regular who dodges, passes to open teammates and hits.
+
+| | Easy | Normal | Hard |
+|---|---|---|---|
+| Beginner wins | 72% | 27% | 2% |
+| Regular wins | 98% | 83% | 30% |
+
+These are only stand-ins. Real first-time players still have the last word.
 
 ## How it's built
 
