@@ -6,7 +6,7 @@ import { textWidth } from '../src/render/text';
 import { layoutFor } from '../src/render/layout';
 import { describe, expect, it } from 'vitest';
 import { withoutHidden } from '../src/render/hidden';
-import { BLADE, drawSkater, joint, M, Mold, Pose, SHAFT, SHIN, stickAt, THIGH } from '../src/render/body';
+import { BLADE, drawSkater, joint, LIE, M, Mold, Pose, SHAFT, SHIN, stickAt, THIGH } from '../src/render/body';
 import type { P3 } from '../src/render/body';
 import { GOAL_PAUSE, MATCH, NET, PUCK, RINK, STEP } from '../src/data/tuning';
 import { CENTER_X, CENTER_Y, crossesGoal, goalLineY } from '../src/sim/rink';
@@ -415,7 +415,7 @@ describe('sticks and bones', () => {
   it('sets the blade at the same angle however the stick is held', () => {
     for (const way of [[1, 0, -1.7], [0.7, -0.5, 0.5], [-0.5, 0.6, 0.6], [0, 0.3, 1]] as P3[]) {
       const k = stickAt([0, 0, 0], way);
-      expect(k.dir[0] * k.blade[0] + k.dir[1] * k.blade[1] + k.dir[2] * k.blade[2]).toBeCloseTo(0.5, 5);
+      expect(k.dir[0] * k.blade[0] + k.dir[1] * k.blade[1] + k.dir[2] * k.blade[2]).toBeCloseTo(Math.cos(LIE), 5);
       expect(far(k.heel, k.toe)).toBeCloseTo(BLADE, 5);
     }
   });
@@ -426,6 +426,42 @@ describe('sticks and bones', () => {
     expect(far(a, knee)).toBeCloseTo(THIGH, 5);
     expect(far(knee, b)).toBeCloseTo(SHIN, 5);
     expect(knee[0]).toBeGreaterThan(4);
+  });
+});
+
+describe('skating stance', () => {
+  /** The longest upper arm and thigh drawn, and how far the back is tipped, in degrees. */
+  const measure = (pose: number, free = false) => {
+    let [arm, thigh] = [0, 0];
+    class Ruler extends Mold {
+      override limb(a: P3, b: P3, ra: number, rb: number, m: M, ...bands: [number, number, M][]): void {
+        const long = Math.hypot(a[0] - b[0], a[1] - b[1], a[2] - b[2]);
+        if (m === M.Jersey && ra === 2.8 && rb === 2.35) arm = Math.max(arm, long);
+        if (m === M.Pants && ra === 3.7) thigh = Math.max(thigh, long / 0.74);
+        super.limb(a, b, ra, rb, m, ...bands);
+      }
+    }
+    const mold = new Ruler();
+    drawSkater(mold, pose, free);
+    return { arm, thigh, lean: (Math.atan2(mold.chest.up[0], mold.chest.up[1]) * 180) / Math.PI };
+  };
+
+  it('tips the back about 45 degrees standing, and a little more in a stride', () => {
+    expect(measure(Pose.Glide).lean).toBeGreaterThan(40);
+    expect(measure(Pose.Glide).lean).toBeLessThan(50);
+    for (let i = 0; i < 12; i++) {
+      expect(measure(i / 2).lean).toBeGreaterThan(48);
+      expect(measure(i / 2).lean).toBeLessThan(60);
+    }
+  });
+
+  it('never stretches an arm or a leg to reach the stick or the ice', () => {
+    const upright = Object.values(Pose).filter((p) => p >= Pose.Glide && ![Pose.Tumble, Pose.Flat, Pose.Kneel].includes(p as 12));
+    const all = [...upright.map((p) => measure(p)), ...Array.from({ length: 24 }, (_, i) => measure((i % 12) / 2, i > 11))];
+    for (const { arm, thigh } of all) {
+      expect(arm).toBeLessThan(8.05);
+      expect(thigh).toBeLessThan(THIGH * 1.02);
+    }
   });
 });
 

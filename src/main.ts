@@ -546,7 +546,7 @@ function measure(now: number, ms: number): void {
   if (now - since < 1000) return;
   const fps = Math.round((frames * 1000) / (now - since));
   // Struggling for three seconds running: drop the extras, keep the speed.
-  slowSeconds = fps < 45 && !document.hidden ? slowSeconds + 1 : 0;
+  slowSeconds = fps < 45 && renderer.settled && !document.hidden ? slowSeconds + 1 : 0;
   if (slowSeconds >= 3) renderer.simplify();
   if (overlay.stats) overlay.stats = { fps, ms: busy / frames };
   frames = busy = 0;

@@ -7,7 +7,7 @@ import { rgb } from './palette';
 import { makeCanvas } from './text';
 
 export { BODY, M, MATERIALS, Pose, rgb, SEAT };
-export { Brawl, CARRY_TURN, Save } from './body';
+export { Brawl, CARRY, Save } from './body';
 export type { Frame };
 
 /**
@@ -33,9 +33,14 @@ export class Figures {
   readonly standing: Shape;
   readonly seated: Shape;
   private readonly strides: Shape[] = [];
+  /** Skating hard without the puck, one hand on the stick. */
+  private readonly sprints: Shape[] = [];
   private readonly skaters: Shape[] = [];
   private readonly goalies: Shape[] = [];
   private readonly fighters: Shape[] = [];
+  /** Poses that still have parts nobody can see. */
+  private readonly untidy: Shape[] = [];
+  private readonly tidied: [Shape, number[]][] = [];
 
   constructor() {
     const s = new Mold();
@@ -46,11 +51,14 @@ export class Figures {
       s.step = step;
       draw();
       const first = all.length / 5;
-      for (const v of trim ? withoutHidden(s.balls) : s.balls) all.push(v);
-      return { first, count: all.length / 5 - first, chest: s.chest, head: s.head, fine: null };
+      for (const v of s.balls) all.push(v);
+      const shape = { first, count: all.length / 5 - first, chest: s.chest, head: s.head, fine: null };
+      if (trim) this.untidy.push(shape);
+      return shape;
     };
-    const add = (draw: () => void, trim = false): Shape => ({ ...once(draw, false, 0.45, trim), fine: once(draw, true, 0.27, trim) });
+    const add = (draw: () => void, trim = false): Shape => Object.assign(once(draw, false, 0.45, trim), { fine: once(draw, true, 0.27, trim) });
     for (let i = 0; i < STRIDES; i++) this.strides.push(add(() => drawSkater(s, (i / STRIDES) * 6), true));
+    for (let i = 0; i < STRIDES; i++) this.sprints.push(add(() => drawSkater(s, (i / STRIDES) * 6, true), true));
     for (let pose = Pose.Glide; pose <= Pose.Draw; pose++) this.skaters[pose] = add(() => drawSkater(s, pose), true);
     for (let pose = 0; pose < 6; pose++) this.goalies.push(add(() => drawGoalie(s, pose), true));
     // Fights are only ever seen up close.
@@ -62,9 +70,34 @@ export class Figures {
     this.data = new Float32Array(all);
   }
 
+  /** Whether every pose has been tidied. */
+  get tidy(): boolean {
+    return !this.untidy.length;
+  }
+
+  /**
+   * Takes the hidden parts out of one more pose. It is spread over the first
+   * seconds, because doing them all at once would hold up the start. True once
+   * they are all done and `data` has to go to the graphics card again: sending
+   * each on its own makes the card copy everything every time.
+   */
+  tidyOne(): boolean {
+    const shape = this.untidy.shift();
+    if (!shape) return false;
+    const from = shape.first * 5;
+    this.tidied.push([shape, withoutHidden(this.data.subarray(from, from + shape.count * 5))]);
+    if (this.untidy.length) return false;
+    for (const [s, kept] of this.tidied) {
+      this.data.set(kept, s.first * 5);
+      s.count = kept.length / 5;
+    }
+    this.tidied.length = 0;
+    return true;
+  }
+
   /** Below 6 is a point in the stride, and can be a fraction. */
-  skater(pose: number): Shape {
-    return pose < 6 ? this.strides[Math.floor((pose / 6) * STRIDES) % STRIDES]! : this.skaters[pose]!;
+  skater(pose: number, free = false): Shape {
+    return pose < 6 ? (free ? this.sprints : this.strides)[Math.floor((pose / 6) * STRIDES) % STRIDES]! : this.skaters[pose]!;
   }
 
   goalie(pose: number): Shape {

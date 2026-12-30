@@ -14,7 +14,7 @@ import { anySeat, lampY, LAMP } from './arena';
 import { Camera, dotsFor } from './camera';
 import { Effects } from './effects';
 import { handOf, Mood } from './outfit';
-import { BODY, Brawl, CARD, CARD_FOOT, CARRY_TURN, Pose, portrait, rgb, Save } from './figure';
+import { BODY, Brawl, CARD, CARD_FOOT, CARRY, Pose, portrait, rgb, Save } from './figure';
 import { layoutFor, TOP_BAR } from './layout';
 import type { Insets, Layout, Rect } from './layout';
 import { logo } from './logo';
@@ -147,6 +147,11 @@ export class Renderer {
     this.teams = teams;
     this.kits = kitsFor(teams);
     this.stage.dress(this.kits);
+  }
+
+  /** False while start-up work is still spread over the frames. */
+  get settled(): boolean {
+    return this.stage.settled;
   }
 
   /** For devices that can't keep up. */
@@ -590,11 +595,16 @@ export class Renderer {
       const pose = this.poseOf(w, s, i, dt);
       const hand = handOf(this.kits[s.side], i % 3);
       const mood = pose === Pose.Cheer ? Mood.Shout : !upright ? Mood.Hurt : pose === Pose.Burst || (pose >= Pose.Windup && pose <= Pose.Follow) ? Mood.Grit : Mood.Calm;
-      stage.add(figures.skater(pose), s.side, i % 3, p.x, p.y, 0, s.facing - (upright && pose !== Pose.Cheer ? hand * CARRY_TURN : 0), { leanX: upright ? lean.x : 0, leanY: upright ? lean.y : 0, size: BODY, mood, hand });
+      // Beside the line of the puck, so that the blade is behind it.
+      const over = upright && pose !== Pose.Cheer ? hand * CARRY * BODY : 0;
+      // Away from the puck, at speed, they let go with the lower hand to swing that arm.
+      const free = w.puck.owner !== i && w.puck.passTo !== i && Math.hypot(s.vx, s.vy) > 75;
+      const [x, y] = [p.x + Math.sin(s.facing) * over, p.y - Math.cos(s.facing) * over];
+      stage.add(figures.skater(pose, free), s.side, i % 3, x, y, 0, s.facing, { leanX: upright ? lean.x : 0, leanY: upright ? lean.y : 0, size: BODY, mood, hand });
       const lining = m && m.people[s.side] && (w.phase === 'lineup' || w.phase === 'drop');
-      if (lining && control[s.side] !== i) marks.star(p.x, p.y, 19, unit(positionOf(s.side, i) === 'L' ? C.gold : C.red));
+      if (lining && control[s.side] !== i) marks.star(x, y, 19, unit(positionOf(s.side, i) === 'L' ? C.gold : C.red));
       if (control[s.side] === i && active(s) && !this.menus && !f) {
-        marks.star(p.x, p.y, 19, s.burstWait > 0 ? GREY : unit(s.side ? C.two : C.one));
+        marks.star(x, y, 19, s.burstWait > 0 ? GREY : unit(s.side ? C.two : C.one));
         if (s.charge > SHOT.tapTime) this.markAim(s, puck, this.aim[s.side]!);
       }
     });
@@ -667,7 +677,7 @@ export class Renderer {
   private poseOf(w: World, s: Skater, index: number, dt: number): number {
     const speed = Math.hypot(s.vx, s.vy);
     // Longer, slower strides than running: about two pushes a second each side at full speed.
-    const stride = (this.strides[index] = ((this.strides[index] ?? index * 1.7) + dt * (3.5 + speed * 0.04)) % 6);
+    const stride = (this.strides[index] = ((this.strides[index] ?? index * 1.7) + dt * (3.2 + speed * 0.035)) % 6);
     const gain = (this.gains[index] ??= { speed, rate: 0 });
     if (dt > 0) {
       gain.rate += ((speed - gain.speed) / dt - gain.rate) * (1 - Math.exp(-12 * dt));

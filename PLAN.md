@@ -71,6 +71,11 @@ NHL '94 on the Genesis put nearly everything on two buttons, and we do the same.
 - **Sticks and hands:** some players shoot left and some right, and carry the
   puck on that side. A stick is one rigid piece: a pose places the stick, and
   the hands go where they grip it (`src/render/body.ts`).
+- **Stances from real players:** posed against photos of NHL games. Knees bent
+  and back tipped about 45 degrees, hands wide apart on the stick, strides that
+  push out to the side, a nearly flat back for face-offs, and one hand on the
+  stick when sprinting without the puck. Tests keep the back at a real angle
+  and stop arms and legs from stretching.
 - **Target score:** 6 to 10 goals a match between both teams.
 
 ### Fights

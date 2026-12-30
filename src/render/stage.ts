@@ -539,6 +539,11 @@ export class Stage {
     });
   }
 
+  /** False while start-up work is still spread over the frames. */
+  get settled(): boolean {
+    return !this.works || (!this.chores && this.figures.tidy);
+  }
+
   /** False if this browser can't draw in 3D. */
   get works(): boolean {
     return this.gl !== undefined;
@@ -792,6 +797,10 @@ export class Stage {
     if (!this.works || !this.alive) return;
     const { gl, meshes, pictures } = this;
     if (this.chores?.next().done) this.chores = null;
+    else if (!this.chores && this.figures.tidyOne()) {
+      gl.bindBuffer(gl.ARRAY_BUFFER, this.ballData);
+      gl.bufferSubData(gl.ARRAY_BUFFER, 0, this.figures.data);
+    }
     this.drawCuts();
     gl.bindFramebuffer(gl.FRAMEBUFFER, this.target);
     gl.viewport(0, 0, cam.width, cam.height);

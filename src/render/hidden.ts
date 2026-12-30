@@ -13,31 +13,40 @@ for (let i = 0; i < LOOKS; i++) {
  * third of a skater, and less to draw in every frame. Balls are five numbers
  * each: a position, a radius and a material.
  */
-export function withoutHidden(balls: readonly number[]): number[] {
+export function withoutHidden(balls: ArrayLike<number>): number[] {
   const n = balls.length / 5;
+  // From the skates up, so that each ball need only look at those near its height.
+  const order = Array.from({ length: n }, (_, i) => i).sort((a, b) => balls[a * 5 + 2]! - balls[b * 5 + 2]!);
   const xs = new Float32Array(n);
   const ys = new Float32Array(n);
   const zs = new Float32Array(n);
   const rs = new Float32Array(n);
+  const ms = new Uint8Array(n);
+  let widest = 0;
   for (let i = 0; i < n; i++) {
-    xs[i] = balls[i * 5]!;
-    ys[i] = balls[i * 5 + 1]!;
-    zs[i] = balls[i * 5 + 2]!;
-    rs[i] = balls[i * 5 + 3]!;
+    const at = order[i]! * 5;
+    xs[i] = balls[at]!;
+    ys[i] = balls[at + 1]!;
+    zs[i] = balls[at + 2]!;
+    rs[i] = balls[at + 3]!;
+    ms[i] = balls[at + 4]!;
+    widest = Math.max(widest, rs[i]!);
   }
   const gone = new Uint8Array(n);
   const near = new Int32Array(n);
   const out: number[] = [];
+  let lowest = 0;
   for (let i = 0; i < n; i++) {
     const x = xs[i]!;
     const y = ys[i]!;
     const z = zs[i]!;
     const r = rs[i]!;
     let count = 0;
-    for (let j = 0; j < n; j++) {
+    while (zs[lowest]! < z - widest * 2) lowest++;
+    for (let j = lowest; j < n; j++) {
       const dz = zs[j]! - z;
       const far = rs[j]! + r;
-      if (dz >= far || -dz >= far) continue;
+      if (dz >= widest + r) break;
       const dx = xs[j]! - x;
       const dy = ys[j]! - y;
       if (dx * dx + dy * dy + dz * dz < far * far && j !== i && !gone[j]) near[count++] = j;
@@ -54,7 +63,7 @@ export function withoutHidden(balls: readonly number[]): number[] {
         const dy = ys[j]! - py;
         const dz = zs[j]! - pz;
         // Stripes stand only just proud, so another colour has to cover them well.
-        const reach = rs[j]! - (balls[j * 5 + 4] === balls[i * 5 + 4] ? 0.02 : 0.2);
+        const reach = rs[j]! - (ms[j] === ms[i] ? 0.02 : 0.2);
         if (dx * dx + dy * dy + dz * dz >= reach * reach) continue;
         seen = false;
         // Most likely covers the next one too, so try it first.
@@ -64,7 +73,7 @@ export function withoutHidden(balls: readonly number[]): number[] {
       }
     }
     if (!seen) gone[i] = 1;
-    else for (let v = i * 5; v < i * 5 + 5; v++) out.push(balls[v]!);
+    else for (let v = order[i]! * 5, k = 0; k < 5; k++) out.push(balls[v + k]!);
   }
   return out;
 }
