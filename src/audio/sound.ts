@@ -2,6 +2,8 @@ import { RINK } from '../data/tuning';
 import { CENTER_X } from '../sim/rink';
 import type { GameEvent } from '../sim/types';
 import { notesOf } from './music';
+import { TEAM_IDS } from '../data/teams';
+import type { TeamId } from '../data/teams';
 import type { Drum, Note, Tune } from './music';
 import { make, MAKERS, rateOf, SAMPLE_NAMES } from './samples';
 import type { SampleName } from './samples';
@@ -15,8 +17,8 @@ const TENSE = 0.4;
 
 /** Where a sound goes: seconds from now, how fast it starts, and how much of it echoes round the arena. */
 interface Way { at?: number; attack?: number; wet?: number }
-/** For made sounds: `rate` plays it faster and higher, or slower and lower. `long` cuts it short. */
-interface Play { at?: number; wet?: number; rate?: number; side?: number; long?: number }
+/** For made sounds: `rate` plays it faster and higher, or slower and lower. `copy` asks for one in particular, exactly as it is. */
+interface Play { at?: number; wet?: number; rate?: number; side?: number; copy?: number }
 
 /** All sounds are made on the fly, so there is nothing to download. */
 export class Sound {
@@ -102,7 +104,7 @@ export class Sound {
     for (const name of SAMPLE_NAMES) {
       const set = (this.made[name] = { copies: [] as AudioBuffer[], last: -1 });
       for (let i = 0; i < MAKERS[name].copies; i++) {
-        const data = yield* make(name);
+        const data = yield* make(name, i);
         const buffer = ctx.createBuffer(1, data.length, rateOf(name));
         buffer.getChannelData(0).set(data);
         set.copies.push(buffer);
@@ -206,17 +208,16 @@ export class Sound {
   }
 
   /** Plays a made sound. Never the same copy twice running, and never at quite the same pitch. */
-  private sample(name: SampleName, volume: number, { at = 0, wet = 0, rate = 1, side = this.side, long }: Play = {}): void {
+  private sample(name: SampleName, volume: number, { at = 0, wet = 0, rate = 1, side = this.side, copy }: Play = {}): void {
     const ctx = this.ctx!;
     const set = this.made[name];
     if (!set?.copies.length || volume < 0.01) return;
-    set.last = (set.last + 1 + Math.floor(Math.random() * Math.max(1, set.copies.length - 1))) % set.copies.length;
+    set.last = copy ?? (set.last + 1 + Math.floor(Math.random() * Math.max(1, set.copies.length - 1))) % set.copies.length;
     const source = ctx.createBufferSource();
     source.buffer = set.copies[set.last]!;
-    source.playbackRate.value = rate * (0.95 + Math.random() * 0.1);
+    source.playbackRate.value = copy === undefined ? rate * (0.95 + Math.random() * 0.1) : rate;
     const g = ctx.createGain();
     g.gain.value = volume;
-    if (long) g.gain.setTargetAtTime(0, ctx.currentTime + at + long, 0.05);
     let last: AudioNode = source.connect(g);
     if (side) {
       const pan = ctx.createStereoPanner();
@@ -295,8 +296,8 @@ export class Sound {
     for (let i = 0; i < count; i++) this.sample('tap', volume * (0.5 + Math.random() * 0.5), { at: at + i * 0.075 + Math.random() * 0.09, wet: 0.5, rate: 0.72, side: 0.55 });
   }
 
-  /** `ours` is false when a goal is scored against the only person playing. */
-  play(e: GameEvent, ours = true): void {
+  /** `ours` is false when a goal is scored against the only person playing. `team` is whoever did it. */
+  play(e: GameEvent, ours: boolean, team: TeamId): void {
     if (!this.ctx || this.muted) return;
     const p = e.power;
     const near = e.type === 'punch' ? 1 : 0.35 + 0.65 * this.place(e.x, e.y);
@@ -345,14 +346,14 @@ export class Sound {
       case 'goal':
         this.side = 0;
         if (!ours) {
-          this.horn([110, 138.6], 0.9, 0.09);
+          // The visitors get theirs too, from the far end of the building.
+          this.sample('horn', 0.3, { wet: 0.7, copy: TEAM_IDS.indexOf(team) });
           this.react('groan', 0.6);
           this.around('boo', 0.28, 0.8);
           break;
         }
-        this.sample('horn', 0.62, { wet: 0.5, side: 0, long: 2.4 });
-        this.react('yeah', 0.8, 3.4);
-        this.sample('yeah', 0.4, { at: 0.9, wet: 0.8, rate: 1.08, side: 0.3 });
+        this.sample('horn', 0.62, { wet: 0.5, copy: TEAM_IDS.indexOf(team) });
+        this.react('yeah', 0.8, 7);
         this.sample('applause', 0.5, { at: 0.35, wet: 0.5, side: -0.2 });
         this.bench(14, 0.3, 0.5);
         break;
@@ -371,7 +372,7 @@ export class Sound {
         this.sample('crunch', 0.4, { at: 0.34, wet: 0.2, rate: 1.15 });
         this.sample('slide', 0.5, { at: 0.36, wet: 0.1 });
         this.react('ooh', 0.75);
-        this.sample('yeah', 0.22, { at: 0.75, wet: 0.7, side: 0 });
+        this.sample('cheer', 0.22, { at: 0.75, wet: 0.7, side: 0 });
         this.sample('applause', 0.25, { at: 0.9, wet: 0.5, side: 0 });
         this.bench(8, 0.26, 0.6);
         break;
@@ -404,7 +405,7 @@ export class Sound {
         break;
       case 'horn':
         this.side = 0;
-        this.sample('horn', 0.4, { wet: 0.5, rate: 1.3, long: 1.6 });
+        this.sample('horn', 0.4, { wet: 0.5, copy: TEAM_IDS.length });
         this.swell(0.45, 2);
         this.sample('applause', 0.4, { at: 0.5, wet: 0.5 });
         break;
@@ -412,12 +413,6 @@ export class Sound {
         this.whistle(0.5);
         break;
     }
-  }
-
-  /** Brass, slightly out of tune with itself, filling the building. */
-  private horn(notes: readonly number[], seconds: number, volume: number): void {
-    for (const f of notes) for (const off of [0.994, 1.006]) this.tone('sawtooth', f * off, f * off * 0.985, seconds, volume * 0.6, { attack: 0.05, wet: 0.7 });
-    this.tone('sine', notes[0]! / 2, notes[0]! / 2, seconds, volume * 1.6, { attack: 0.05 });
   }
 
   /** The official's whistle, with the pea rattling inside. */
@@ -446,7 +441,7 @@ export class Sound {
   /** Everybody in the building at once. */
   private react(how: 'ooh' | 'yeah' | 'groan', volume: number, seconds = 1): void {
     this.around(how, volume, 0.07);
-    this.swell(0.3 + volume * 0.45, seconds);
+    this.swell(0.3 + volume * 0.45, seconds, how === 'yeah' ? 0.45 : 0.12);
   }
 
   /** The last seconds of a period. */
@@ -551,10 +546,10 @@ export class Sound {
     n.stop(t + seconds);
   }
 
-  private swell(to: number, seconds: number): void {
+  private swell(to: number, seconds: number, build = 0.12): void {
     const t = this.ctx!.currentTime;
     this.crowd.gain.cancelScheduledValues(t);
-    this.crowd.gain.setTargetAtTime(Math.max(to, this.base), t, 0.06);
+    this.crowd.gain.setTargetAtTime(Math.max(to, this.base), t, build);
     this.crowd.gain.setTargetAtTime(this.base, t + seconds, 0.7);
     this.swelling = t + seconds + 1.5;
   }

@@ -1,3 +1,7 @@
+import { TEAM_IDS } from '../data/teams';
+import { BUZZER, HORNS, lengthOf } from './horns';
+import type { Horn } from './horns';
+
 /**
  * The sounds of a real rink, worked out sample by sample instead of recorded:
  * steel shaving ice, wood knocking, glass rattling, and a crowd made of people.
@@ -65,37 +69,52 @@ function* scrape(seconds: number, shape: (t: number) => number, pitch: number, d
   return out;
 }
 
-/** Where the sound of a blade sits, from the snow it pushes up to the hiss of the edge. */
-const EDGE = [[650, 0.85], [1400, 0.75], [2850, 1], [5400, 0.5], [10000, 0.17]] as const;
+/** The plain part of the sound of a blade, from the snow it pushes up to the hiss of the edge. */
+const WASH = [[700, 0.4], [1500, 0.42], [3000, 0.5], [5400, 0.42], [10000, 0.22]] as const;
+
+interface Cut {
+  /** How hard it bites, by seconds since it started. */
+  bite: (t: number) => number;
+  /** Where the edge rings when it first digs in, and by the time it leaves. */
+  edge: readonly [from: number, to: number];
+  ring: number;
+  /** Ice giving way under the blade: when, how long and how loud. */
+  crunches: readonly (readonly [at: number, long: number, loud: number])[];
+}
 
 /**
- * A blade cutting ice, shaped after measuring real ones. It is smoother than
- * one would think: nearly plain noise, very wide, with a light flutter. What
- * gives it away is that its tone never stays put, as the edge digs in and lets
- * go. `shape` is how hard it bites over 0 to 1, `snow` how much is pushed
- * along, and `wander` how much the tone drifts.
+ * A blade cutting ice, put together from what real strides turned out to be
+ * made of: a plain wash, an edge that rings somewhere between 2 and 6 kHz and
+ * slides about as it carves, and low crunches part of the way through.
  */
-function* carve(seconds: number, shape: (t: number) => number, snow: number, wander: number): Making {
+function* carve(seconds: number, { bite, edge, ring, crunches }: Cut): Making {
   const out = blank(seconds);
-  const tones = EDGE.map(([hertz, loud], i) => ({ band: new Band(hertz * spread(0.12), 1.1), loud: loud * (i < 2 ? snow : 1), now: exp(hiss() * wander), to: 1, wait: 0 }));
-  let [flutter, shake] = [0, 1];
+  const wash = WASH.map(([hertz, loud]) => ({ band: new Band(hertz * spread(0.12), 1.1), loud: loud * spread(0.3) }));
+  const [high, half] = [new Band(edge[0], 0.3), new Band(edge[0] / 2, 0.45)];
+  const [low, mid] = [new Band(560 * spread(0.15), 0.8), new Band(1050 * spread(0.15), 0.8)];
+  let [flutter, shake, slide, grind, crush, drift] = [0, 1, 0, 0, 0, 1];
   for (let i = 0; i < out.length; i++) {
     if (i % 3000 === 2999) yield;
+    const t = i / rate;
     if (i % 64 === 0) {
       flutter += hiss() * 0.22 - flutter * 0.2;
       shake = exp(flutter);
-      for (const tone of tones) {
-        if (--tone.wait < 0) {
-          tone.wait = 15 + random() * 45;
-          tone.to = exp(hiss() * wander);
-        }
-        tone.now += (tone.to - tone.now) * 0.06;
-      }
+      slide += hiss() * 0.035 - slide * 0.03;
+      const at = edge[0] * (edge[1] / edge[0]) ** min(1, t / 0.45) * exp(slide);
+      high.tune(at, 0.3);
+      half.tune(at * 0.52, 0.45);
+      drift += (exp(hiss() * 0.9) - drift) * 0.07;
+      // The low end shakes much harder than the rest.
+      grind += hiss() * 0.62 - grind * 0.26;
+      crush = 0;
+      for (const [start, long, loud] of crunches) crush += t > start && t < start + long ? sin((PI * (t - start)) / long) ** 0.6 * loud : 0;
+      crush *= exp(grind);
     }
-    const air = hiss();
-    let v = 0;
-    for (const tone of tones) v += tone.band.run(air) * tone.loud * tone.now;
-    out[i] = v * shape(i / out.length) * shake * min(1, (out.length - i) / 200);
+    const [air, other] = [hiss(), hiss()];
+    let v = (high.run(other) + half.run(other) * 0.6) * ring * drift;
+    for (const { band, loud } of wash) v += band.run(air) * loud;
+    v = v * bite(t) * shake + (low.run(air) + mid.run(other) * 0.8) * crush;
+    out[i] = v * min(1, (out.length - i) / 400);
   }
   return out;
 }
@@ -207,7 +226,7 @@ function* seats(seconds: number, tones: Tones, restless: number, shape: (t: numb
 }
 
 /** A whole building making the same noise, not quite together, with a few people near enough to pick out. */
-function* shout(seconds: number, count: number, mouth: Vowel, pitch: (t: number) => number, late: number, up: number, down: number, louder = 1, tones?: Tones): Making {
+function* shout(seconds: number, count: number, mouth: Vowel, pitch: (t: number) => number, late: number, up: number, down: number, louder = 1, tones?: Tones, hold?: (t: number) => number): Making {
   const near = blank(seconds);
   for (let i = 0; i < count; i++) {
     const wait = random() ** 1.5 * late;
@@ -215,7 +234,7 @@ function* shout(seconds: number, count: number, mouth: Vowel, pitch: (t: number)
     yield;
   }
   const [a, b, c] = mouth;
-  const out = yield* seats(seconds, tones ?? [[a * 0.8, 0.35], [a * 1.25, 1], [b, 0.8], [c, 0.4], [3700, 0.16]], 0.45, (t) => min(1, t / (up * 1.6)) * (1 - t) ** (0.6 + down));
+  const out = yield* seats(seconds, tones ?? [[a * 0.8, 0.35], [a * 1.25, 1], [b, 0.8], [c, 0.4], [3700, 0.16]], 0.45, hold ?? ((t) => min(1, t / (up * 1.6)) * (1 - t) ** (0.6 + down)));
   const mix = (0.42 * loudness(out)) / loudness(near);
   for (let i = 0; i < out.length; i++) out[i]! += near[i]! * mix;
   return level(out);
@@ -226,6 +245,49 @@ function* lone(): Making {
   const out = blank(0.55);
   voice(out, 0, 0.5, [560, 1750, 2600], throatOf() * 1.2, (t) => 1.5 - t * 0.35, swell(0.08, 0.5), 1);
   yield;
+  return level(out);
+}
+
+/** Pipes on compressed air. */
+function* blow({ pipes, bright, blasts, air, climb, sag = 0 }: Horn): Making {
+  const out = blank(lengthOf(blasts) + 0.25);
+  const breath = new Band(1100, 1.4);
+  // How far open the valve is, and how much pressure is behind it.
+  const [open, bend] = [new Float32Array(out.length), new Float32Array(out.length)];
+  for (let i = 0; i < out.length; i++) {
+    const t = i / rate;
+    let pressure = 1;
+    for (const [start, long] of blasts) {
+      const since = t - start;
+      if (since < 0 || since > long + 0.2) continue;
+      const left = max(0, long - since);
+      open[i] = min(1, since / 0.045) * (since < long ? 1 : exp((long - since) / 0.04));
+      pressure = 1 - climb[0] * exp(-since / climb[1]) - sag * max(0, 1 - left / 0.22) ** 2;
+    }
+    bend[i] = pressure;
+  }
+  yield;
+  for (const [pipe, loud] of pipes) {
+    // One turn of the note: brassy up to `bright`, and duller the higher it goes.
+    const wave = new Float32Array(1024);
+    for (let n = 1; n * pipe < 5200; n++) {
+      const start = random() * 6;
+      for (let i = 0; i < 1024; i++) wave[i]! += (loud * sin(start + (2 * PI * n * i) / 1024)) / (1 + ((n * pipe) / bright) ** 2);
+    }
+    yield;
+    // Two of each, not quite in tune, so that it beats slowly.
+    for (const off of [1, 1.0025 + random() * 0.0015]) {
+      let turn = random();
+      for (let i = 0; i < out.length; i++) {
+        if (i % 9000 === 8999) yield;
+        turn += (pipe * off * bend[i]!) / rate;
+        const at = (turn % 1) * 1024;
+        const from = Math.floor(at);
+        out[i]! += (wave[from]! + (wave[(from + 1) % 1024]! - wave[from]!) * (at - from)) * open[i]!;
+      }
+    }
+  }
+  for (let i = 0; i < out.length; i++) out[i]! += breath.run(hiss()) * air * open[i]!;
   return level(out);
 }
 
@@ -247,15 +309,29 @@ const ROAR: Tones = [[110, 0.6], [700, 1], [1000, 0.8], [1650, 0.6], [2700, 0.4]
 
 /** Every sound, and how it is made. A few of each kind where the ear would notice repeats. */
 export const MAKERS = {
-  /** A push: the edge drops in, carves, and trails off as the foot leaves the ice. */
-  push: { copies: 8, make: function* (): Making {
-    const [first, full] = [0.6 + random() * 0.4, 0.42 + random() * 0.16];
-    const bite = (t: number): number => min(1, t / 0.09) * (first + (1 - first) * min(1, t / full));
-    return level(yield* carve(0.56 * spread(0.18), (t) => bite(t) * (t < full ? 1 : exp((full - t) * 7) * min(1, (1 - t) * 5)), 1, 0.95));
+  /** A push: the edge bites at once, carves, lets go, and the other foot touches down softly behind it. */
+  push: { copies: 10, make: function* (): Making {
+    const full = 0.2 + random() * 0.15;
+    const [first, touch, soft] = [0.65 + random() * 0.35, full + 0.17 + random() * 0.08, 0.14 + random() * 0.14];
+    // Most edges ring low and slide lower. Now and then one sings.
+    const from = random() < 0.25 ? 4600 + random() * 1500 : 2500 + random() * 1100;
+    return level(yield* carve(0.8, {
+      bite: (t) => min(1, t / 0.028) * (t < full ? first + (1 - first) * (t / full) : exp((full - t) * 14) + 0.07 * min(1, (0.8 - t) * 4)) + soft * exp(-(((t - touch) / 0.045) ** 2)),
+      edge: [from, from * (0.6 + random() * 0.3)],
+      ring: 1.5 + random() * 0.8,
+      crunches: [0, 1].map(() => [0.04 + random() * full * 0.8, 0.05 + random() * 0.07, 0.6 + random() * 1.1] as const),
+    }));
   } },
-  /** Both skates thrown sideways: snow piling up in front of the blades. */
+  /** Both skates thrown sideways: the edges shudder and snow piles up in front of them. */
   stop: { copies: 4, make: function* (): Making {
-    return level(yield* carve(0.75 * spread(0.12), (t) => min(1, t / 0.07) * (1 - t) ** 1.6, 1.7, 0.6));
+    const [gap, end] = [0.17 + random() * 0.05, 0.42 + random() * 0.1];
+    return level(yield* carve(0.85, {
+      // It grabs, slips for a moment, and grabs again.
+      bite: (t) => min(1, t / 0.035) * (t < end ? 1 : exp((end - t) * 9)) * (1 - 0.65 * exp(-(((t - gap) / 0.028) ** 2))),
+      edge: [2700 * spread(0.12), 1900],
+      ring: 0.9,
+      crunches: [0.03, 0.09, 0.24, 0.31, 0.39].map((at) => [at * spread(0.15), 0.06 + random() * 0.05, 1.1 + random() * 0.9] as const),
+    }));
   } },
   /** Someone sliding along on their back. */
   slide: { copies: 2, make: function* (): Making {
@@ -263,21 +339,20 @@ export const MAKERS = {
   } },
   /** The steady whisper of a glide. Goes round and round. */
   glide: { copies: 1, make: function* (): Making {
-    return level(loop(yield* carve(4.4, () => 1, 1.1, 0.5), 4));
+    return level(loop(yield* carve(4.4, { bite: () => 1, edge: [2600, 2600], ring: 0.5, crunches: [] }), 4));
   } },
   /** A stick smacked down on the ice. */
   tap: { copies: 5, make: function* (): Making {
     const out = blank(0.16);
-    knock(out, 0, stick(1), 1.1);
-    thump(out, 0, 210, 150, 0.018, 0.35);
-    // The blade bounces.
-    if (random() < 0.6) knock(out, 0.035 + random() * 0.02, stick(0.8), 0.6, 0.35);
+    // Too short for any note to be heard in it, or it sounds like a clock.
+    knock(out, 0, [[340, 0.007, 0.5], [900, 0.004, 0.4], [2100, 0.003, 0.3]], 1.3);
+    thump(out, 0, 180, 120, 0.02, 0.6);
     return level(out);
   } },
   /** Rubber on the blade of a stick. */
   tick: { copies: 4, make: function* (): Making {
     const out = blank(0.09);
-    knock(out, 0, [[620, 0.011, 0.8], [1340, 0.007, 0.5], [2300, 0.004, 0.25]], 0.45);
+    knock(out, 0, [[480, 0.005, 0.8], [1150, 0.003, 0.5], [2300, 0.002, 0.25]], 0.6);
     return level(out);
   } },
   /** Slapshot: stick into the ice, then through the puck, a hair apart. */
@@ -345,46 +420,20 @@ export const MAKERS = {
         yield;
       }
     }
-    const out = loop(yield* seats(7.6, [[110, 0.5], [330, 0.2], [650, 1], [1050, 0.7], [1800, 0.42], [3000, 0.16]], 1, () => 1), 7);
+    const out = loop(yield* seats(7.6, [[110, 0.5], [330, 0.2], [650, 1], [1050, 0.7], [1800, 0.42], [3000, 0.16]], 0.6, () => 1), 7);
     const mix = (0.3 * loudness(out)) / loudness(near);
     for (let i = 0; i < out.length; i++) out[i]! += near[i]! * mix;
     return level(out);
   } },
   ooh: { copies: 2, dull: true, make: () => shout(1.5, 12, [340, 860, 2300], (t) => 1.05 + 0.3 * sin(min(1, t * 2.2) * PI * 0.6) - t * 0.45, 0.16, 0.12, 0.5, 1.15) },
-  yeah: { copies: 2, dull: true, make: () => shout(3.2, 16, [690, 1500, 2550], (t) => 1.25 - (t - 0.3) ** 2 * 0.5, 0.5, 0.05, 0.6, 1.35, ROAR) },
+  /** Real ones take a second to build, and then nobody stops for a long while. */
+  yeah: { copies: 2, dull: true, make: () => shout(6.5, 16, [690, 1500, 2550], (t) => 1.25 - (t - 0.3) ** 2 * 0.5, 1.6, 0.05, 0.5, 1.35, ROAR, (t) => (0.35 + 0.65 * min(1, t / 0.16)) * min(1, t / 0.02) * min(1, (1 - t) / 0.5) ** 1.3) },
+  /** A quicker one, for a good hit. */
+  cheer: { copies: 2, dull: true, make: () => shout(3.2, 16, [690, 1500, 2550], (t) => 1.25 - (t - 0.3) ** 2 * 0.5, 0.5, 0.05, 0.6, 1.35, ROAR) },
   groan: { copies: 2, dull: true, make: () => shout(1.8, 12, [610, 960, 2400], (t) => 1.15 - t * 0.42, 0.25, 0.15, 0.6) },
   boo: { copies: 2, dull: true, make: () => shout(2.4, 12, [310, 720, 2250], (t) => 1 - t * 0.12, 0.5, 0.12, 0.35) },
-  /** The goal horn: four big pipes on compressed air, holding one steady chord until the valve shuts. */
-  horn: { copies: 1, dull: true, make: function* (): Making {
-    const out = blank(3.4);
-    const breath = new Band(900, 1.4);
-    for (const [pipe, loud] of [[98, 0.7], [155.6, 1], [196, 0.95], [233.1, 0.8]] as const) {
-      // One turn of the note, brassy up to about 800 and dull above.
-      const wave = new Float32Array(1024);
-      for (let n = 1; n * pipe < 4200; n++) {
-        const start = random() * 6;
-        for (let i = 0; i < 1024; i++) wave[i]! += ((n === 1 ? 0.8 : 1) * loud * sin(start + (2 * PI * n * i) / 1024)) / (1 + ((n * pipe) / 850) ** 2);
-      }
-      yield;
-      // Two of each, not quite in tune, so that it beats slowly.
-      for (const off of [1, 1 + 0.002 + random() * 0.002]) {
-        const late = random() * 0.05;
-        let turn = random();
-        for (let i = 0; i < out.length; i++) {
-          if (i % 9000 === 8999) yield;
-          const t = i / rate - late;
-          if (t < 0) continue;
-          // The pitch pushes up as the air reaches full pressure.
-          turn += (pipe * off * (1 - 0.035 * exp(-t / 0.05))) / rate;
-          const at = (turn % 1) * 1024;
-          const from = Math.floor(at);
-          out[i]! += (wave[from]! + (wave[(from + 1) % 1024]! - wave[from]!) * (at - from)) * min(1, t / 0.07) * min(1, max(0, 3.1 - t) / 0.18);
-        }
-      }
-    }
-    for (let i = 0; i < out.length; i++) out[i]! += breath.run(hiss()) * 0.5 * min(1, i / 900) * min(1, max(0, 3.15 * rate - i) / 5000);
-    return level(out);
-  } },
+  /** One for each team, in the order of TEAM_IDS, and the one for the end of a period. */
+  horn: { copies: TEAM_IDS.length + 1, dull: true, make: (copy) => blow(copy < TEAM_IDS.length ? HORNS[TEAM_IDS[copy]!] : BUZZER) },
   /** One voice from the stands. */
   hey: { copies: 3, make: () => lone() },
   /** Someone whistling through their fingers. */
@@ -417,7 +466,7 @@ export const MAKERS = {
     for (let who = 0; who < 26; who++) clap(out, random() ** 1.4 * 0.055, 0.2 + random() * 0.8);
     return level(out);
   } },
-} satisfies Record<string, { copies: number; dull?: boolean; make: () => Making }>;
+} satisfies Record<string, { copies: number; dull?: boolean; make: (copy: number) => Making }>;
 
 export type SampleName = keyof typeof MAKERS;
 export const SAMPLE_NAMES = Object.keys(MAKERS) as SampleName[];
@@ -425,7 +474,7 @@ export const SAMPLE_NAMES = Object.keys(MAKERS) as SampleName[];
 export const rateOf = (name: SampleName): number => ('dull' in MAKERS[name] ? FULL / 2 : FULL);
 
 /** Makes one copy of a sound. Finish it before starting another. */
-export function make(name: SampleName): Making {
+export function make(name: SampleName, copy = 0): Making {
   rate = rateOf(name);
-  return MAKERS[name].make();
+  return MAKERS[name].make(copy);
 }

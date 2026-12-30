@@ -1,6 +1,7 @@
 import { GOALS, LOSE, REST, RIFFS, THEME, WIN } from './audio/music';
 import { Sound } from './audio/sound';
 import type { SoundMode } from './audio/sound';
+import { HORNS, lengthOf } from './audio/horns';
 import { Sticks } from './audio/sticks';
 import { TEAM_IDS } from './data/teams';
 import type { TeamId } from './data/teams';
@@ -42,6 +43,8 @@ const sticks = new Sticks();
 
 let mode: Mode = 'demo';
 let level: Level = LEVEL_NAMES.find((l) => l === load('level')) ?? 'easy';
+/** Who is on the ice. */
+let teams: [TeamId, TeamId] = ['privateers', 'owls'];
 let picks: [TeamId, TeamId] = [known(load('team')) ?? 'privateers', 'owls'];
 let match: Match | null = createMatch([false, false], 'normal', seed(), 'normal', ['privateers', 'owls']);
 let world: World = match!.world;
@@ -241,7 +244,7 @@ function start(next: Mode, stay = false, quick = false): void {
   mode = next;
   const demo = next === 'demo';
   const first = demo ? anyTeam() : picks[0];
-  const teams: [TeamId, TeamId] = [first, demo ? anyTeam(first) : picks[1]];
+  teams = [first, demo ? anyTeam(first) : picks[1]];
   match = next === 'practice' ? null
     : createMatch([!demo, next === 'two'], demo ? 'normal' : level, seed(), demo ? 'normal' : level, teams);
   world = match ? match.world : createWorld([0], seed());
@@ -479,12 +482,13 @@ function tick(): void {
     const ours = !solo || e.side !== 1;
     renderer.onEvent(e, world, ours);
     if (mode === 'demo') continue;
-    sound.play(e, ours);
+    const team = teams[e.side === 1 ? 1 : 0];
+    sound.play(e, ours, team);
     // Everything stops for a blink, so the big ones feel big.
     if (e.type === 'hit' && e.on !== undefined) hold = 0.07;
     if (e.type === 'goal') {
       hold = 0.1;
-      if (ours) sound.music(GOALS[(world.score[0] + world.score[1]) % GOALS.length]!, false, 2.3);
+      if (ours) sound.music(GOALS[(world.score[0] + world.score[1]) % GOALS.length]!, false, lengthOf(HORNS[team].blasts) - 0.1);
     }
     if (overlay.touch && e.type in BUZZ) navigator.vibrate?.(BUZZ[e.type]!);
   }

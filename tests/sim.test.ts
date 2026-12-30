@@ -1,3 +1,4 @@
+import { HORNS, lengthOf } from '../src/audio/horns';
 import { make, rateOf, SAMPLE_NAMES } from '../src/audio/samples';
 import { Sticks } from '../src/audio/sticks';
 import { GOALS, notesOf, LOSE, REST, RIFFS, THEME, WIN } from '../src/audio/music';
@@ -334,8 +335,8 @@ describe('music', () => {
 });
 
 describe('rink sounds', () => {
-  const run = (name: (typeof SAMPLE_NAMES)[number]) => {
-    const making = make(name);
+  const run = (name: (typeof SAMPLE_NAMES)[number], copy = 0) => {
+    const making = make(name, copy);
     for (;;) {
       const { done, value } = making.next();
       if (done) return value;
@@ -354,6 +355,18 @@ describe('rink sounds', () => {
     }
   });
 
+  it('gives every team a horn of its own, all over before the replay ends', () => {
+    const horns = Object.values(HORNS);
+    expect(horns).toHaveLength(6);
+    expect(new Set(horns.map((h) => h.pipes[0]![0])).size).toBe(6);
+    expect(new Set(horns.map((h) => JSON.stringify(h.blasts))).size).toBe(6);
+    horns.forEach((h, i) => {
+      expect(lengthOf(h.blasts)).toBeGreaterThan(2);
+      expect(lengthOf(h.blasts)).toBeLessThan(3);
+      expect(run('horn', i).length / rateOf('horn')).toBeCloseTo(lengthOf(h.blasts) + 0.25, 1);
+    });
+  });
+
   it('hears sticks through a match without changing it', () => {
     const play = (sticks: Sticks | null) => {
       const m = createMatch([false, false], 'normal', 21);
@@ -368,8 +381,8 @@ describe('rink sounds', () => {
     const { m, heard, seconds } = play(new Sticks());
     expect(m.world).toEqual(play(null).m.world);
     // Now and then, not a drum roll.
-    expect(heard.tap / seconds).toBeGreaterThan(0.2);
-    expect(heard.tap / seconds).toBeLessThan(2);
+    expect(heard.tap / seconds).toBeGreaterThan(0.05);
+    expect(heard.tap / seconds).toBeLessThan(1);
     expect(heard.tick / seconds).toBeGreaterThan(0.3);
     expect(heard.tick / seconds).toBeLessThan(4);
   });

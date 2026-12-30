@@ -5,39 +5,25 @@ export interface Knock { kind: 'tap' | 'tick'; x: number; y: number; power: numb
 
 /**
  * What sticks do between the big moments: the puck being worked from side to
- * side, a teammate slapping the ice for a pass, and everyone setting their
- * blades down for a face-off. It only watches, and changes nothing.
+ * side, and a teammate slapping the ice for a pass. It only watches, and changes
+ * nothing.
  */
 export class Sticks {
   private touch = 0;
   private readonly calls: number[] = [];
-  private readonly set: number[] = [];
-  private phase = '';
 
   constructor(private readonly random: () => number = Math.random) {}
 
   watch(w: World, dt: number): Knock[] {
     const out: Knock[] = [];
     const { owner } = w.puck;
-    if (w.phase !== this.phase) {
-      this.phase = w.phase;
-      // One after another, as each gets set.
-      w.skaters.forEach((_, i) => (this.set[i] = 0.3 + this.random() * 0.65));
-    }
-    if (w.phase === 'lineup') {
-      w.skaters.forEach((s, i) => {
-        const before = this.set[i]!;
-        this.set[i] = before - dt;
-        if (before > 0 && this.set[i]! <= 0 && s.out <= 0) out.push({ kind: 'tap', x: s.x, y: s.y, power: 0.5 + this.random() * 0.3 });
-      });
-    }
     if (w.phase !== 'play') return out;
     const carrier = w.skaters[owner];
     if (!carrier) return out;
-    // Quicker hands at speed.
+    // Never at a steady beat, or it sounds like a clock.
     this.touch -= dt;
     if (this.touch <= 0) {
-      this.touch = 0.42 - Math.min(0.2, Math.hypot(carrier.vx, carrier.vy) * 0.001) + this.random() * 0.12;
+      this.touch = 0.35 + this.random() ** 2 * 1.4;
       if (carrier.charge < 0) out.push({ kind: 'tick', x: carrier.x, y: carrier.y, power: 0.3 + this.random() * 0.3 });
     }
     w.skaters.forEach((s, i) => {

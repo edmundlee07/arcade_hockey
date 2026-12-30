@@ -98,15 +98,20 @@ Everything here is only for show. None of it can change how a match goes.
   spotlights and confetti in team colours. A third goal brings hats onto the ice.
 - **Fire.** Full-power shots burn. So does anyone with two goals in a match.
 - **Sounds of a real rink.** Worked out by the game as it starts, so there is
-  still nothing to download. The skating, crowd and goal horn were shaped to match
-  measurements of real ones; no recording is in the game. Skating is quiet and
-  sits just above the crowd: long, soft strides, clearest for whoever is being
-  steered. Sticks knock on the ice before a face-off, call for passes and work the
-  puck from side to side. A hit is shoulder, breath, dropped stick and a slide,
-  with the boards and glass if it is near them. The crowd is thousands blurred
-  into one, different in each ear, with only a few voices near enough to pick
-  out. It talks, goes "ooh", roars, groans, boos and claps along, and gets louder
-  near a net. The bench bangs its sticks on the boards for a good play.
+  still nothing to download. The skating, crowd and horns were shaped to match
+  measurements of real ones; no recording is in the game. A stride is a hard bite,
+  an edge that rings and slides about, low crunches, and the other foot touching
+  down behind it. Skating is quiet and clearest for whoever is being steered.
+  Sticks call for passes and work the puck, never at a steady beat. A hit is
+  shoulder, breath, dropped stick and a slide, with the boards and glass if it is
+  near them. The crowd is thousands blurred into one, different in each ear. A
+  goal takes it a second to build and then it stays up. The bench bangs its sticks
+  on the boards for a good play.
+- **A goal horn for each team**, all our own (`src/audio/horns.ts`). Boston: a ship
+  in the harbour. Chicago: two barks and a howl. Detroit: a big truck. Montreal:
+  hoo, hoo-hoo, hoooo. New York: an express train. Toronto: the steam whistle at
+  the lumber mill. The other team's sounds from the far end of the building. The
+  end of a period has a plain one that belongs to the rink.
 - **And of an arcade.** Drums behind the organ, three goal songs, and a countdown
   for the last five seconds.
 - **Transitions.** Team colours before a match, frost between periods, a sweep
