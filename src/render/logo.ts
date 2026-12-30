@@ -4,10 +4,10 @@ import { makeCanvas } from './text';
 /**
  * Badges are shapes on a 32 by 32 square, painted in order, so the same drawing
  * works at every size. Colour first, then a circle or oval (centre, radii) or
- * the corners of an outline. `cut` makes a hole. `fine` parts are left out when
+ * the corners of an outline. `fine` parts are left out when
  * small.
  */
-type Part = { color: string; oval?: readonly [number, number, number, number?]; line?: readonly number[]; gear?: true; fine?: true };
+type Part = { color: string; oval?: readonly [number, number, number, number?]; line?: readonly number[]; fine?: true };
 
 const oval = (color: string, x: number, y: number, rx: number, ry?: number): Part => ({ color, oval: [x, y, rx, ry] });
 const line = (color: string, ...at: number[]): Part => ({ color, line: at });
@@ -94,34 +94,19 @@ const BADGES: Record<string, readonly Part[]> = {
   ],
 };
 
-function covers(p: Part, x: number, y: number): boolean {
-  if (p.oval) {
-    const [cx, cy, rx, ry = rx] = p.oval;
-    return ((x - cx) / rx) ** 2 + ((y - cy) / ry) ** 2 < 1;
-  }
-  if (p.gear) {
-    // Eight square teeth.
-    const turn = Math.abs(((Math.atan2(y - 16, x - 16) / (Math.PI / 4) + 8.5) % 1) - 0.5);
-    return Math.hypot(x - 16, y - 16) < (turn < 0.24 ? 15.6 : 12);
-  }
-  const at = p.line!;
-  let odd = false;
-  for (let i = 0, j = at.length - 2; i < at.length; j = i, i += 2) {
-    const [x0, y0, x1, y1] = [at[i]!, at[i + 1]!, at[j]!, at[j + 1]!];
-    if (y0 > y !== y1 > y && x < ((x1 - x0) * (y - y0)) / (y1 - y0) + x0) odd = !odd;
-  }
-  return odd;
-}
-
-/** The smallest box a part fits in: left, top, right and bottom. */
-function bounds({ oval, line }: Part): readonly [number, number, number, number] {
+/** Where a part starts and ends along the line at height `y`: pairs of left and right, in order. */
+function spans({ oval, line = [] }: Part, y: number): number[] {
   if (oval) {
-    const [x, y, rx, ry = rx] = oval;
-    return [x - rx, y - ry, x + rx, y + ry];
+    const [cx, cy, rx, ry = rx] = oval;
+    const half = 1 - ((y - cy) / ry) ** 2;
+    return half > 0 ? [cx - rx * Math.sqrt(half), cx + rx * Math.sqrt(half)] : [];
   }
-  if (!line) return [0, 0, 32, 32];
-  const [xs, ys] = [line.filter((_, i) => i % 2 === 0), line.filter((_, i) => i % 2)];
-  return [Math.min(...xs), Math.min(...ys), Math.max(...xs), Math.max(...ys)];
+  const out: number[] = [];
+  for (let i = 0, j = line.length - 2; i < line.length; j = i, i += 2) {
+    const [x0, y0, x1, y1] = [line[i]!, line[i + 1]!, line[j]!, line[j + 1]!];
+    if (y0 > y !== y1 > y) out.push(((x1 - x0) * (y - y0)) / (y1 - y0) + x0);
+  }
+  return out.sort((a, b) => a - b);
 }
 
 const done = new Map<string, HTMLCanvasElement>();
@@ -132,29 +117,37 @@ export function logo(of: Kit | null, size: number, edge = '#08080c'): HTMLCanvas
   const key = `${name}${size}${edge}`;
   const found = done.get(key);
   if (found) return found;
-  // Topmost first, with the box each fits in, so most can be skipped quickly.
-  const parts = BADGES[name]!.filter((p) => !p.fine || size >= 26).map((p) => ({ ...p, box: bounds(p) })).reverse();
+  const parts = BADGES[name]!.filter((p) => !p.fine || size >= 26);
+  const colors = ['', ...new Set(parts.map((p) => p.color))];
+  // Painted four times as big, a row at a time. Each dot then takes the colour that covers most of it.
+  const big = size * 4;
+  const paint = new Uint8Array(big * big);
+  const at = (n: number) => ((n + 0.5) * 32) / big;
+  for (const p of parts) {
+    const color = colors.indexOf(p.color);
+    for (let j = 0; j < big; j++) {
+      const ends = spans(p, at(j));
+      for (let k = 0; k < ends.length; k += 2) {
+        let i = Math.max(0, Math.ceil((ends[k]! * big) / 32 - 0.5));
+        for (; i < big && at(i) < ends[k + 1]!; i++) paint[j * big + i] = color;
+      }
+    }
+  }
   const wide = size + 2;
   const dots: string[] = new Array(wide * wide).fill('');
-  // Each dot takes the colour that covers most of it.
-  const tries = [0.125, 0.375, 0.625, 0.875];
+  const votes = new Uint8Array(colors.length);
   for (let j = 0; j < size; j++) {
     for (let i = 0; i < size; i++) {
-      const votes = new Map<string, number>();
-      for (const v of tries) {
-        for (const u of tries) {
-          const [x, y] = [((i + u) * 32) / size, ((j + v) * 32) / size];
-          let color = '';
-          for (const p of parts) {
-            const [x0, y0, x1, y1] = p.box;
-            if (x < x0 || x > x1 || y < y0 || y > y1 || !covers(p, x, y)) continue;
-            color = p.color === 'cut' ? '' : p.color;
-            break;
-          }
-          votes.set(color, (votes.get(color) ?? 0) + 1);
-        }
+      votes.fill(0);
+      const corner = (j * big + i) * 4;
+      for (let k = 0; k < 16; k++) votes[paint[corner + (k >> 2) * big + (k & 3)]!]!++;
+      // When two cover as much, the one nearest the top left.
+      let most = paint[corner]!;
+      for (let k = 1; k < 16; k++) {
+        const other = paint[corner + (k >> 2) * big + (k & 3)]!;
+        if (votes[other]! > votes[most]!) most = other;
       }
-      dots[(j + 1) * wide + i + 1] = [...votes].reduce((a, b) => (b[1] > a[1] ? b : a))[0];
+      dots[(j + 1) * wide + i + 1] = colors[most]!;
     }
   }
   const [canvas, g] = makeCanvas(wide, wide);

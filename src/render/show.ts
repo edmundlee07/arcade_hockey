@@ -27,7 +27,7 @@ const WORDS = {
   timer: ['ONE-TIMER!'],
   punch: ['POW!', 'BIFF!', 'SOCK!'],
 } as const;
-export type Word = keyof typeof WORDS;
+type Word = keyof typeof WORDS;
 
 interface Pop { text: string; x: number; y: number; age: number; color: string; size: number; turn: number }
 interface Ring { x: number; y: number; age: number; to: number; color: readonly number[] }

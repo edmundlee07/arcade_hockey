@@ -79,7 +79,7 @@ const stripes = (s: Mold, from: number, to: number): Band[] => {
 /** Lengths of real bones and gear, in rink units. One is about five centimetres. */
 export const THIGH = 8.2;
 export const SHIN = 8.2;
-export const ARM = 8;
+const ARM = 8;
 /** From the butt end of a stick to its heel, and from the heel to the toe. */
 export const SHAFT = 25;
 export const BLADE = 6.2;
@@ -105,7 +105,7 @@ export function joint(a: P3, b: P3, la: number, lb: number, pole: P3): P3 {
 }
 
 /** One rigid stick. `tall` is up the blade, and `face` is out of its front. */
-export interface Stick { butt: P3; heel: P3; toe: P3; dir: P3; blade: P3; tall: P3; face: P3 }
+interface Stick { butt: P3; heel: P3; toe: P3; dir: P3; blade: P3; tall: P3; face: P3 }
 
 /** A stick from its butt end, the way the shaft points, and roughly which way is up for the blade. */
 export function stickAt(butt: P3, way: P3, over: P3 = [0, 0, 1]): Stick {

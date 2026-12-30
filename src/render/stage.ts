@@ -468,7 +468,7 @@ export class Quads {
 }
 
 /** One player, or anything else made of balls. */
-export interface Figure {
+interface Figure {
   shape: Shape;
   /** Which team, or 2 for coaches and officials. */
   kit: 0 | 1 | 2;

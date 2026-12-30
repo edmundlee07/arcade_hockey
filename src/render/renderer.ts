@@ -31,7 +31,7 @@ export interface Menu {
 }
 
 /** Something on screen that can be clicked or tapped. */
-export interface Tap extends Rect {
+interface Tap extends Rect {
   item: number;
   /** -1 or 1 for the two halves of something with arrows. */
   dir: -1 | 0 | 1;

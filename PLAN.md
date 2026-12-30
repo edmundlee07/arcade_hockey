@@ -110,7 +110,8 @@ Everything here is only for show. None of it can change how a match goes.
 - **Real skating and crowds, if they are there.** Recordings in `src/audio/recorded/`
   (`skates.mp3`, `crowd.mp3`) are used in place of the made ones. That folder is left
   out of the project on purpose: a recording goes in only once we know it is ours
-  to share.
+  to share. The crowd is one steady nine seconds; its roars and cheers are the same
+  nine seconds, swelling.
 - **A goal horn for each team**, all our own (`src/audio/horns.ts`). Boston: a ship
   in the harbour. Chicago: two barks and a howl. Detroit: a big truck. Montreal:
   hoo, hoo-hoo, hoooo. New York: an express train. Toronto: the steam whistle at

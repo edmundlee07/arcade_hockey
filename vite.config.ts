@@ -24,8 +24,22 @@ function singleFile(): Plugin {
   };
 }
 
+/** Takes the comments and spacing out of the shaders, which are text to the rest of the build. */
+function shortShaders(): Plugin {
+  return {
+    name: 'short-shaders',
+    apply: 'build',
+    transform(code, id) {
+      if (!id.endsWith('stage.ts')) return null;
+      const short = (text: string) => text.replace(/\/\/.*/g, '').replace(/^\s+|[ \t]+$/gm, '').replace(/ *([*/=<>,;{}()?:]) */g, '$1');
+      // The first line has to stay as it is.
+      return { code: code.replace(/`(#version[^\n]*\n|\n)([^`]*)`/g, (_, first: string, rest: string) => `\`${first}${short(rest)}\``), map: null };
+    },
+  };
+}
+
 export default defineConfig(({ isSsrBuild }) => ({
   base: './',
-  plugins: isSsrBuild ? [] : [singleFile()],
+  plugins: isSsrBuild ? [] : [shortShaders(), singleFile()],
   build: { target: 'es2022', modulePreload: false },
 }));

@@ -7,7 +7,7 @@ import { logo } from './logo';
 import { drawText, textWidth } from './text';
 
 /** Everything a score box can show. */
-export interface Scores {
+interface Scores {
   kits: readonly [Kit, Kit];
   score: readonly [number, number];
   shots: readonly [number, number];

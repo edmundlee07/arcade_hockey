@@ -19,18 +19,20 @@ const TENSE = 0.4;
 interface Way { at?: number; attack?: number; wet?: number }
 /**
  * Where things are in each recording, in seconds: from, and how long. Each has
- * a little silence around it, as browsers unpack mp3 slightly early or late.
+ * a little to spare around it, as browsers unpack mp3 slightly early or late.
+ * With two more numbers it is a surge: how long it takes to build, and to fade.
  */
-const PIECES: Record<string, Partial<Record<SampleName, readonly (readonly [from: number, long: number])[]>>> = {
+const PIECES: Record<string, Partial<Record<SampleName, readonly (readonly [from: number, long: number, build?: number, fade?: number])[]>>> = {
   skates: {
     push: [[0, 0.85], [0.9, 0.85], [1.8, 0.85], [2.7, 0.85]],
     stop: [[3.6, 0.85]],
     glide: [[5, 4]],
   },
   crowd: {
-    murmur: [[0.35, 10.1]],
-    yeah: [[10.87, 6.7], [17.62, 6.7]],
-    cheer: [[24.37, 3.3], [27.72, 3.3]],
+    // One steady crowd. The roars and cheers are that same crowd, swelling.
+    murmur: [[0.35, 9]],
+    yeah: [[0.35, 6.6, 1.15, 2.6], [2.7, 6.6, 1.15, 2.6]],
+    cheer: [[0.4, 3.2, 0.35, 2.2], [5.2, 3.2, 0.35, 2.2]],
   },
 };
 /** For made sounds: `rate` plays it faster and higher, or slower and lower. `copy` asks for one in particular, exactly as it is. */
@@ -125,10 +127,11 @@ export class Sound {
     const packed = Uint8Array.from(atob(address.slice(address.indexOf(',') + 1)), (c) => c.charCodeAt(0));
     const all = await ctx.decodeAudioData(packed.buffer);
     for (const name of SAMPLE_NAMES) {
-      const copies = pieces[name]?.map(([from, long]) => {
+      const copies = pieces[name]?.map(([from, long, build, fade = 1]) => {
         const at = Math.round(from * all.sampleRate);
         const piece = ctx.createBuffer(all.numberOfChannels, Math.round(long * all.sampleRate), all.sampleRate);
         for (let c = 0; c < all.numberOfChannels; c++) piece.copyToChannel(all.getChannelData(c).subarray(at, at + piece.length), c);
+        if (build) for (let c = 0; c < all.numberOfChannels; c++) surge(piece.getChannelData(c), all.sampleRate, build, fade);
         return piece;
       });
       if (copies) this.made[name] = { copies, last: -1 };
@@ -593,6 +596,14 @@ export class Sound {
     this.crowd.gain.setTargetAtTime(Math.max(to, this.base), t, build);
     this.crowd.gain.setTargetAtTime(this.base, t + seconds, 0.7);
     this.swelling = t + seconds + 1.5;
+  }
+}
+
+/** Turns a steady crowd into one that jumps up, holds, and settles again. */
+function surge(data: Float32Array, rate: number, build: number, fade: number): void {
+  for (let i = 0; i < data.length; i++) {
+    const [t, left] = [i / rate, (data.length - i) / rate];
+    data[i]! *= 1.15 * Math.min(1, t / 0.05) * (0.2 + 0.8 * Math.min(1, t / build) ** 1.3) * Math.min(1, left / fade) ** 1.4;
   }
 }
 

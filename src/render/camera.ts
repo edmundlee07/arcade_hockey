@@ -2,7 +2,7 @@ import { RINK } from '../data/tuning';
 import { CENTER_X, CENTER_Y, clamp } from '../sim/rink';
 
 /** What a close-up looks at. Angles are radians. */
-export interface Shot {
+interface Shot {
   x: number;
   y: number;
   z: number;

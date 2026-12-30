@@ -1,7 +1,7 @@
 import { NET, PUCK, RINK } from '../data/tuning';
 import type { Side } from './types';
 
-export interface Body {
+interface Body {
   x: number;
   y: number;
   vx: number;

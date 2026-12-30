@@ -11,7 +11,7 @@ import { drawText, makeCanvas, textWidth } from './text';
 
 /** Heights above the ice. */
 const BOARD = 24;
-export const NET_HEIGHT = 25;
+const NET_HEIGHT = 25;
 /** How far the boards lean out, so all of them show their faces from above. */
 const LEAN = 20;
 /** The stands start this far outside the rink, leaving room for the benches. */
@@ -311,7 +311,7 @@ export function paintStuff(): HTMLCanvasElement[] {
  * Four different rows of fans, painted four times: sitting, cheering, and both
  * again from behind. Banners for each team are painted underneath.
  */
-export const FAN_ROWS = 4;
+const FAN_ROWS = 4;
 const FAN_TALL = 30;
 const FAN_WIDE = 13;
 const FANS = 64;
