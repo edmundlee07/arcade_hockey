@@ -205,12 +205,24 @@ function play(m: Match, players: readonly [Input, Input]): void {
   thinkAll(w, m.control, m.levels, m.inputs);
   for (const side of SIDES) {
     const i = m.control[side];
-    if (i >= 0) Object.assign(m.inputs[i]!, players[side]);
+    if (i < 0) continue;
+    Object.assign(m.inputs[i]!, players[side]);
+    const to = w.puck.passTo;
+    if (to < 0 || to === i || w.skaters[to]!.side !== side) continue;
+    // The computer skates your teammate onto the pass, but only you can call for the one-timer.
+    const coming = passComing(w, side);
+    m.inputs[to]!.b2 = coming && players[side].b2 && !w.skaters[i]!.prevB2;
+    if (coming) m.inputs[i]!.b1 = m.inputs[i]!.b2 = false;
   }
   w.skaters.forEach((s, i) => (s.eager = m.control[s.side] === i));
   if (w.phase === 'goal') celebrate(m);
   const ready = w.puck.owner >= 0 && w.skaters[w.puck.owner]!.ready > 0 ? w.skaters[w.puck.owner]!.side : -1;
   step(w, m.inputs);
+  // A button held since the pass isn't a new press once the pass is over.
+  for (const side of SIDES) {
+    const me = w.skaters[m.control[side]];
+    if (me) [me.prevB1, me.prevB2] = [players[side].b1, players[side].b2];
+  }
   if (ready >= 0 && w.puck.shot) m.oneTimers[ready as Side]++;
 
   if (w.phase === 'goal') {
@@ -337,8 +349,9 @@ function finish(m: Match): void {
 }
 
 /**
- * Decides which skater each person is controlling. Control follows the puck to
- * a teammate who has it. Otherwise it only changes when button 1 is pressed.
+ * Decides which skater each person is controlling. Control moves to a teammate
+ * once they have the puck, never while a pass is still on its way. Otherwise it
+ * only changes when button 1 is pressed.
  */
 function chooseControl(m: Match, players: readonly [Input, Input]): void {
   const w = m.world;
@@ -347,13 +360,13 @@ function chooseControl(m: Match, players: readonly [Input, Input]): void {
     if (!m.people[side]) continue;
     const input = players[side];
     const now = m.control[side];
-    // Whoever has the puck, or is about to get it.
-    const withPuck = p.owner >= 0 ? p.owner : p.passTo;
-    if (withPuck >= 0 && w.skaters[withPuck]!.side === side) {
-      take(m, side, withPuck, input);
+    if (p.owner >= 0 && w.skaters[p.owner]!.side === side) {
+      take(m, side, p.owner, input);
       continue;
     }
     const me = w.skaters[now]!;
+    // Tapping pass twice shouldn't jump ahead of the puck.
+    if (passComing(w, side) && me.out <= 0) continue;
     const distance = (i: number) => (active(w.skaters[i]!) ? 0 : 1000) + Math.hypot(w.skaters[i]!.x - p.x - p.vx * 0.2, w.skaters[i]!.y - p.y - p.vy * 0.2);
     // Close to the puck, button 1 pokes at it instead. Nobody can play from the penalty box.
     const asked = input.b1 && !me.prevB1 && (distance(now) > 34 || !active(me));
@@ -365,6 +378,13 @@ function chooseControl(m: Match, players: readonly [Input, Input]): void {
     }
     if (nearest >= 0) take(m, side, nearest, input);
   }
+}
+
+/** Whether a pass is on its way to someone on this side. Not once it has gone past them. */
+export function passComing(w: World, side: Side): boolean {
+  const { owner, passTo, x, y, vx, vy } = w.puck;
+  const to = w.skaters[passTo];
+  return owner < 0 && to?.side === side && (to.x - x) * vx + (to.y - y) * vy > 0;
 }
 
 function take(m: Match, side: Side, index: number, input: Input): void {

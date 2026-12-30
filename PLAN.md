@@ -36,7 +36,7 @@ NHL '94 on the Genesis put nearly everything on two buttons, and we do the same.
 
 | | You have the puck | You don't have the puck |
 |---|---|---|
-| **Button 1** | Pass to the teammate you're facing | Switch to the skater nearest the puck, and poke at it if close. It never switches by itself, except to follow the puck to a teammate |
+| **Button 1** | Pass to the teammate you're facing | Switch to the skater nearest the puck, and poke at it if close. It never switches by itself, except to a teammate who has the puck. During a pass you keep steering the passer until it is caught |
 | **Button 2** | Tap for a quick shot, hold for a slap shot | Burst of speed that becomes a body check on contact |
 
 | | Move | Button 1 | Button 2 |
@@ -174,13 +174,13 @@ title to the first face-off should take under 15 seconds.
 
 ### Difficulty
 
-Measured with stand-in people over 120 full matches each: a beginner who only chases,
+Measured with stand-in people over 100 full matches each: a beginner who only chases,
 shoots and mashes, and a regular who dodges, passes to open teammates and hits.
 
 | | Easy | Normal | Hard |
 |---|---|---|---|
-| Beginner wins | 72% | 27% | 2% |
-| Regular wins | 98% | 83% | 30% |
+| Beginner wins | 91% | 70% | 3% |
+| Regular wins | 100% | 92% | 42% |
 
 These are only stand-ins. Real first-time players still have the last word.
 

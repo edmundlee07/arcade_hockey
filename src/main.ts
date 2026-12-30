@@ -14,7 +14,7 @@ import { combos, Renderer } from './render/renderer';
 import { BOARDS } from './render/scoreboard';
 import type { Overlay, Sweep } from './render/renderer';
 import { Replay, WIPE } from './replay';
-import { createMatch, isOvertime, stepMatch } from './sim/match';
+import { createMatch, isOvertime, passComing, stepMatch } from './sim/match';
 import type { Match } from './sim/match';
 import { CENTER_X, clamp, goalLineY } from './sim/rink';
 import type { Input, World } from './sim/types';
@@ -539,12 +539,13 @@ function teach(): void {
     const k = PLAYER_KEYS[mode === 'two' ? side : overlay.soloSet];
     const [b1, b2] = [keyLabel(k.b1), keyLabel(k.b2)];
     const has = world.puck.owner === me;
+    const passing = passComing(world, side);
     let tip: string | null = null;
     if (world.phase === 'play') {
       if (has && input.b2) used.puck = true;
-      if (!has && match && input.b1) used.chase = true;
+      if (!has && !passing && match && input.b1) used.chase = true;
       if (has && !used.puck) tip = overlay.touch ? 'HOLD SHOOT FOR POWER' : match ? `${b2} SHOOT   ${b1} PASS` : `${b2} SHOOT - HOLD FOR POWER`;
-      else if (!has && match && !used.chase && !overlay.touch) tip = `${b1} SWITCH PLAYER   ${b2} HIT`;
+      else if (!has && !passing && match && !used.chase && !overlay.touch) tip = `${b1} SWITCH PLAYER   ${b2} HIT`;
     }
     overlay.hints = overlay.hints.with(side, tip) as [string | null, string | null];
   }

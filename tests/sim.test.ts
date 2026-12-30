@@ -189,19 +189,52 @@ describe('a match', () => {
     }
   });
 
-  it('puts you in control of the puck carrier, and passes to a teammate', () => {
+  it('puts you in control of the puck carrier, and of a teammate only once they have the pass', () => {
     const m = createMatch([true, true], 'normal', 5);
     until(m, () => m.world.phase === 'drop');
     stepMatch(m, [input(-1, 0, true), none]);
     until(m, () => m.world.puck.owner >= 0);
+    stepMatch(m, [none, none]);
     const carrier = m.control[0];
     expect(m.world.puck.owner).toBe(carrier);
-    stepMatch(m, [none, none]);
     stepMatch(m, [input(1, 0, true), none]);
     stepMatch(m, [input(1, 0, true), none]);
     expect(m.world.puck.owner).toBe(-1);
-    expect(m.control[0]).not.toBe(carrier);
-    expect(m.control[0]).toBe(m.world.puck.passTo);
+    const to = m.world.puck.passTo;
+    expect(m.control[0]).toBe(carrier);
+    // Tapping pass again doesn't jump ahead of the puck either.
+    for (let i = 0; m.world.puck.owner < 0; i++) {
+      expect(m.control[0]).toBe(carrier);
+      stepMatch(m, [input(1, 0, i % 4 === 0), none]);
+      expect(i).toBeLessThan(120);
+    }
+    expect(m.world.puck.owner).toBe(to);
+    stepMatch(m, [none, none]);
+    expect(m.control[0]).toBe(to);
+  });
+
+  it('lets you call for a one-timer while still steering the passer', () => {
+    /** Presses shoot while the pass is coming, holds it from before the pass, or leaves it alone. */
+    const play = (shoot: 'press' | 'held' | 'never') => {
+      const m = createMatch([true, false], 'easy', 9);
+      const w = m.world;
+      w.phase = 'play';
+      const y = goalLineY(1);
+      [[CENTER_X - 60, y + 70], [CENTER_X + 60, y + 65], [60, 800], [60, 700], [100, 760], [380, 760]].forEach(([x, at], i) => Object.assign(w.skaters[i]!, { x, y: at, vx: 0, vy: 0, facing: 0 }));
+      Object.assign(w.puck, { x: CENTER_X - 50, y: y + 70, z: 0, owner: 0, passTo: -1 });
+      stepMatch(m, [input(0, 0, false, shoot === 'held'), none]);
+      stepMatch(m, [input(1, 0, true, shoot === 'held'), none]);
+      expect(w.puck.passTo).toBe(1);
+      let bursts = 0;
+      for (let i = 0; i < 40; i++) {
+        stepMatch(m, [input(0, 0, false, shoot === 'held' || (shoot === 'press' && i > 3)), none]);
+        bursts += w.events.filter((e) => e.type === 'burst').length;
+      }
+      return [m.oneTimers[0], bursts];
+    };
+    expect(play('press')).toEqual([1, 0]);
+    expect(play('held')).toEqual([0, 0]);
+    expect(play('never')).toEqual([0, 0]);
   });
 
   it('only switches players when asked, and never to one in the penalty box', () => {
