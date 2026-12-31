@@ -134,6 +134,31 @@ export const GOALIE = {
   reboundBounce: 0.42,
 };
 
+/** How much bigger everybody, the puck and the nets are on a phone. The rink stays as it is. */
+export const ON_PHONES = 1.3;
+
+/** How much bigger than usual they are now. */
+export let bulk = 1;
+
+/**
+ * Makes the players, their sticks, the puck, the goalies and the nets so many
+ * times their usual size, for play as well as for show, so what looks like a
+ * save is one. Goalies get that much quicker too: they have further to go.
+ */
+export function enlarge(times: number): void {
+  const by = times / bulk;
+  bulk = times;
+  const grow = <K extends string>(what: Record<K, number>, ...which: K[]) => {
+    for (const k of which) what[k] *= by;
+  };
+  grow(NET, 'halfWidth', 'depth', 'postRadius');
+  grow(SKATER, 'radius');
+  grow(STICK, 'reach', 'pickup', 'pokeBonus', 'receiveBonus', 'interceptReach', 'blockReach');
+  grow(PUCK, 'radius');
+  grow(GOALIE, 'halfWidth', 'radius', 'out', 'range', 'speed', 'lunge', 'misread', 'sway');
+  grow(DUEL, 'shuffle', 'leap', 'pads', 'stretch');
+}
+
 /** Whether two people can play on one keyboard. It all still works, but is off the menu for now. */
 export const TWO_PLAYERS: boolean = false;
 

@@ -1,4 +1,4 @@
-import { NET, RINK } from '../data/tuning';
+import { bulk, NET, RINK } from '../data/tuning';
 import { CENTER_X, CENTER_Y, goalLineY, outward } from '../sim/rink';
 import type { Side } from '../sim/types';
 import type { Kit } from '../data/teams';
@@ -12,6 +12,8 @@ import { drawText, makeCanvas, textWidth } from './text';
 /** Heights above the ice. */
 const BOARD = 24;
 const NET_HEIGHT = 25;
+/** How far the crease reaches from the middle of the net. */
+export const creaseSize = (): number => 37 * bulk;
 /** How far the boards lean out, so all of them show their faces from above. */
 export const LEAN = 20;
 /** The stands start this far outside the rink, leaving room for the benches. */
@@ -130,8 +132,9 @@ export function paintIce(): HTMLCanvasElement {
   for (const side of [0, 1] as Side[]) {
     const line = goalLineY(side);
     const out = outward(side);
-    fill(CENTER_X - 40, line - 40, CENTER_X + 40, line + 40, crease, (x, y) => (y - line) * out > 0 && Math.hypot(x - CENTER_X, y - line) < 37);
-    fill(CENTER_X - 42, line - 42, CENTER_X + 42, line + 42, red, (x, y) => (y - line) * out > 0 && Math.abs(Math.hypot(x - CENTER_X, y - line) - 37) < 1.3);
+    const [size, far] = [creaseSize(), creaseSize() + 5];
+    fill(CENTER_X - far, line - far, CENTER_X + far, line + far, crease, (x, y) => (y - line) * out > 0 && Math.hypot(x - CENTER_X, y - line) < size);
+    fill(CENTER_X - far, line - far, CENTER_X + far, line + far, red, (x, y) => (y - line) * out > 0 && Math.abs(Math.hypot(x - CENTER_X, y - line) - size) < 1.3);
     row(line, 1.5, red);
     for (const x of [CENTER_X - SPOT_X, CENTER_X + SPOT_X]) {
       const y = line + out * SPOT_Y;
@@ -1095,11 +1098,11 @@ export const lampY = (side: Side): number => (side === 0 ? RINK.height + 15 : -1
 export function buildNet(all: ArenaMeshes, side: Side): void {
   const line = goalLineY(side);
   const out = outward(side);
-  const back = line - out * (NET.depth + 3);
-  const shelf = line - out * 8;
+  const back = line - out * (NET.depth + 3 * bulk);
+  const shelf = line - out * 8 * bulk;
   const [l, r] = [CENTER_X - NET.halfWidth, CENTER_X + NET.halfWidth];
-  const top = NET_HEIGHT;
-  const t = 1.2;
+  const top = NET_HEIGHT * bulk;
+  const t = 1.2 * bulk;
   const red = '#d04048';
   const grey = '#8890a0';
   const lo = (a: number, b: number) => [Math.min(a, b), Math.max(a, b)] as const;

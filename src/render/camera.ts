@@ -1,4 +1,4 @@
-import { RINK } from '../data/tuning';
+import { bulk, RINK } from '../data/tuning';
 import { CENTER_X, CENTER_Y, clamp } from '../sim/rink';
 
 /** What a close-up looks at. Angles are radians. */
@@ -86,6 +86,11 @@ export class Camera {
     this.grid[1] = Math.round(((this.middle[1] + 1) / 2) * this.height) & 3;
   }
   private readonly middle: [number, number] = [0, 0];
+
+  /** A close-up of the play itself, from further back when everybody is bigger. */
+  near(s: Shot, dx = 0, dz = 0): void {
+    this.closeup({ ...s, z: s.z * bulk, tall: s.tall * bulk }, dx, dz);
+  }
 
   closeup(s: Shot, dx = 0, dz = 0): void {
     this.playing = false;

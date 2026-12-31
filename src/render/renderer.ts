@@ -1,6 +1,6 @@
 import { coloursFor, dressed, kitOf, kitsFor, numberOf, plate, TEAM_IDS, WEARS, wearsFor } from '../data/teams';
 import type { Kit, TeamId, Wear } from '../data/teams';
-import { DUEL, FIGHT, MATCH, NET, SHOT, SKATER, STEP, TWO_PLAYERS } from '../data/tuning';
+import { bulk, DUEL, FIGHT, MATCH, NET, SHOT, SKATER, STEP, TWO_PLAYERS } from '../data/tuning';
 import { ACTIONS, keyLabel as label, PLAYER_KEYS } from '../input/keyboard';
 import type { Action } from '../input/keyboard';
 import type { Touch } from '../input/touch';
@@ -641,7 +641,7 @@ export class Renderer {
     const ease = 1 - Math.exp(-4 * dt);
     for (const k of ['x', 'y', 'tall'] as const) aimed[k] += (to[k] - aimed[k]) * ease;
     const yaw = (front === (target === 1) ? 0 : Math.PI) + this.swing;
-    cam.closeup({ x: aimed.x, y: aimed.y, z: 16, tall: aimed.tall, pitch: front ? 0.36 : 0.42, yaw });
+    cam.near({ x: aimed.x, y: aimed.y, z: 16, tall: aimed.tall, pitch: front ? 0.36 : 0.42, yaw });
   }
   private swing = 0;
   private front = true;
@@ -791,7 +791,7 @@ export class Renderer {
     if (o.screen === 'start' || o.shot) {
       // Down on the ice as the two centres square up, leaving the top for the title.
       const tall = Math.max(56, (47 * cam.height) / cam.width);
-      cam.closeup({ x: CENTER_X, y: CENTER_Y, z: 14 + tall * 0.36, tall, pitch: 0.13, yaw: 0.95 + Math.sin(this.menuClock * 0.25) * 0.3 }, 0, 0);
+      cam.near({ x: CENTER_X, y: CENTER_Y, z: 14 + tall * 0.36, tall, pitch: 0.13, yaw: 0.95 + Math.sin(this.menuClock * 0.25) * 0.3 }, 0, 0);
       return;
     }
     if (o.screen === 'loading') {
@@ -856,7 +856,7 @@ export class Renderer {
       if (!aimed.tall) Object.assign(aimed, to);
       const ease = 1 - Math.exp(-5 * real);
       for (const k of ['x', 'y', 'tall'] as const) aimed[k] += (to[k] - aimed[k]) * ease;
-      return cam.closeup({ x: aimed.x, y: aimed.y, z: 17, tall: aimed.tall, pitch: 0.27, yaw: (net === 1 ? 0 : Math.PI) + 0.35 }, dx, dy);
+      return cam.near({ x: aimed.x, y: aimed.y, z: 17, tall: aimed.tall, pitch: 0.27, yaw: (net === 1 ? 0 : Math.PI) + 0.35 }, dx, dy);
     }
     if (shot.kind === 'goal' || shot.kind === 'save') {
       this.front = shot.kind === 'save';
@@ -873,7 +873,7 @@ export class Renderer {
     }
     const ease = 1 - Math.exp(-6 * real);
     for (const k of ['x', 'y', 'tall'] as const) aimed[k] += (to[k] - aimed[k]) * ease;
-    cam.closeup({ x: aimed.x, y: aimed.y, z: 17, tall: aimed.tall, pitch: 0.3, yaw: this.swing + 0.3 - shot.age * 0.12 }, dx, dy);
+    cam.near({ x: aimed.x, y: aimed.y, z: 17, tall: aimed.tall, pitch: 0.3, yaw: this.swing + 0.3 - shot.age * 0.12 }, dx, dy);
   }
 
   /** Whether the end screen has room for the winners beside the results, rather than above them. */
@@ -888,12 +888,12 @@ export class Renderer {
     let name = '';
     if (m && !m.duel && (w.phase === 'lineup' || w.phase === 'drop')) {
       const push = Math.min(1, w.phaseTime / 2) * 4;
-      closeCam.closeup({ x: CENTER_X, y: CENTER_Y, z: 20, tall: 35 - push, pitch: 0.42, yaw: 0.75 });
+      closeCam.near({ x: CENTER_X, y: CENTER_Y, z: 20, tall: 35 - push, pitch: 0.42, yaw: 0.75 });
       name = 'FACE OFF';
     } else if (w.phase === 'goal' && this.goalFlash < 0.7) {
       if (this.hero < 0) this.hero = w.goal.by >= 0 ? w.goal.by : nearest(w, this.scored, puck);
       const at = spots[this.hero]!;
-      closeCam.closeup({ x: at.x, y: at.y, z: 27, tall: 36, pitch: 0.2, yaw: (at.x < CENTER_X ? -1 : 1) * 0.35 });
+      closeCam.near({ x: at.x, y: at.y, z: 27, tall: 36, pitch: 0.2, yaw: (at.x < CENTER_X ? -1 : 1) * 0.35 });
       name = 'GOAL';
     } else return;
     this.shoot(closeCam, r);
@@ -977,7 +977,7 @@ export class Renderer {
       const hand = handOf(this.kits[s.side], i % 3);
       const mood = pose === Pose.Cheer || pose === Pose.Fist || pose === Pose.Hug ? Mood.Shout : !upright ? Mood.Hurt : pose === Pose.Burst || (pose >= Pose.Windup && pose <= Pose.Follow) || pose === Pose.Poke ? Mood.Grit : Mood.Calm;
       // Beside the line of the puck, so that the blade is behind it. Nobody jumps there between poses.
-      const over = pose < Pose.Cheer || (pose >= Pose.Stop && pose <= Pose.Poke) ? hand * CARRY * BODY : 0;
+      const over = pose < Pose.Cheer || (pose >= Pose.Stop && pose <= Pose.Poke) ? hand * CARRY * BODY * bulk : 0;
       set.over += (over - set.over) * (1 - Math.exp(-14 * dt));
       if (Math.abs(over - set.over) < 0.2) set.over = over;
       // Away from the puck, at speed, they let go with the lower hand to swing that arm.
@@ -986,11 +986,11 @@ export class Renderer {
       const gait = back ? Gait.Back : set.cross ? (set.cross * hand < 0 ? Gait.Left : Gait.Right) : free ? Gait.Free : Gait.Both;
       const look = s.facing + set.turn;
       const [x, y] = [p.x + Math.sin(look) * set.over, p.y - Math.cos(look) * set.over];
-      stage.add(figures.skater(pose, gait), s.side, i % 3, x, y, 0, look, { leanX: upright ? lean.x : 0, leanY: upright ? lean.y : 0, size: BODY, mood, hand });
+      stage.add(figures.skater(pose, gait), s.side, i % 3, x, y, 0, look, { leanX: upright ? lean.x : 0, leanY: upright ? lean.y : 0, size: f ? BODY : BODY * bulk, mood, hand });
       const lining = m && !m.duel && m.people[s.side] && (w.phase === 'lineup' || w.phase === 'drop');
-      if (lining && control[s.side] !== i) marks.star(x, y, 19, unit(positionOf(s.side, i) === 'L' ? C.gold : C.red));
+      if (lining && control[s.side] !== i) marks.star(x, y, 19 * bulk, unit(positionOf(s.side, i) === 'L' ? C.gold : C.red));
       if (control[s.side] === i && active(s) && !this.menus && !f) {
-        marks.star(x, y, 19, s.burstWait > 0 ? GREY : unit(s.side ? C.two : C.one));
+        marks.star(x, y, 19 * bulk, s.burstWait > 0 ? GREY : unit(s.side ? C.two : C.one));
         if (s.charge > SHOT.tapTime) this.markAim(s, puck, this.aim[s.side]!);
       }
     });
@@ -999,11 +999,11 @@ export class Renderer {
     w.goalies.forEach((q, i) => {
       const p = guards[i]!;
       const [angle, pose] = this.goaliePose(w, q, p, puck);
-      stage.add(figures.goalie(pose), q.side, 3, p.x, p.y, 0, angle, { size: 1.05 });
-      if (m?.duel && m.people[q.side] && m.duel.side !== q.side && !this.menus && !this.film) marks.star(p.x, p.y, 21, unit(q.side ? C.two : C.one));
+      stage.add(figures.goalie(pose), q.side, 3, p.x, p.y, 0, angle, { size: BODY * bulk });
+      if (m?.duel && m.people[q.side] && m.duel.side !== q.side && !this.menus && !this.film) marks.star(p.x, p.y, 21 * bulk, unit(q.side ? C.two : C.one));
     });
     if (f && at) this.addFight(f, at);
-    else if (w.puck.z < 60) stage.add(figures.puck, 0, 0, puck.x, puck.y, w.puck.z, 0, { size: 1.05 });
+    else if (w.puck.z < 60) stage.add(figures.puck, 0, 0, puck.x, puck.y, w.puck.z, 0, { size: BODY * bulk });
     const lamp = stage.lamp;
     lamp[3] = 0;
     if (dt > 0 && this.place === 'arena' && !this.calm.matches && Math.random() < (this.cheer > 0 ? 0.5 : w.phase === 'lineup' || w.phase === 'drop' ? 0.2 : 0.02)) {
@@ -1107,7 +1107,7 @@ export class Renderer {
   private joy(w: World, s: Skater, index: number): number {
     const hero = w.skaters[w.goal.by];
     if (s === hero) return (w.score[0] + w.score[1]) % 2 && (this.film || w.phaseTime > 0.7) ? Pose.Fist : Pose.Cheer;
-    return hero && hero.side === s.side && Math.hypot(hero.x - s.x, hero.y - s.y) < 32 && index !== w.goal.by ? Pose.Hug : Pose.Cheer;
+    return hero && hero.side === s.side && Math.hypot(hero.x - s.x, hero.y - s.y) < 32 * bulk && index !== w.goal.by ? Pose.Hug : Pose.Cheer;
   }
 
   private goaliePose(w: World, q: Goalie, at: Spot, puck: Spot): [angle: number, pose: number] {
@@ -1120,9 +1120,9 @@ export class Renderer {
     if (q.holding > 0) return [angle, Save.Hold];
     if (q.saving > 0) {
       const wide = (puck.x - at.x) * right;
-      return [angle, Math.abs(wide) < 6 ? Save.Butterfly : wide > 0 ? Save.Right : Save.Left];
+      return [angle, Math.abs(wide) < 6 * bulk ? Save.Butterfly : wide > 0 ? Save.Right : Save.Left];
     }
-    if (q.dive !== 0 || (q.steer === null && Math.abs(q.vx) > 80)) return [angle, q.vx * right > 0 ? Save.Right : Save.Left];
+    if (q.dive !== 0 || (q.steer === null && Math.abs(q.vx) > 80 * bulk)) return [angle, q.vx * right > 0 ? Save.Right : Save.Left];
     // Stands up to rest while the play is at the other end.
     if (Math.abs(puck.y - at.y) > 420 || w.phase === 'break' || w.phase === 'dead' || w.phase === 'over') return [angle, Save.Tall];
     // One step for so much ice covered, not for so much time.
@@ -1135,7 +1135,7 @@ export class Renderer {
     const line = goalLineY(target);
     if (aim === 0 || Math.abs(puck.y - line) > 330 || (puck.y - line) * outward(target) < 4) return;
     const color = unit(plate(this.kits[s.side]));
-    const x = CENTER_X + aim * (NET.halfWidth - 6);
+    const x = CENTER_X + aim * (NET.halfWidth - 6 * bulk);
     const [dx, dy] = [x - puck.x, line - puck.y];
     const far = Math.hypot(dx, dy);
     const turn = Math.atan2(dy, dx);
@@ -1164,7 +1164,7 @@ export class Renderer {
       if ((!mine && !lining) || o.screen === 'title') return;
       const at = spots[i]!;
       const [x, foot] = this.onScreen(at.x, at.y, 0);
-      const y = foot + (13 * this.dot) / this.layout.scale;
+      const y = foot + (13 * bulk * this.dot) / this.layout.scale;
       drawLabel(this.g, numberOf(this.kits[s.side], i % 3) + positionOf(s.side, i), x, y, s.side ? C.two : C.one, this.layout.upright ? 1 : 1.5);
       if (!mine) return;
       this.pointer(at, s.side, m);
@@ -1185,7 +1185,7 @@ export class Renderer {
   /** Arrow over a person's player, or at the edge if they're out of view. */
   private pointer(at: Spot, side: Side, m: Match | null): void {
     const { g, view } = this;
-    const [hx, hy] = this.onScreen(at.x, at.y, 54);
+    const [hx, hy] = this.onScreen(at.x, at.y, 54 * bulk);
     const [, foot] = this.onScreen(at.x, at.y, 0);
     const x = Math.round(clamp(hx, view.x + 10, view.x + view.w - 10));
     let y = Math.round(hy) - 9;
@@ -2460,15 +2460,19 @@ export class Renderer {
   private drawTitle(o: Overlay): void {
     const { g, layout } = this;
     this.dim(0.5);
-    const mid = layout.width / 2;
-    const size = Math.max(3, Math.min(8, Math.floor(layout.width / 60)));
+    const { width, height, inset } = layout;
+    const size = Math.max(3, Math.min(8, Math.floor(width / 60)));
     const menu = (o.menu?.items.length ?? 0) * (this.row + 3);
-    let y = Math.max(layout.inset.top + 10, Math.round((layout.height - size * 16 - 24 - menu - 16) / 2));
-    drawText(g, 'ARCADE', mid, y, C.white, { size, align: 0.5, shadow: C.red });
+    // A phone on its side has no room for the name above the menu, so it goes beside it.
+    const beside = !layout.upright && size * 16 + 24 + menu + 16 > height - inset.top - inset.bottom;
+    const mid = Math.round(width * (beside ? 0.7 : 0.5));
+    const name = Math.round(width * (beside ? 0.27 : 0.5));
+    let y = beside ? Math.round(height / 2 - size * 8 - 2) : Math.max(inset.top + 10, Math.round((height - size * 16 - 24 - menu - 16) / 2));
+    drawText(g, 'ARCADE', name, y, C.white, { size, align: 0.5, shadow: C.red });
     y += size * 8 + 4;
-    drawText(g, 'HOCKEY', mid, y, C.gold, { size, align: 0.5, shadow: C.red });
-    y += size * 8 + 20;
-    if (o.menu) y = this.drawMenu(o.menu, y);
+    drawText(g, 'HOCKEY', name, y, C.gold, { size, align: 0.5, shadow: C.red });
+    y = beside ? Math.max(inset.top + 6, Math.round((height - menu) / 2)) : y + size * 8 + 20;
+    if (o.menu) y = this.drawMenu(o.menu, y, 0, mid);
     if (!o.touch) drawText(g, o.pad ? `STICK TO CHOOSE   ${PADS[o.pad].pick} TO PICK` : 'ARROWS TO CHOOSE   ENTER TO PICK', mid, y + 7, C.white, { align: 0.5, shadow: C.ink });
   }
 

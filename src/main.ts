@@ -8,7 +8,7 @@ import { PLACE_IDS, PLACES } from './data/places';
 import type { Place } from './data/places';
 import { TEAM_IDS, WEARS, wearsFor } from './data/teams';
 import type { TeamId, Wear } from './data/teams';
-import { LOADING, STEP, TWO_PLAYERS } from './data/tuning';
+import { enlarge, LOADING, ON_PHONES, STEP, TWO_PLAYERS } from './data/tuning';
 import type { Level } from './data/tuning';
 import { ACTIONS, canUse, changeKey, Keyboard, keyLabel, PLAYER_KEYS, setKeys } from './input/keyboard';
 import { Gamepads, PADS } from './input/gamepad';
@@ -50,6 +50,9 @@ const files = import.meta.glob<string>('./audio/recorded/*.mp3', { eager: true, 
 const sound = new Sound(Object.fromEntries(Object.entries(files).map(([path, address]) => [path.slice(path.lastIndexOf('/') + 1, -4), address])));
 sound.mode = SOUND_MODES.find((m) => m === load('sound')) ?? 'on';
 const sticks = new Sticks();
+
+// Players are hard to follow on a small screen, so there they are bigger. Before anything else is made.
+if (Math.min(screen.width, screen.height) < 500) enlarge(ON_PHONES);
 
 let mode: Mode = 'demo';
 /** The game that teams are being picked for. */

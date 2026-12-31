@@ -1,7 +1,7 @@
 import { RINK } from '../data/tuning';
 import type { Place } from '../data/places';
 import { CENTER_X, CENTER_Y, clamp, goalLineY, outward } from '../sim/rink';
-import { BOARD_FINE, BOARD_WIDE, buildNet, edge, ICE_ROWS, LEAN, Mesh, RISE, scatter, Stuff, tint } from './arena';
+import { BOARD_FINE, BOARD_WIDE, buildNet, creaseSize, edge, ICE_ROWS, LEAN, Mesh, RISE, scatter, Stuff, tint } from './arena';
 import type { ArenaMeshes, Color, Step, V } from './arena';
 import { rgb } from './figure';
 import { drawText, makeCanvas, textWidth } from './text';
@@ -116,8 +116,9 @@ function brushed(sheet: Sheet, red: Pair, crease: Pair, wander: (x: number, y: n
   for (const side of [0, 1] as const) {
     const line = goalLineY(side);
     const out = outward(side);
-    sheet.fill(CENTER_X - 44, line - 44, CENTER_X + 44, line + 44, crease, (x, y) => (y - line) * out > 0 && Math.hypot(x - CENTER_X, y - line) < 36 + wander(x, y) * 3 && wander(x * 3, y * 3) > 0.32);
-    sheet.fill(CENTER_X - 48, line - 48, CENTER_X + 48, line + 48, red, (x, y) => (y - line) * out > 0 && Math.abs(Math.hypot(x - CENTER_X, y - line) - 37 - wander(x, y) * 3) < 1.5);
+    const [size, far] = [creaseSize(), creaseSize() + 11];
+    sheet.fill(CENTER_X - far, line - far, CENTER_X + far, line + far, crease, (x, y) => (y - line) * out > 0 && Math.hypot(x - CENTER_X, y - line) < size - 1 + wander(x, y) * 3 && wander(x * 3, y * 3) > 0.32);
+    sheet.fill(CENTER_X - far, line - far, CENTER_X + far, line + far, red, (x, y) => (y - line) * out > 0 && Math.abs(Math.hypot(x - CENTER_X, y - line) - size - wander(x, y) * 3) < 1.5);
     sheet.fill(0, line - 5, SIDE, line + 5, red, (x, y) => Math.abs(y - line - (wander(x, line) - 0.5) * 3) < 1.6 && wander(x * 4, y) > 0.2);
   }
 }

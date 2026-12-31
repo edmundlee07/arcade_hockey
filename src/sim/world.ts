@@ -1,4 +1,4 @@
-import { DUEL, GOAL_PAUSE, GOALIE, NET, PUCK, RINK, SHOT, SKATER, STEP, STICK } from '../data/tuning';
+import { bulk, DUEL, GOAL_PAUSE, GOALIE, NET, PUCK, RINK, SHOT, SKATER, STEP, STICK } from '../data/tuning';
 import {
   CENTER_X, CENTER_Y, clamp, collideBoards, collideNet, collideNetBox, crossesGoal, goalLineY,
   outward, touchesMesh,
@@ -438,7 +438,7 @@ function stepGoalie(w: World, g: Goalie, seen: { x: number; y: number }): void {
     g.holding -= STEP;
     g.vx = 0;
     p.x = g.x;
-    p.y = g.y + out * 4;
+    p.y = g.y + out * 4 * bulk;
     p.vx = p.vy = 0;
     if (g.holding <= 0 && clearToMate(w, g)) return;
     if (g.holding <= 0) {

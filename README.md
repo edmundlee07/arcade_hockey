@@ -31,6 +31,8 @@ the odd fight. See [PLAN.md](PLAN.md) for the thinking behind it.
 - Both sets of keys work at once, so use whichever feels better.
 - Pick a team, then its home, away or alternate jersey. The computer's can be changed too,
   to anything that stands out from yours.
+- On phones the players, puck, goalies and nets are 30% bigger on the same rink, so they are easier
+  to follow. Goalies are that much quicker too, so it is about as hard to score.
 - Hold left or right while you shoot to pick a corner.
 - Press shoot while a pass is on its way for a one-timer, the best shot there is.
 - At a face-off, press pass as soon as the puck drops.

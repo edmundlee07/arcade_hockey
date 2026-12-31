@@ -1,4 +1,4 @@
-import { STICK } from '../data/tuning';
+import { bulk, STICK } from '../data/tuning';
 
 /**
  * The bodies of everybody in the arena, built from balls: how they stand,
@@ -444,7 +444,7 @@ export function drawSkater(s: Mold, pose: number, gait: number = Gait.Both): voi
   for (let r = -2.6; r <= 2.6; r += 1.3) s.ball(across(r), 3.7, M.Pants);
   // It hangs loose, to below the hips.
   trunk(s, add(mix(hip, chest, 0.06), 0, 0, 0.5), chest, 2.95, 3.7, 3.7, 3.6, 1, twist);
-  const reach = STICK.reach / BODY;
+  const reach = STICK.reach / BODY / bulk;
   const puck: P3 = [reach, CARRY, 0];
   /** How far down the shaft the lower hand is. */
   let lower = 0.46;

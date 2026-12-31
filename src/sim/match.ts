@@ -1,7 +1,7 @@
 import { thinkAll } from '../ai/players';
 import { kitOf } from '../data/teams';
 import type { TeamId } from '../data/teams';
-import { FIGHT, LEVELS, MATCH, RINK, SKATER, STEP, STRENGTH } from '../data/tuning';
+import { bulk, FIGHT, LEVELS, MATCH, RINK, SKATER, STEP, STRENGTH } from '../data/tuning';
 import type { Level } from '../data/tuning';
 import { CENTER_X, CENTER_Y } from './rink';
 import { stepDuel } from './shootout';
@@ -103,7 +103,9 @@ function lineUp(m: Match, wait: number = MATCH.lineup): void {
       const s = w.skaters[i]!;
       const [x, y] = LINEUP[slot]!;
       s.x = CENTER_X + x;
-      s.y = CENTER_Y + (side === 0 ? y : -y);
+      // The two centres stand a stick apart.
+      const back = slot === 0 ? y * bulk : y;
+      s.y = CENTER_Y + (side === 0 ? back : -back);
       s.lane = 0;
       s.hold = 0;
     });
@@ -374,7 +376,7 @@ function chooseControl(m: Match, players: readonly [Input, Input]): void {
     if (passComing(w, side) && me.out <= 0) continue;
     const distance = (i: number) => (active(w.skaters[i]!) ? 0 : 1000) + Math.hypot(w.skaters[i]!.x - p.x - p.vx * 0.2, w.skaters[i]!.y - p.y - p.vy * 0.2);
     // Close to the puck, button 1 pokes at it instead. Nobody can play from the penalty box.
-    const asked = input.b1 && !me.prevB1 && (distance(now) > 34 || !active(me));
+    const asked = input.b1 && !me.prevB1 && (distance(now) > 34 * bulk || !active(me));
     if (!asked && me.out <= 0) continue;
     // The teammate nearest the puck. If that's already you, the next nearest.
     let nearest = -1;
