@@ -63,6 +63,8 @@ fight, the jerseys and a goal from the playing camera, round and round. There is
 no video in it. Matches between computer players are played out of sight, a few
 thousandths of a second at a time, and the best moments are played again in slow
 motion for close-up cameras (`src/reel.ts`). So every visit has its own reel.
+It also shows a shootout, the pond, the backyard and the cup going up. Those join in
+once their scenery is ready, which is worked on a little at a time in the background.
 It carries on behind the menus. People who asked for less movement see a quiet
 face-off instead.
 
@@ -372,7 +374,7 @@ computer players need no changes, and there is only one game to balance.
    screen shows the controller's buttons, and hits and goals rumble where the
    browser allows it. *Done when someone can go from the opening screen to the end
    of a match without touching the keyboard.*
-7. **Opening reel.** Add the cup, the shootout and both new places to it.
+7. **Opening reel** *(Built)*. Add the cup, the shootout and both new places to it.
 
 The cup is our own design with our own name. The Stanley Cup's name and shape
 belong to the NHL, and this will be public.

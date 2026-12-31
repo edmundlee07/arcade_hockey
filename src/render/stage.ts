@@ -547,6 +547,8 @@ interface Shapes { vao: WebGLVertexArrayObject; count: number }
 /** One of the places outside, on the graphics card. */
 interface Set3D { meshes: Record<keyof ArenaMeshes, Shapes>; ice: WebGLTexture; boards: WebGLTexture; signs: WebGLTexture }
 
+const OUTDOORS: readonly Outdoors[] = ['pond', 'backyard'];
+
 export class Stage {
   /** Turned off if the device can't keep up: shaped shadows, reflections, skate marks and coloured light. */
   fancy = true;
@@ -608,6 +610,7 @@ export class Stage {
     canvas.addEventListener('webglcontextrestored', () => {
       this.build();
       this.lost = true;
+      this.ahead = null;
       delete this.outside.pond;
       delete this.outside.backyard;
       this.dress(this.kits, this.colours!, this.season, this.wanted);
@@ -618,7 +621,7 @@ export class Stage {
 
   /** False while start-up work is still spread over the frames. */
   get settled(): boolean {
-    return !this.works || (!this.chores && this.figures.tidy);
+    return !this.works || (!this.chores && !this.ahead && this.figures.tidy);
   }
 
   /** False if this browser can't draw in 3D. */
@@ -809,16 +812,14 @@ export class Stage {
    */
   dress(kits: readonly [Kit, Kit], colours: readonly [Kit, Kit], season = '', place: Place = 'arena'): void {
     const first = !this.kits;
-    if (season && this.figures.honour() && this.works) {
-      this.gl.bindBuffer(this.gl.ARRAY_BUFFER, this.ballData);
-      this.gl.bufferData(this.gl.ARRAY_BUFFER, this.figures.data, this.gl.STATIC_DRAW);
-    }
+    if (season) this.honour();
     this.kits = kits;
     this.wanted = place;
     if (!this.works) return;
     this.palettes = palettesOf(kits);
     this.picture(paintOutfits(kits), this.pictures.outfits);
     if (place !== 'arena') {
+      this.ahead = null;
       this.chores = this.outside[place] ? null : this.goOutside(place);
       if (!this.chores) this.move(place);
       return;
@@ -837,6 +838,30 @@ export class Stage {
     if (first) this.finish();
   }
 
+  /** Makes the cup and its winners. */
+  private honour(): void {
+    if (!this.figures.honour() || !this.works) return;
+    this.gl.bindBuffer(this.gl.ARRAY_BUFFER, this.ballData);
+    this.gl.bufferData(this.gl.ARRAY_BUFFER, this.figures.data, this.gl.STATIC_DRAW);
+  }
+
+  /** Does a little of the work for everything that might be shown later, when there is nothing more urgent. */
+  prepare(): void {
+    if (!this.works || this.chores || !this.figures.tidy) return;
+    if (!this.ahead) {
+      const place = OUTDOORS.find((p) => !this.outside[p]);
+      if (!place) return this.honour();
+      this.ahead = this.makeOutside(place);
+    }
+    if (this.ahead.next().done) this.ahead = null;
+  }
+  private ahead: Generator<void, void> | null = null;
+
+  /** Whether something can be shown straight away. */
+  has(what: Place | 'cup'): boolean {
+    return what === 'cup' ? !!this.figures.glory : what === 'arena' || !!this.outside[what];
+  }
+
   /** Shows somewhere that is ready, with clean ice. */
   private move(place: Place): void {
     if (place !== this.place) this.resurface();
@@ -844,13 +869,17 @@ export class Stage {
   }
 
   private *goOutside(place: Outdoors): Generator<void, void> {
+    yield* this.makeOutside(place);
+    this.move(place);
+  }
+
+  private *makeOutside(place: Outdoors): Generator<void, void> {
     const made = yield* makeScenery(place);
     yield;
     this.outside[place] = {
       meshes: this.load(made.meshes), ice: this.picture(made.ice, undefined, true),
       boards: this.picture(made.boards, undefined, true), signs: this.picture(made.signs, undefined, true),
     };
-    this.move(place);
   }
 
   /** Does whatever work is left on the place, all in one go. */
@@ -861,7 +890,7 @@ export class Stage {
 
   private *decorate(kits: readonly [Kit, Kit], look: string): Generator<void, void> {
     // Someone flicking through the teams shouldn't have to wait for each crowd.
-    for (let i = 0; i < 8; i++) yield;
+    for (let i = 0; i < 8 && this.place === 'arena'; i++) yield;
     this.move('arena');
     this.picture(paintHome((this.bareIce ??= paintIce()), kits[0], this.season), this.pictures.ice, true);
     yield;

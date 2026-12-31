@@ -111,7 +111,7 @@ let reel: Reel | null = null;
 const CUTS: readonly Sweep[] = ['slant', 'ice'];
 
 function startReel(): void {
-  reel = calm.matches ? null : new Reel(picks[0]);
+  reel = calm.matches ? null : new Reel(picks[0], (kind) => renderer.has(kind));
   if (reel) showShot(reel);
   else overlay.shot = null;
 }
@@ -121,22 +121,26 @@ function showShot(from: Reel): void {
   overlay.shot = shot;
   // The flat ones are drawn over whatever was there.
   if (shot.kind === 'teams' || shot.kind === 'jerseys') return;
-  renderer.setTeams(shot.teams, shot.wears, [from.home, renderer.rinkOf(from.home)]);
+  renderer.setTeams(shot.teams, shot.wears, [from.home, renderer.rinkOf(from.home)], '', shot.place);
   renderer.newShot();
   renderer.remember(m.world);
 }
 
 function runReel(from: Reel, dt: number): void {
   const w = () => from.match.world;
+  const { scene } = from.shot;
+  const lifting = scene && scene.age < LIFTED;
   const said = from.run(dt, () => renderer.remember(w()), () => {
     renderer.skate(w(), from.match.inputs);
     for (const e of w().events) renderer.onEvent(e, w());
   });
+  if (lifting && scene.age >= LIFTED) renderer.cupUp(scene);
   if (said === 'swipe') renderer.wipe(CUTS[from.shot.count % CUTS.length]);
   else if (said === 'cut') {
     from.next(overlay.screen !== 'start');
     showShot(from);
-  } else from.scout(3);
+  } else if (from.scout(3)) renderer.prepare();
+  else if (from.shot.count % 2 === 0) renderer.prepare();
 }
 
 // ------------------------------------------------------------------- menus

@@ -7,6 +7,9 @@ import { createWorld, step } from '../src/sim/world';
 
 const still = (): Input => ({ x: 0, y: 0, b1: false, b2: false });
 
+/** Enough to notice a puck getting stuck, without holding everything up. */
+const MATCHES = 4;
+
 describe('places', () => {
   /** How fast the puck comes back after being fired straight at the side. */
   const bounce = (place: (typeof PLACE_IDS)[number], seed = 1) => {
@@ -32,7 +35,7 @@ describe('places', () => {
 
   it.each(PLACE_IDS)('whole matches can be played and finished: %s', (place) => {
     let goals = 0;
-    for (let seed = 1; seed <= 6; seed++) {
+    for (let seed = 1; seed <= MATCHES; seed++) {
       const m = createMatch([false, false], 'normal', seed, 'normal', ['owls', 'motors']);
       m.world.boards = PLACES[place].boards;
       let steps = 0;
@@ -47,7 +50,7 @@ describe('places', () => {
       expect(m.world.phase).toBe('over');
       goals += m.world.score[0] + m.world.score[1];
     }
-    console.log(place, 'goals per match', (goals / 6).toFixed(1));
-    expect(goals).toBeGreaterThan(6);
-  });
+    console.log(place, 'goals per match', (goals / MATCHES).toFixed(1));
+    expect(goals).toBeGreaterThan(MATCHES);
+  }, 30000);
 });

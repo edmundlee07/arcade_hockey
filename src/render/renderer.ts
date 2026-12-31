@@ -232,6 +232,16 @@ export class Renderer {
     this.stage.finish();
   }
 
+  /** Gets a little more of everything else ready, a bit every frame. */
+  prepare(): void {
+    this.stage.prepare();
+  }
+
+  /** Whether that kind of highlight can be shown without a wait. */
+  has(kind: Kind): boolean {
+    return kind === 'pond' || kind === 'backyard' || kind === 'cup' ? this.stage.has(kind) : true;
+  }
+
   /** What the building is called, or the place, if there isn't one. */
   private get rinkName(): string {
     return PLACES[this.place].at || this.kits[0].rink;
@@ -516,7 +526,7 @@ export class Renderer {
     // The crowd stays lively behind the first screens.
     this.clock += o.screen === 'start' || o.screen === 'loading' || o.scene ? real : dt;
     this.menuClock += real;
-    const { scene } = o;
+    const scene = o.scene ?? o.shot?.scene ?? null;
     const over = o.screen === 'over' || !!scene;
     this.show.calm = this.calm.matches;
     if (o.screen !== this.screen) [this.screen, this.screenAge] = [o.screen, 0];
@@ -826,6 +836,28 @@ export class Renderer {
     const { cam, aimed } = this;
     if (shot.kind === 'teams' || shot.kind === 'jerseys') return;
     if (shot.kind === 'rush') return cam.track(puck.x, puck.y + clamp(w.puck.vy * 0.22, -50, 50), 4.5, dt, dx, dy);
+    if (shot.kind === 'pond' || shot.kind === 'backyard') {
+      // Low and wide, looking up the ice, so there is plenty to see behind the play.
+      this.front = true;
+      const wide = clamp(1.4 / (cam.width / cam.height), 1, 1.9);
+      const to = { x: CENTER_X + (puck.x - CENTER_X) * 0.55, y: puck.y - 26, tall: 128 * wide };
+      if (!aimed.tall) Object.assign(aimed, to);
+      const ease = 1 - Math.exp(-3 * dt);
+      for (const k of ['x', 'y'] as const) aimed[k] += (to[k] - aimed[k]) * ease;
+      return cam.closeup({ x: aimed.x, y: aimed.y, z: 34, tall: aimed.tall - shot.age * 4, pitch: 0.2, yaw: (shot.count % 2 ? 1 : -1) * (0.3 - shot.age * 0.07) }, dx, dy);
+    }
+    if (shot.kind === 'shootout') {
+      // Over the shooter's shoulder, all the way in.
+      this.front = true;
+      const net: Side = shot.side === 0 ? 1 : 0;
+      const line = goalLineY(net);
+      const depth = clamp((puck.y - line) * outward(net), 0, 300);
+      const to = { x: CENTER_X + (puck.x - CENTER_X) * 0.5, y: line + outward(net) * depth * 0.5, tall: (50 + depth * 0.34) * clamp(1.2 / (cam.width / cam.height), 1, 1.5) };
+      if (!aimed.tall) Object.assign(aimed, to);
+      const ease = 1 - Math.exp(-5 * real);
+      for (const k of ['x', 'y', 'tall'] as const) aimed[k] += (to[k] - aimed[k]) * ease;
+      return cam.closeup({ x: aimed.x, y: aimed.y, z: 17, tall: aimed.tall, pitch: 0.27, yaw: (net === 1 ? 0 : Math.PI) + 0.35 }, dx, dy);
+    }
     if (shot.kind === 'goal' || shot.kind === 'save') {
       this.front = shot.kind === 'save';
       return this.follow(w, shot.side, shot.by, puck, real);
@@ -2843,6 +2875,7 @@ const TURNS = [0, 6, 13, 19, 26, 32];
 /** What each highlight is called. */
 const CAPTIONS: Partial<Record<Kind, string>> = {
   goal: 'BIG GOALS', hit: 'HUGE HITS', save: 'WILD SAVES', fight: 'FIGHTS!', rush: 'FAST 3 ON 3', teams: 'SIX TEAMS', jerseys: '18 JERSEYS',
+  pond: 'POND HOCKEY', shootout: 'SHOOTOUTS', backyard: 'BACKYARD RINKS', cup: 'WIN THE CUP',
 };
 /** What each team calls its home, away and alternate sweaters. */
 const NAMES: Record<string, readonly [string, string, string]> = {
