@@ -33,17 +33,17 @@ export interface Grid { across: number; down: number; uv: Float32Array; corners:
 /** Six numbers to a corner: where it is, and which way it faces. */
 export type Surface = Float32Array;
 
-const smooth = (a: number, b: number, x: number): number => {
+export const smooth = (a: number, b: number, x: number): number => {
   const t = Math.max(0, Math.min(1, (x - a) / (b - a)));
   return t * t * (3 - 2 * t);
 };
 /** Joins two shapes, with a soft fillet `k` wide. */
-const join = (a: number, b: number, k: number): number => {
+export const join = (a: number, b: number, k: number): number => {
   const h = Math.max(0, k - Math.abs(a - b)) / k;
   return Math.min(a, b) - h * h * k * 0.25;
 };
 const carve = (a: number, b: number, k: number): number => -join(-a, b, k);
-const egg = (x: number, y: number, z: number, a: number, b: number, c: number): number => {
+export const egg = (x: number, y: number, z: number, a: number, b: number, c: number): number => {
   const p = x / a;
   const q = y / b;
   const s = z / c;
@@ -56,7 +56,7 @@ const egg = (x: number, y: number, z: number, a: number, b: number, c: number): 
 };
 const dist = (x: number, y: number, z: number): number => Math.sqrt(x * x + y * y + z * z);
 /** A bar with round ends, `ra` thick at one and `rb` at the other. */
-const bar = (x: number, y: number, z: number, ax: number, ay: number, az: number, bx: number, by: number, bz: number, ra: number, rb: number): number => {
+export const bar = (x: number, y: number, z: number, ax: number, ay: number, az: number, bx: number, by: number, bz: number, ra: number, rb: number): number => {
   const dx = bx - ax;
   const dy = by - ay;
   const dz = bz - az;
@@ -77,7 +77,7 @@ const MOODS = [
 type Mood = (typeof MOODS)[number];
 
 /** The middle of an eye, and of the ball behind it. */
-const EYE = { f: 2.42, r: 1.27, u: -0.24, size: 0.74 } as const;
+export const EYE = { f: 2.42, r: 1.27, u: -0.24, size: 0.74 } as const;
 const MOUTH = -2.98;
 /** Half the height of the gap between the lids, `x` out from the middle of the eye. A little higher towards the nose. */
 const slit = (x: number, most: number): number => most * Math.sqrt(Math.max(0, 1 - (x / 0.62) ** 2));
@@ -147,7 +147,7 @@ const ROWS: readonly (readonly [level: number, tilt: number])[] = [
 const WIDE = AROUND * 2 + 1;
 const TALL = ROWS.length;
 
-function gridOf(across: number, down: number): Grid {
+export function gridOf(across: number, down: number): Grid {
   const uv = new Float32Array(across * down * 2);
   const corners: number[] = [];
   for (let y = 0; y < down; y++) for (let x = 0; x < across; x++) {
@@ -240,11 +240,11 @@ export const PAINT = { wide: 128, tall: 64 } as const;
 type Dot = (at: P3, n: P3, hollow: number) => readonly number[];
 
 /** Colours a mesh dot by dot, by asking `dot` about the place on it. */
-function wrap(s: Surface, { across, down }: Grid, tall: number, dot: Dot): Uint8ClampedArray {
-  const out = new Uint8ClampedArray(PAINT.wide * tall * 4);
+export function wrap(s: Surface, { across, down }: Grid, tall: number, dot: Dot, wide: number = PAINT.wide): Uint8ClampedArray {
+  const out = new Uint8ClampedArray(wide * tall * 4);
   const [at, n]: [[number, number, number], [number, number, number]] = [[0, 0, 0], [0, 0, 0]];
-  for (let py = 0; py < tall; py++) for (let px = 0; px < PAINT.wide; px++) {
-    const gx = (px / (PAINT.wide - 1)) * (across - 1);
+  for (let py = 0; py < tall; py++) for (let px = 0; px < wide; px++) {
+    const gx = (px / (wide - 1)) * (across - 1);
     const gy = (py / (tall - 1)) * (down - 1);
     const [x, y] = [Math.min(across - 2, Math.floor(gx)), Math.min(down - 2, Math.floor(gy))];
     const [tx, ty] = [gx - x, gy - y];
@@ -258,16 +258,16 @@ function wrap(s: Surface, { across, down }: Grid, tall: number, dot: Dot): Uint8
     const cup = (s[i + 9]! - s[i + 3]!) * (s[i + 6]! - s[i]!) + (s[i + 10]! - s[i + 4]!) * (s[i + 7]! - s[i + 1]!) + (s[i + 11]! - s[i + 5]!) * (s[i + 8]! - s[i + 2]!)
       + (s[j + 3]! - s[i + 3]!) * (s[j]! - s[i]!) + (s[j + 4]! - s[i + 4]!) * (s[j + 1]! - s[i + 1]!) + (s[j + 5]! - s[i + 5]!) * (s[j + 2]! - s[i + 2]!);
     const [red, green, blue, solid = 255] = dot(at, n, Math.max(0, -cup)) as [number, number, number, number?];
-    out.set([red, green, blue, solid], (py * PAINT.wide + px) * 4);
+    out.set([red, green, blue, solid], (py * wide + px) * 4);
   }
   return out;
 }
 
-const mix = (a: readonly number[], b: readonly number[], t: number): readonly number[] => (t <= 0 ? a : t >= 1 ? b : [a[0]! + (b[0]! - a[0]!) * t, a[1]! + (b[1]! - a[1]!) * t, a[2]! + (b[2]! - a[2]!) * t]);
+export const mix = (a: readonly number[], b: readonly number[], t: number): readonly number[] => (t <= 0 ? a : t >= 1 ? b : [a[0]! + (b[0]! - a[0]!) * t, a[1]! + (b[1]! - a[1]!) * t, a[2]! + (b[2]! - a[2]!) * t]);
 
 const painted = new Map<string, Uint8ClampedArray>();
 /** Pictures are only painted once. */
-function kept(key: string, paint: () => Uint8ClampedArray): Uint8ClampedArray {
+export function kept(key: string, paint: () => Uint8ClampedArray): Uint8ClampedArray {
   let made = painted.get(key);
   if (!made) painted.set(key, (made = paint()));
   return made;
@@ -369,6 +369,7 @@ function paintHead(skin: Skin, mood: number): Uint8ClampedArray {
 // ---- Helmets ----
 
 const LIP = 18;
+/** Corners across and down a shell. The last two rows turn in under the rim. */
 const SHELL = { across: 53, down: LIP + 3 } as const;
 export const HELMET = gridOf(SHELL.across, SHELL.down);
 const SHELL_TALL = 64;
@@ -388,8 +389,8 @@ function shell(f: number, r: number, u: number): number {
 }
 
 /** Rays out from the middle of the head find a shell that stops at `edge` all the way round. */
-function castShell(shape: (f: number, r: number, u: number) => number, edgeOf: (a: number) => number): Surface {
-  const { across, down } = SHELL;
+export function castShell(shape: (f: number, r: number, u: number) => number, edgeOf: (a: number) => number, { across, down }: { across: number; down: number } = SHELL): Surface {
+  const rim = down - 3;
   const made = new Float32Array(across * down * 6);
   for (let x = 0; x < across; x++) {
     const turn = (x / (across - 1)) * 2 - 1;
@@ -400,13 +401,13 @@ function castShell(shape: (f: number, r: number, u: number) => number, edgeOf: (
     let last: P3 = [0, 0, 0];
     for (let y = 0; y < down; y++) {
       const i = (y * across + x) * 6;
-      if (y > LIP) {
+      if (y > rim) {
         // Turned in under the rim, where it is dark.
-        const [k, up] = y === LIP + 1 ? [0.93, -0.04] : [0.82, 0.7];
+        const [k, up] = y === rim + 1 ? [0.93, -0.04] : [0.82, 0.7];
         made.set([-0.4 + (last[0] + 0.4) * k, last[1] * k, last[2] + up], i);
         continue;
       }
-      const tilt = Math.PI / 2 + (lowest - Math.PI / 2) * (y / LIP) - (y ? 0 : 1e-3);
+      const tilt = Math.PI / 2 + (lowest - Math.PI / 2) * (y / rim) - (y ? 0 : 1e-3);
       let t = 7;
       for (let n = 0; n < 24; n++) {
         const d = shape(-0.4 + c * Math.cos(tilt) * t, s * Math.cos(tilt) * t, 1.2 + Math.sin(tilt) * t);
@@ -423,104 +424,6 @@ function castShell(shape: (f: number, r: number, u: number) => number, edgeOf: (
 
 let helmet: Surface | null = null;
 export const helmetMesh = (): Surface => (helmet ??= castShell(shell, edgeAt));
-
-/** A goalie's mask: one hard shell from the crown to below the chin, with a brow over the opening. */
-function hood(f: number, r: number, u: number): number {
-  r = Math.abs(r);
-  let d = egg(f + 0.4, r, u - 0.85, 4.35, 3.7, 3.7);
-  d = join(d, egg(f - 1.55, r, u + 2.6, 2.75, 2.5, 2.9), 1.3);
-  d = join(d, bar(f, r, u, 3.75, 0, 1.75, 2.6, 2.4, 1.5, 0.42, 0.42), 0.6);
-  // A ridge over the top, and flares over the ears.
-  d = join(d, bar(f, r, u, 3.1, 0, 3.4, -0.4, 0, 4.24, 0.24, 0.24), 0.6);
-  return join(d, egg(f + 0.2, r - 3.1, u + 0.7, 1.5, 0.85, 1.7), 0.7);
-}
-let mask: Surface | null = null;
-export const maskMesh = (): Surface => (mask ??= castShell(hood, (a) => -5.35 + smooth(0.5, 1.5, a) * 1.9 + smooth(1.7, 2.6, a) * 1.1));
-/** Whether a place on the mask is the opening, or how far outside it: rounded, and narrower at the chin. */
-const opening = (f: number, r: number, u: number): number => {
-  const [x, y] = [Math.abs(r) - 1.45 + Math.max(0, -u - 1.4) * 0.3, Math.abs(u + 0.85) - 1.55];
-  return f < 1 ? 9 : Math.hypot(Math.max(0, x), Math.max(0, y)) + Math.min(0, Math.max(x, y)) - 0.75;
-};
-/** A place on a mask: ahead, out to either side, to the right, up, and how far it is outside the opening. */
-interface Place { f: number; side: number; r: number; u: number; rim: number }
-/** What a goalie had painted: the shell's own colour, the second, the third, or one of their own. */
-type Art = (at: Place, c: { base: readonly number[]; other: readonly number[]; thin: readonly number[] }) => readonly number[];
-const INKY = [18, 18, 24] as const;
-const BONE = [240, 236, 220] as const;
-const wave = (x: number): number => Math.abs((((x % 1) + 1) % 1) - 0.5) * 2;
-/** How far along the top of the head, from the brow to the back. */
-const over = (f: number, u: number): number => Math.atan2(u - 1, f + 0.4) * 4.2;
-/** Flames licking back from the jaw, and a stripe over the top. */
-const flames: Art = ({ f, side, u }, { base, other, thin }) => {
-  const lick = 0.4 - f * 0.55 + wave(f * 0.75) * 1.3;
-  if (side < 0.62 && u > 1.6) return side < 0.42 ? other : thin;
-  return u < lick ? other : u < lick + 0.28 ? thin : base;
-};
-const ART: Record<string, Art> = {
-  // A bandana knotted over the brow, and a skull's grin along the jaw.
-  PRIVATEERS: ({ f, side, r, u }, { base, other, thin }) => {
-    const cloth = 2.35 + side * 0.1 + (f < 0 ? f * 0.28 : 0);
-    if (u > cloth) return u < cloth + 0.28 ? thin : Math.hypot(((r + 20.75) % 1.5) - 0.75, ((over(f, u) + 20) % 1.5) - 0.75) < 0.36 ? thin : other;
-    if (u < -3 && f > 0.2) return Math.abs(u + 4.05) < 0.1 || wave(side * 1.45 + 0.5) < 0.2 ? INKY : BONE;
-    return base;
-  },
-  // The goalie looks out of the dog's mouth.
-  HOUNDS: ({ f, side, r, u, rim }, { base, other, thin }) => {
-    const tooth = wave((Math.atan2(r, u + 0.85) / (Math.PI * 2)) * 18);
-    if (f > 1 && rim < 0.2 + tooth * 0.85) return BONE;
-    if (f > 1 && rim < 1.3) return [168, 20, 40];
-    // Ears laid back, and two hot eyes over the brow.
-    if (f > 0.6 && Math.hypot(side - 1.5, (u - 2.9) * 1.9 - (side - 1.5) * 0.9) < 0.62) return Math.hypot(side - 1.35, u - 2.85) < 0.2 ? INKY : [248, 184, 24];
-    const ear = Math.hypot((f + 0.7) / 1.5, (u - 0.9) / 2.3);
-    return side > 2 && ear < 1 ? (ear > 0.84 ? thin : other) : base;
-  },
-  // Hot-rod flames from the grille, and a chequered flag over the top.
-  MOTORS: (at, c) => (at.side < 1.05 && at.u > 1.75 ? (at.side > 0.9 ? c.thin : (Math.floor(at.r / 0.6 + 40) + Math.floor(over(at.f, at.u) / 0.62 + 40)) & 1 ? INKY : BONE) : at.side < 1.2 && at.u > 1.6 ? c.base : flames(at, c)),
-  // A second pair of eyes, wide open, over a coat of feathers.
-  OWLS: ({ f, side, u }, { base, other, thin }) => {
-    const eye = Math.hypot(side - 1.2, (u - 2.75) * 0.95);
-    if (f > 0.3 && eye < 1.12) return eye < 0.42 ? INKY : eye < 0.8 ? [248, 184, 24] : thin;
-    if (f > 1 && side < 0.5 - (2.5 - u) * 0.42 && u < 2.7) return [240, 140, 32];
-    const row = (u + 12) / 1.3;
-    const curve = row - wave((f + side * 0.4) * 0.62 + (Math.floor(row) & 1) * 0.5) * 0.42;
-    if (u > 1.5 || f > 2.7 - Math.abs(curve - Math.floor(curve) - 0.6) * 2.4) return base;
-    return curve - Math.floor(curve) < 0.24 ? thin : Math.floor(curve) & 1 ? other : base;
-  },
-  // Wings folded back along both sides, and the shimmer of a pigeon's neck under the chin.
-  PIGEONS: ({ f, side, u }, { base, other, thin }) => {
-    if (side < 0.5 && u > 1.6) return side < 0.32 ? other : thin;
-    if (u < -3.3) return u > -3.62 ? thin : u > -4.15 ? [120, 72, 168] : [44, 156, 124];
-    const along = 2.1 - f;
-    const feather = (u + 2.7 + along * 0.32) / 0.92;
-    const long = 5.6 - Math.floor(feather) * 0.35;
-    if (feather < 0 || feather > 5 || along < Math.abs(feather - 2.5) * 0.3 || along > long) return base;
-    const at = feather - Math.floor(feather);
-    return at < 0.2 || along > long - 0.35 ? thin : Math.floor(feather) & 1 ? other : [232, 236, 244];
-  },
-  // Two front teeth under the bars, and a tail laid over the top.
-  BEAVERS: ({ f, side, u }, { base, other, thin }) => {
-    if (f > 1 && side < 1 && u < -3.05 && u > -4.6) return side < 0.09 || side > 0.9 || u < -4.48 ? INKY : BONE;
-    const tail = side - 1.75 - Math.min(0.5, (u - 1.7) * 0.4);
-    if (u > 1.65 && tail < 0) return tail > -0.22 ? thin : Math.abs(((f + side + 20) % 0.95) - 0.47) < 0.12 || Math.abs(((f - side + 20) % 0.95) - 0.47) < 0.12 ? [84, 48, 28] : [140, 88, 48];
-    const tuft = -0.4 + wave(f * 0.62) * 1.5 - f * 0.4;
-    return u < tuft && side > 1.6 ? (u > tuft - 0.3 ? thin : other) : base;
-  },
-};
-export const maskPaint = (color: string, trim: string, third: string, team: string): Uint8ClampedArray => kept(`mask${color}${trim}${third}${team}`, () => {
-  const [base, other, thin] = [rgb(color), rgb(trim), rgb(third)];
-  const lip = (LIP / (SHELL.down - 1)) * (SHELL_TALL - 1);
-  const art = ART[team] ?? flames;
-  let i = 0;
-  return wrap(maskMesh(), HELMET, SHELL_TALL, ([f, r, u], _n, hollow) => {
-    const row = Math.floor(i++ / PAINT.wide);
-    if (row > lip + 0.6) return INKY;
-    const rim = opening(f, r, u);
-    if (rim < 0) return [16, 16, 22, 0];
-    // A dark rubber edge, with the cage screwed on over it.
-    if (rim < 0.16) return INKY;
-    return mix(art({ f, side: Math.abs(r), r, u, rim }, { base, other, thin }), INKY, Math.min(0.35, hollow * 0.6));
-  });
-});
 
 /** The team's colour, the air holes, and the player's number above the brow. */
 function paintHelmet(color: string, trim: string, number: string): Uint8ClampedArray {

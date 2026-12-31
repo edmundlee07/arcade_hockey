@@ -14,21 +14,19 @@ import type { Area } from './weave';
  * painted per player, with the crest, name and numbers sewn on.
  */
 /** The gear's maker, lettered on gloves, shorts, sticks and skates. */
-const MAKER = 'COAST';
-/** How much of the picture either side of the middle is the front of a leg pad, and of a blocker. The rest goes round the edges. */
-export const [PAD_FRONT, BOARD_FRONT] = [0.4, 0.42] as const;
+export const MAKER = 'COAST';
 /** Which of the player's colours, or 0 for whatever the part is made of, and how light: 1 is as it is. */
-type Dot = readonly [m: number, light: number];
-const smooth = (a: number, b: number, x: number): number => {
+export type Dot = readonly [m: number, light: number];
+export const smooth = (a: number, b: number, x: number): number => {
   const t = Math.max(0, Math.min(1, (x - a) / (b - a)));
   return t * t * (3 - 2 * t);
 };
 /** Dark in a line at `at`, `wide` either side. */
-const line = (x: number, at: number, wide: number, much = 0.3): number => 1 - much * Math.max(0, 1 - Math.abs(x - at) / wide);
-const grain = (x: number, y: number): number => Math.abs(Math.sin(x * 12.9898 + y * 78.233) * 43758.5453) % 1;
+export const line = (x: number, at: number, wide: number, much = 0.3): number => 1 - much * Math.max(0, 1 - Math.abs(x - at) / wide);
+export const grain = (x: number, y: number): number => Math.abs(Math.sin(x * 12.9898 + y * 78.233) * 43758.5453) % 1;
 
 /** Words as dots, upright. `squeeze` narrows the letters. */
-function words(text: string, tall: number, squeeze: number, edge = 0): Sheet {
+export function words(text: string, tall: number, squeeze: number, edge = 0): Sheet {
   const unit = tall / 12;
   const sheet = new Sheet(Math.ceil(span(text) * unit * squeeze) + edge * 2 + 1, Math.ceil(tall) + edge * 2 + 1);
   let at = 0;
@@ -45,13 +43,13 @@ let gear: Uint8Array | null = null;
 /** The shared picture: two numbers to a dot, a colour and how light it is (128 is as it is). */
 export function gearPicture(): Uint8Array {
   if (gear) return gear;
-  const out = (gear = new Uint8Array(GEAR * GEAR * 2).fill(128));
+  const out = (gear = new Uint8Array(GEAR.wide * GEAR.tall * 2).fill(128));
   for (let i = 0; i < out.length; i += 2) out[i] = 0;
   /** `x` and `y` are dots within the area. */
   const paint = ({ x: left, y: top, w, h }: Area, dot: (x: number, y: number) => Dot): void => {
     for (let y = 0; y < h; y++) for (let x = 0; x < w; x++) {
       const [m, light] = dot(x, y);
-      const i = ((top + y) * GEAR + left + x) * 2;
+      const i = ((top + y) * GEAR.wide + left + x) * 2;
       out[i] = m;
       out[i + 1] = Math.max(0, Math.min(255, light * 128));
     }
@@ -63,7 +61,7 @@ export function gearPicture(): Uint8Array {
       if (!on) return;
       const [a, b] = [i % sheet.w, Math.floor(i / sheet.w)];
       const [px, py] = turned ? [x + sheet.h - 1 - b, y + a] : [x + a, y + b];
-      out.set([m, 128], ((top + py) * GEAR + left + (px % w)) * 2);
+      out.set([m, 128], ((top + py) * GEAR.wide + left + (px % w)) * 2);
     });
   };
   const G = Gear;
@@ -99,7 +97,7 @@ export function gearPicture(): Uint8Array {
     // The maker's mark on one leg, big enough to read, and a badge on the other.
     if (a === G.shortsRight) sew(a, 'CC', 38, 66, 13, 0.9, M.White);
     else for (const [x, y, w, m] of [[42, 66, 13, M.White], [43, 67, 11, M.Trim], [46, 70, 5, M.White]] as const) {
-      for (let j = 0; j < w + 1; j++) for (let i = Math.max(0, j - w + 4); i < w - Math.max(0, j - w + 4); i++) out.set([m, 128], ((a.y + y + j) * GEAR + a.x + x + i) * 2);
+      for (let j = 0; j < w + 1; j++) for (let i = Math.max(0, j - w + 4); i < w - Math.max(0, j - w + 4); i++) out.set([m, 128], ((a.y + y + j) * GEAR.wide + a.x + x + i) * 2);
     }
   }
 
@@ -140,58 +138,6 @@ export function gearPicture(): Uint8Array {
     sew(G.shaft, '88', x, 222, 8, 1, M.White, true);
   }
 
-  // A goalie's leg pads, one for each leg: a roll down the outside, bars across the knee, and slanted bands of colour.
-  for (const [a, side] of [[G.padRight, 1], [G.padLeft, -1]] as const) {
-    paint(a, (x, y) => {
-      const v = y / (a.h - 1);
-      // From -1 to 1 across the front, `o` being towards the outside of the leg, and beyond that round the edges.
-      const r = (x / (a.w - 1) - 0.5) / PAD_FRONT;
-      const o = -side * r;
-      const breaks = line(v, 0.27, 0.011, 0.5) * line(v, 0.8, 0.011, 0.5);
-      const ends = v < 0.035 || v > 0.965;
-      if (Math.abs(r) > 1.04) return [o > 0 && !ends ? M.Glove : 0, 0.94 * breaks];
-      if (o > 0.72) return [ends ? 0 : M.Glove, line(o, 0.73, 0.05, 0.4) * breaks * (Math.abs(v - 0.27) < 0.006 || Math.abs(v - 0.8) < 0.006 ? 0.7 : 1)];
-      const [high, low] = [v - 0.15 - o * 0.05, v - 0.7 + o * 0.075];
-      const edge = (at: number, from: number, to: number): boolean => at > from && at < to;
-      let m: M | 0 = edge(high, -0.055, 0.035) || edge(low, -0.045, 0.045) ? M.Glove : edge(high, 0.052, 0.068) || edge(low, -0.076, -0.06) || edge(low, 0.06, 0.076) ? M.Third : 0;
-      if (v > 0.845) m = v < 0.86 ? M.Third : v > 0.965 ? 0 : M.Glove;
-      if (o > 0.64) m = ends ? 0 : M.Third;
-      // Each bar over the knee is lit from above.
-      const roll = v > 0.3 && v < 0.48 ? 1.02 - 0.3 * (((v - 0.3) / 0.06) % 1) ** 4 : 1;
-      const seams = v > 0.5 && v < 0.79 ? line(Math.abs(o + 0.14), 0.52, 0.022, 0.24) : 1;
-      const stitch = [0.283, 0.49, 0.787].some((at) => Math.abs(v - at) < 0.004) && x % 3 ? 0.82 : 1;
-      return [m, roll * seams * stitch * breaks];
-    });
-    const wide = words(MAKER, 11, 1.12).w;
-    sew(a, MAKER, Math.round(48 + side * 5 - wide / 2), 85, 11, 1.12, M.Tape);
-  }
-
-  // The face of a blocker: bound at the edge, with the same bands as the pads.
-  paint(G.board, (x, y) => {
-    const [r, v] = [(x / 71 - 0.5) / BOARD_FRONT, y / 103];
-    const edge = Math.min(1 - Math.abs(r), Math.min(v, 1 - v) * 3.6);
-    if (edge < 0.13) return [M.Glove, line(edge, 0.13, 0.05, 0.45)];
-    const at = v - 0.64 + r * 0.2;
-    const band = (from: number, to: number): boolean => at > from && at < to;
-    const m = edge < 0.19 || band(-0.15, -0.115) || band(0.115, 0.15) ? M.Third : band(-0.085, 0.085) ? M.Glove : 0;
-    return [m, (Math.abs(edge - 0.25) < 0.018 && (x + y) % 3 ? 0.84 : 1) * line(v, 0.3, 0.012, 0.22)];
-  });
-  sew(G.board, MAKER, 36 - (words(MAKER, 11, 0.9).w >> 1), 14, 11, 0.9, M.Tape);
-  // The wide part of a goalie's stick, the same on both sides.
-  paint(G.paddle, (x, y) => {
-    const v = y / G.paddle.h;
-    const band = (at: number): boolean => Math.abs(v - at) < 0.012;
-    return [band(0.62) || band(0.9) ? M.Third : v > 0.65 && v < 0.87 ? M.Glove : 0, (1 - 0.04 * (x & 1)) * (v < 0.1 ? 0.94 : 1)];
-  });
-  for (const x of [0, 28]) sew(G.paddle, MAKER, x + 23, 42, 11, 1.25, M.Tape, true);
-  // Black tape from the toe back to the heel.
-  paint(G.bigBlade, (x, y) => {
-    const u = x / G.bigBlade.w;
-    if (u < 0.16) return [0, 1 - (y / 40) * 0.12];
-    const turn = (x + y * 0.2) % 7;
-    return [M.Tape, (turn < 1 ? 0.7 : 1.4 + turn * 0.06) * (1 + (grain(x >> 1, y >> 2) > 0.9 ? 0.7 : 0))];
-  });
-
   // A jacket, shirt and tie. The tie is in the team's colour.
   paint(G.suit, (x, y) => {
     const [d, v] = [Math.abs(x - 63.5), y / 128];
@@ -225,29 +171,29 @@ export function paintGear({ x, y, w, h }: Area, dot: (u: number, v: number) => D
   const out = gearPicture();
   for (let j = 0; j < h; j++) for (let i = 0; i < w; i++) {
     const [m, light] = dot(i / (w - 1), j / (h - 1));
-    out.set([m, Math.max(0, Math.min(255, light * 128))], ((y + j) * GEAR + x + i) * 2);
+    out.set([m, Math.max(0, Math.min(255, light * 128))], ((y + j) * GEAR.wide + x + i) * 2);
   }
 }
 
 /** Smaller copies of the gear picture. Colours can't be mixed, so each dot takes the commonest of four. */
-export function smaller(from: Uint8Array, size: number): Uint8Array {
-  const half = size / 2;
-  const out = new Uint8Array(half * half * 2);
-  for (let y = 0; y < half; y++) for (let x = 0; x < half; x++) {
-    const i = (y * size + x) * 4;
+export function smaller(from: Uint8Array, wide: number): Uint8Array {
+  const [across, down] = [wide / 2, from.length / 4 / wide];
+  const out = new Uint8Array(across * down * 2);
+  for (let y = 0; y < down; y++) for (let x = 0; x < across; x++) {
+    const i = (y * wide + x) * 4;
     let [most, votes, light] = [0, 0, 0];
     for (let a = 0; a < 4; a++) {
-      const m = from[i + (a & 1) * 2 + (a >> 1) * size * 2]!;
+      const m = from[i + (a & 1) * 2 + (a >> 1) * wide * 2]!;
       let [same, sum] = [0, 0];
       for (let b = 0; b < 4; b++) {
-        const at = i + (b & 1) * 2 + (b >> 1) * size * 2;
+        const at = i + (b & 1) * 2 + (b >> 1) * wide * 2;
         if (from[at] !== m) continue;
         same++;
         sum += from[at + 1]!;
       }
       if (same > votes) [most, votes, light] = [m, same, sum / same];
     }
-    out.set([most, light], (y * half + x) * 2);
+    out.set([most, light], (y * across + x) * 2);
   }
   return out;
 }
@@ -330,7 +276,7 @@ function sew(kit: Kit, who: number): HTMLCanvasElement {
     let c = pattern(kit, across(x), downTo(y), back);
     // Clear cloth round the crest and behind the number, so stripes don't run into them.
     const topped = kit.cut === 'yoke' || kit.cut === 'shoulders';
-    if (back ? !topped && Math.abs(x - 63.5) < 50 && y > 13 && y < 91 : Math.hypot(x - 63.5, y - (who === 3 ? 45 : 53)) < (kit.cut === 'yoke' ? 36 : 39)) c = jersey;
+    if (back ? !topped && Math.abs(x - 63.5) < 50 && y > 13 && y < 91 : Math.hypot(x - 63.5, y - (who === 3 ? 49 : 53)) < (kit.cut === 'yoke' ? 36 : 39)) c = jersey;
     lay(x, y + (back ? 128 : 0), c);
   }
   // Sleeves: the shoulders' colour over the top, and stripes from the elbow down.
@@ -366,9 +312,17 @@ function sew(kit: Kit, who: number): HTMLCanvasElement {
   if (who < 2) stitched(who ? 'A' : 'C', kit.cut === 'sash' ? 38 : 89, 7, 14, 0.95, pale ? '#101018' : '#ffffff', kit.cut === 'yoke' ? '' : third === jersey ? '' : third, 0);
   g.putImageData(image, 0, 0);
 
+  // A laced neck, which only shows in front of a goalie's open collar.
+  if (who === 3) {
+    const lace = pale ? '#20222c' : '#f4f4f0';
+    for (let y = 1; y < 15; y++) for (let x = 60; x < 68; x++) lay(x, y, top === jersey ? trim : third);
+    for (let y = 1; y < 15; y++) for (const x of [61 + (y % 5), 66 - (y % 5)]) lay(x, y, lace);
+    for (let y = 14; y < 22; y++) for (const s of [-1, 1]) lay(Math.round(63.5 + s * (1.5 + (y - 14) * 0.5)), y, lace);
+  }
+
   // The crest, with a shadow under the edge of the patch.
   // A goalie's sits higher, clear of the fold in the lap.
-  const crestY = who === 3 ? 15 : 23;
+  const crestY = who === 3 ? 19 : 23;
   const crest = logo(kit, 60, pale ? '#101018' : '#ffffff');
   g.globalAlpha = 0.35;
   g.drawImage(tinted(crest), 64 - crest.width / 2 + 1, crestY + 2);

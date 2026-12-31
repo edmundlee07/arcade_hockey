@@ -6,7 +6,8 @@ import { ACTIONS, canUse, changeKey, keyLabel, PLAYER_KEYS, setKeys } from '../s
 import { Touch } from '../src/input/touch';
 import { kitOf, kitsFor, numberOf, plate, TEAM_IDS, TEAMS, WEARS, wearsFor } from '../src/data/teams';
 import { lookOf } from '../src/render/outfit';
-import { HEAD, headOf, helmetMesh, maskPaint } from '../src/render/head';
+import { HEAD, headOf, helmetMesh } from '../src/render/head';
+import { maskPaint } from '../src/render/mask';
 import { textWidth } from '../src/render/text';
 import { layoutFor } from '../src/render/layout';
 import { describe, expect, it } from 'vitest';
@@ -711,7 +712,7 @@ describe('skating stance', () => {
 
   it('paints every goalie a mask of their own, with a clear view out', () => {
     // The same colours for everybody, so that only the artwork can differ.
-    const masks = TEAM_IDS.map((id) => maskPaint('#203040', '#f8b818', '#f4f4f0', kitOf(id).name));
+    const masks = TEAM_IDS.map((id) => maskPaint('#203040', '#f8b818', '#f4f4f0', kitOf(id).name, '31'));
     expect(new Set(masks.map((m) => m.join())).size).toBe(TEAM_IDS.length);
     for (const mask of masks) {
       let open = 0;

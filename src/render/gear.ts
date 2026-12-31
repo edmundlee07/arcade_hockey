@@ -1,6 +1,6 @@
 import { add, along, cross, M, mix, sub, unit } from './mold';
 import type { P3 } from './mold';
-import { BOARD_FRONT, gearPicture, PAD_FRONT, paintGear } from './fabric';
+import { gearPicture, paintGear } from './fabric';
 import { bent, Gear, read, Shirt, square, Weave } from './weave';
 import type { Area, Body, Ring } from './weave';
 
@@ -12,17 +12,17 @@ import type { Area, Body, Ring } from './weave';
 
 const ORIGIN: P3 = [0, 0, 0];
 const [X, Z]: readonly [P3, P3] = [[1, 0, 0], [0, 0, 1]];
-const less = (v: P3): P3 => [-v[0], -v[1], -v[2]];
+export const less = (v: P3): P3 => [-v[0], -v[1], -v[2]];
 const once = <T>(make: () => T): (() => T) => {
   let made: T | undefined;
   return () => (made ??= make());
 };
-const solid = (draw: (w: Weave) => void): (() => Body) => once(() => {
+export const solid = (draw: (w: Weave) => void): (() => Body) => once(() => {
   const w = new Weave();
   draw(w);
   return w.done([]);
 });
-const hump = (x: number, at: number, wide: number): number => Math.exp(-(((x - at) / wide) ** 2));
+export const hump = (x: number, at: number, wide: number): number => Math.exp(-(((x - at) / wide) ** 2));
 
 // ---- Clothes ----
 
@@ -114,15 +114,15 @@ export function weaveSleeve(w: Weave, root: P3, shoulder: P3, elbow: P3, wrist: 
   w.lining(rings[rows]!, rings[rows]!.up!, Gear.plain);
 }
 
-/** A ribbed collar round the neck, lower in front, with a black undershirt inside it. */
-export function weaveCollar(w: Weave, nape: P3, up: P3, side: P3, ahead: P3, m: M): void {
+/** A ribbed collar round the neck, lower in front, with a black undershirt inside it. `size` makes room for a chest protector. */
+export function weaveCollar(w: Weave, nape: P3, up: P3, side: P3, ahead: P3, m: M, size = 1): void {
   const n = Math.round(28 * w.coarse);
   const spot = (x: number, out: number, high: number): P3 => {
     const a = (x / n) * Math.PI * 2;
     const c = Math.cos(a);
     // Pulled down to a point in front.
     const dip = 0.5 * c + 0.45 * Math.max(0, c) ** 8;
-    return along(nape, [ahead, 0.15 + c * (1.85 + out)], [side, Math.sin(a) * (2.02 + out)], [up, 0.72 - dip + high]);
+    return along(nape, [ahead, 0.15 + c * (1.85 * size + out)], [side, Math.sin(a) * (2.02 * size + out)], [up, 0.72 - dip * size + high]);
   };
   const rows = [[0.32, -0.55], [0.36, -0.2], [0.3, 0.2], [0.08, 0.45], [-0.16, 0.42], [-0.22, 0.05]] as const;
   w.grid(n + 1, rows.length, (x, y) => spot(x, rows[y]![0], rows[y]![1]), m, (x, y) => [Gear.collar, x / n, 1 - y / (rows.length - 1)], true);
@@ -205,7 +205,7 @@ export function weaveSock(w: Weave, thigh: P3, knee: P3, ankle: P3, toe: P3, soc
 
 // ---- Skates ----
 
-const smooth = (a: number, b: number, x: number): number => {
+export const smooth = (a: number, b: number, x: number): number => {
   const t = Math.max(0, Math.min(1, (x - a) / (b - a)));
   return t * t * (3 - 2 * t);
 };
@@ -421,230 +421,8 @@ export function weaveStick(w: Weave, butt: P3, heel: P3, dir: P3, blade: P3, tal
   w.loft([0, 0.35, 0.7, 1].map((t): Ring => ({ at: mix(from, to, t), front: face, up: unit(mix(less(dir), sub(from, to), t)), a: 0.56 + t * 0.3, b: 0.4 - t * 0.18, power: 4 })), { around: 12, m: M.Wood, area: Gear.plain });
 }
 
-// ---- Goalies ----
-
-/** A tall leg pad: a flat front with rolls across the knee, over a rounded back with straps. */
-export function weavePad(w: Weave, top: P3, toe: P3, face: P3, side: number): void {
-  const up = unit(sub(top, toe));
-  const front = square(face, up);
-  const rows = 34;
-  /** Bends out over the toe of the skate, and away from the thigh at the top. */
-  const out = (t: number): number => 0.7 + 1.5 * smooth(0.78, 1, t) + 0.7 * smooth(0.27, 0, t);
-  const rings = Array.from({ length: rows + 1 }, (_, y): Ring => {
-    const t = y / rows;
-    const end = Math.max(0, 1 - t / 0.06) ** 2 + Math.max(0, (t - 0.95) / 0.05) ** 2 * 0.8;
-    return { at: along(mix(top, toe, t), [front, out(t)]), front, up, a: 3.35 - end * 0.75 - 0.25 * smooth(0.25, 0, t) - 0.12 * hump(t, 0.72, 0.15), b: 1.5 - end * 0.6, power: 4.5, v: t };
-  });
-  const shut = (ring: Ring, d: number): Ring => ({ ...ring, at: along(ring.at, [up, d]), a: 1e-3, b: 1e-3 });
-  w.loft([shut(rings[0]!, 0.3), ...rings, shut(rings[rows]!, -0.2)], {
-    around: 48, m: M.Pad, area: side > 0 ? Gear.padRight : Gear.padLeft, spread: faced(0.185, PAD_FRONT),
-    bump: (x, y) => {
-      const t = (y - 1) / rows;
-      // From -1 to 1 across the front, towards the outside of the leg.
-      const o = (-side * (x - 0.5)) / 0.175;
-      if (Math.abs(o) > 1.15 || t < 0.02 || t > 0.98) return 0;
-      const flat = smooth(0.7, 0.55, Math.abs(o + 0.08));
-      const knee = t > 0.3 && t < 0.48 ? 0.42 * flat * Math.abs(Math.sin(((t - 0.3) / 0.06) * Math.PI)) : 0;
-      const breaks = -0.3 * (hump(t, 0.27, 0.02) + hump(t, 0.8, 0.02));
-      const roll = 0.5 * hump(o, 0.88, 0.13) - 0.12 * hump(o, 0.66, 0.06);
-      return knee + breaks + roll + 0.18 * flat * hump(t, 0.63, 0.12);
-    },
-  });
-  // Behind it: a block that the knee lands on, a wing round the calf, and straps.
-  const outside = along(ORIGIN, [cross(front, up), -side]);
-  const block = (t: number, long: number, off: number, back: number, a: number, b: number, m: M): void => {
-    const at = along(mix(top, toe, t), [front, -back], [outside, off]);
-    const ring = (h: number, k: number): Ring => ({ at: along(at, [up, h * long]), front, up, a: a * k, b: b * k, power: 4 });
-    w.loft([ring(0.5, 1e-3), ring(0.5, 0.8), ring(0.42, 1), ring(-0.42, 1), ring(-0.5, 0.8), ring(-0.5, 1e-3)], { around: 16, m, area: Gear.plain });
-  };
-  block(0.4, 3, -2.35, 1.5, 0.75, 1.05, M.Glove);
-  block(0.66, 3.8, 2.7, 1.5, 0.35, 1.3, M.Pad);
-  for (const t of [0.42, 0.6, 0.76]) {
-    const at = along(mix(top, toe, t), [front, -0.6]);
-    w.loft([0.18, -0.18].map((h): Ring => ({ at: along(at, [up, h]), front, up, a: 2.6, b: 2.1, power: 2.4 })), { around: 16, m: M.Tape, area: Gear.plain });
-  }
-}
-
-/** Gives the front of a flat thing more of the picture: `half` is how much of the way round it the front is, either side of the middle. */
-const faced = (half: number, share: number) => (x: number): number => {
-  const d = Math.abs(x - 0.5);
-  return 0.5 + Math.sign(x - 0.5) * (d < half ? (d / half) * share : share + ((d - half) / (0.5 - half)) * (0.5 - share));
-};
-
-const MITT = { around: 40, front: 20, back: 6 } as const;
-/**
- * A catching glove, facing along x with the thumb towards +y: a broad panel over
- * the fingers, a thumb, and between them a deep pocket closed at the top by a
- * laced web.
- */
-const mitt = solid((w) => {
-  const shape = (p: P3): number => {
-    // The back of the hand, the fingers, the thumb, the heel, and the rim of the web.
-    let d = egg(p, [-0.35, -0.2, 0], [1.05, 3.7, 4.1]);
-    d = join(d, egg(p, [0.45, -2.5, 0.3], [1.35, 1.75, 3.9]), 0.7);
-    d = join(d, rod(p, [0.5, 2, -2.6], [0.95, 3.1, 2.4], 1.3, 0.95), 0.7);
-    d = join(d, rod(p, [0.35, -2, -3], [0.4, 2, -3], 1.05, 1.05), 0.8);
-    d = join(d, rod(p, [0.95, 3.1, 2.4], [0.8, 0.9, 4.3], 0.8, 0.62), 0.5);
-    d = join(d, rod(p, [0.8, 0.9, 4.3], [0.6, -2, 3.7], 0.62, 0.9), 0.5);
-    d = join(d, egg(p, [0.1, 0.8, 3], [0.6, 2.2, 1.5]), 0.4);
-    return -join(-d, egg(p, [1.9, 0.75, 0.95], [2.05, 1.75, 2.95]), 0.3);
-  };
-  const { around, front, back } = MITT;
-  const down = front + back;
-  const middle: P3 = [-0.75, 0, 0];
-  // Lines from the middle of the pocket, over the rim and round to the back of the hand, split into equal steps.
-  const fine = 40;
-  const lines = Array.from({ length: around + 1 }, (_, x): P3[] => {
-    const a = (x / around) * Math.PI * 2;
-    let far = 0.1;
-    /** Starts looking just inside the place it found before. */
-    const cast = (b: number): P3 => {
-      const ray: P3 = [Math.cos(b), Math.sin(a) * Math.sin(b), Math.cos(a) * Math.sin(b)];
-      far = Math.max(0.1, far - 0.6);
-      for (let i = 0; i < 60; i++) {
-        const d = shape(along(middle, [ray, far]));
-        far -= d * 0.6;
-        if (Math.abs(d) < 0.01) break;
-      }
-      return along(middle, [ray, far]);
-    };
-    const steps = (from: number, to: number, n: number): P3[] => {
-      const all = Array.from({ length: fine + 1 }, (_, i) => cast(from + ((to - from) * i) / fine));
-      const long = [0];
-      for (let i = 1; i <= fine; i++) long.push(long[i - 1]! + Math.hypot(...sub(all[i]!, all[i - 1]!)));
-      let i = 0;
-      return Array.from({ length: n + 1 }, (_, k) => {
-        const want = (k / n) * long[fine]!;
-        while (i < fine - 1 && long[i + 1]! < want) i++;
-        return mix(all[i]!, all[i + 1]!, (want - long[i]!) / (long[i + 1]! - long[i]! || 1));
-      });
-    };
-    return [...steps(1e-3, 1.72, front), ...steps(1.72, Math.PI - 1e-3, back).slice(1)];
-  });
-  const spots = Array.from({ length: down + 1 }, (_, y) => lines.map((l) => l[y]!));
-  const spot = (x: number, y: number): P3 => {
-    const [i, j] = [Math.min(around - 1, Math.floor(x)), Math.min(down - 1, Math.floor(y))];
-    return mix(mix(spots[j]![i]!, spots[j]![i + 1]!, x - i), mix(spots[j + 1]![i]!, spots[j + 1]![i + 1]!, x - i), y - j);
-  };
-  /** Painted by where on the glove a dot ends up. */
-  const paint = ([f, r, h]: P3): readonly [number, number] => {
-    const deep = Math.hypot((r - 0.75) / 1.75, (h - 0.95) / 2.95);
-    if (f > -0.6 && deep < 0.97) {
-      if (h > 1.5) {
-        // Two straps and a crosspiece, with laces wound over them and the crowd showing through.
-        const [across, high] = [Math.abs(r - 0.75), h - 1.5];
-        const strap = across < 0.42 || Math.abs(high - 1.15) < 0.3;
-        const lace = Math.abs(((high * 1.9 + 9) % 1) - 0.5) < 0.17 && across > 0.42;
-        if (strap) return [across < 0.42 && Math.abs(((high * 2.2 + 9) % 1) - 0.5) < 0.16 ? M.White : M.Glove, 0.92];
-        return lace ? [M.White, 0.9] : [M.Tape, 0.7];
-      }
-      const crease = Math.abs(Math.sin((r - 0.75) * 1.3 + (h + 2) * 1.6)) < 0.12 || Math.abs(Math.sin((r - 0.75) * 1.3 - (h + 2) * 1.6)) < 0.12;
-      return [M.Tape, crease ? 1.05 : 1.75];
-    }
-    // Bound round the pocket, and laced to the binding.
-    if (f > -0.2 && deep < 1.12) return [M.Third, Math.sin(Math.atan2(h - 0.95, r - 0.75) * 34) > 0.45 ? 0.62 : 1];
-    if (f < -0.35) return [0, 0.92];
-    if (r < 0.2 && h > -2.5) {
-      // Fingers: a panel of white between seams.
-      const panel = Math.abs(r + 2.75 + h * 0.05);
-      const seam = Math.abs(((h + 2.5) / 1.55) % 1) < 0.09;
-      if (panel < 0.62 && h < 3 && h > -2.1) return [M.Pad, seam ? 0.76 : 1];
-      if (panel < 0.8 && h < 3.2 && h > -2.3) return [M.Third, 0.95];
-      return [0, seam ? 0.7 : 1];
-    }
-    if (r > 1.6 && h > -2 && h < 2.2) {
-      const panel = Math.abs(r - 2.75 - h * 0.18);
-      return panel < 0.36 ? [M.Pad, 1] : panel < 0.52 ? [M.Third, 0.95] : [0, 1];
-    }
-    return [0, Math.abs(h + 2.4) < 0.1 ? 0.7 : 1];
-  };
-  // Flat pictures of the front and of the back, as if each were pressed open from the middle.
-  paintGear(Gear.mitt, (u, v) => {
-    const far = Math.min(1, Math.hypot(u - 0.5, v - 0.5) * 2);
-    return paint(spot((((Math.atan2(u - 0.5, 0.5 - v) / (Math.PI * 2)) + 1) % 1) * around, far * front));
-  });
-  paintGear(Gear.mittBack, (u) => [0, 0.9 + 0.1 * Math.abs(Math.sin(u * 40))]);
-  const place = (a: Area) => (x: number, y: number): readonly [Area, number, number] => {
-    const [t, k] = [(x / around) * Math.PI * 2, (a === Gear.mitt ? y / front : 1 - y / back) * 0.5];
-    return [a, 0.5 + Math.sin(t) * k, 0.5 - Math.cos(t) * k];
-  };
-  w.grid(around + 1, front + 1, (x, y) => spots[y]![x]!, M.Glove, place(Gear.mitt), true, X);
-  w.grid(around + 1, back + 1, (x, y) => spots[y + front]![x]!, M.Glove, place(Gear.mittBack), true, less(X));
-});
-export function weaveMitt(w: Weave, hand: P3, elbow: P3): void {
-  const out = unit(sub(elbow, hand));
-  // It opens towards the play, and the cuff follows the arm.
-  const face = unit([1, -hand[1] * 0.018, 0.12]);
-  const over = square(Z, face);
-  // Thumb up a little, as if to shake hands.
-  const up = unit(along(over, [cross(over, face), -0.28]));
-  w.stamp(mitt(), hand, face, cross(up, face), up, 1.02);
-  const ring = (d: number, r: number, v: number): Ring => ({ at: along(hand, [out, d]), front: face, up: out, a: r, b: r * 0.92, power: 3.4, v });
-  const rings = [ring(6.6, 3.3, 0), ring(6.1, 3.3, 0.1), ring(4.6, 2.95, 0.5), ring(3.2, 2.6, 0.75), ring(2.1, 1.9, 1)];
-  w.loft(rings, { around: 28, m: M.Glove, area: Gear.cuff });
-  w.lining(rings[0]!, less(out), Gear.plain);
-}
-
-/** A board strapped to the back of the stick hand, bound round the edge and curved forward at the top. */
-export function weaveBlocker(w: Weave, hand: P3, elbow: P3, shaft: P3): void {
-  const face = unit([1, 0.12, 0.1]);
-  const up = square(Z, face);
-  const rows = 18;
-  const rings = Array.from({ length: rows + 1 }, (_, y): Ring => {
-    const t = y / rows;
-    const end = Math.max(0, 1 - t / 0.09) ** 2 + Math.max(0, (t - 0.91) / 0.09) ** 2;
-    return { at: along(hand, [up, 5.1 - t * 9.8], [face, 1.7 + 0.9 * smooth(0.36, 0, t) + 0.25 * smooth(0.7, 1, t)]), front: face, up, a: 2.75 - end * 0.65, b: 0.72 - end * 0.3, power: 5, v: t };
-  });
-  const shut = (ring: Ring): Ring => ({ ...ring, a: 1e-3, b: 1e-3 });
-  w.loft([shut(rings[0]!), ...rings, shut(rings[rows]!)], {
-    around: 40, m: M.Pad, area: Gear.board, spread: faced(0.2, BOARD_FRONT),
-    bump: (x, y) => {
-      const [r, t] = [Math.abs(x - 0.5) / 0.19, (y - 1) / rows];
-      if (r > 1.2) return 0;
-      const edge = Math.min(1 - r, Math.min(t, 1 - t) * 3.6);
-      return 0.26 * hump(edge, 0.05, 0.12) + 0.14 * smooth(0.1, 0.5, edge) - 0.16 * hump(t, 0.3, 0.03);
-    },
-  });
-  // A pad along the inside keeps the fingers safe.
-  const inside = along(hand, [face, 1.1], [cross(up, face), -2.3]);
-  w.bar(along(inside, [up, 1.6]), along(inside, [up, -2.8]), 0.75, 0.75, M.Glove, Gear.plain, { front: face, around: 14, power: 3 });
-  weaveGrip(w, hand, elbow, shaft);
-}
-
-/** A goalie's stick: a shaft, a wide paddle with sloping shoulders, and a tall blade, all in one plane. */
-export function weaveBigStick(w: Weave, butt: P3, top: P3, heel: P3, dir: P3, flat: P3, face: P3): void {
-  const up = less(dir);
-  const ring = (at: P3, a: number, b: number, v: number): Ring => ({ at, front: face, up, a, b, power: 5, v });
-  w.loft([0, 0.25, 0.5, 0.75, 1].map((t) => ring(mix(butt, top, t), 0.62, 0.46, t * 0.5)), { around: 12, m: M.White, area: Gear.shaft });
-  w.bar(along(butt, [dir, -0.7]), butt, 0.8, 0.75, M.White, Gear.plain, { front: face, around: 12 });
-  const [from, to] = [along(top, [dir, -1.2]), along(heel, [dir, 0.5])];
-  const wide = (t: number): number => 0.62 + 0.62 * smooth(0.02, 0.14, t) + 0.16 * smooth(0.8, 1, t);
-  w.loft([0, 0.02, 0.05, 0.08, 0.11, 0.14, 0.35, 0.6, 0.8, 0.9, 1].map((t) => ring(mix(from, to, t), wide(t), 0.46 - t * 0.06, t)), { around: 20, m: M.White, area: Gear.paddle });
-  // The blade: rounded at the heel and the toe, and curved a little.
-  const line = [[-1.3, 0.6, 1.5], [-1.15, 0, 2.1], [-0.8, -0.55, 2.45], [-0.2, -0.85, 2.5], [1, -0.9, 2.3], [2.4, -0.9, 2.1], [3.8, -0.9, 1.95], [5.2, -0.88, 1.85], [6.4, -0.8, 1.75], [7.2, -0.6, 1.55], [7.7, -0.3, 1.2], [7.95, 0.15, 0.75]] as const;
-  w.slab(heel, flat, Z, 0.28, M.White, Gear.bigBlade, line, (t) => -0.018 * Math.max(0, t) ** 2);
-}
-
-/** The bars over a goalie's face, in the directions of the head they belong to. */
-export const CAGE: readonly (readonly P3[])[] = (() => {
-  /** Follows the front of the mask. */
-  const on = (r: number, u: number): P3 => [4.42 - r * r * 0.17 - (u + 0.8) ** 2 * 0.05, r, u];
-  const bars: P3[][] = [];
-  // A frame round the opening, bars over the brow and the mouth, and slanted ones that leave the eyes clear.
-  const frame = [[0, 1.42], [1.35, 1.38], [2.05, 0.9], [2.2, -0.6], [2.02, -1.8], [1.6, -2.75], [0.9, -3.12], [0, -3.18]] as const;
-  for (const side of [-1, 1]) {
-    bars.push(frame.map(([r, u]) => on(r * side, u)));
-    bars.push([on(0.62 * side, 1.4), on(0.62 * side, 0.55), on(0.3 * side, -0.35), on(0.3 * side, -1.25)]);
-    bars.push([on(1.45 * side, 1.35), on(1.45 * side, 0.55), on(2.2 * side, -0.4)]);
-    for (const r of [0.55, 1.3]) bars.push([-1.25, -2.1, -2.95].map((u) => on(r * side * (1 - Math.max(0, -u - 1.6) * 0.12), u)));
-  }
-  for (const [u, wide] of [[0.55, 2.1], [-1.25, 2.12], [-2.1, 1.92]] as const) bars.push([-1, -0.66, -0.33, 0, 0.33, 0.66, 1].map((r) => on(r * wide, u)));
-  return bars;
-})();
-
 /** Makes sure that sculpted things have painted their part of the gear picture. */
 export function paintEverything(): Uint8Array {
   boot();
-  mitt();
   return gearPicture();
 }

@@ -1,7 +1,8 @@
 import { add, along, cross, frame, joint, M, mix, Mold, sub, unit } from './mold';
 import type { Band, P3 } from './mold';
-import { CAGE, weaveBoot, weaveCollar, weaveFist, weaveGrip, weaveCuff, weaveNeck, weaveShorts, weaveSleeve, weaveSock, weaveStick, weaveSweater } from './gear';
+import { weaveBoot, weaveCollar, weaveFist, weaveGrip, weaveCuff, weaveNeck, weaveShorts, weaveSleeve, weaveSock, weaveStick, weaveSweater } from './gear';
 import type { Hoop } from './gear';
+import { weaveCage } from './mask';
 import { Gear } from './weave';
 
 /**
@@ -258,15 +259,18 @@ function hoopsOf(k: Skeleton, low: P3): Hoop[] {
   const tilt = unit(along(side, [up, -dip / 4.35]));
   const over = (u: number, wide: number, deep: number, v: number, f = 0): Hoop => ({ at: along(chest, [up, u], [ahead, f]), across: tilt, wide: wide * pads, deep: deep * pads, v, up });
   const { lap = 0 } = k.hold;
+  // A chest protector is squarer at the shoulders, and thicker, but the hem stays close behind.
+  const bulk = pads > 1.2 ? 1 : 0;
   // Pulled up in front by the thighs of somebody in a crouch.
-  const hem = lap ? unit(add(low, -lap * 0.9, 0, 0)) : undefined;
+  const hem = lap ? unit(add(low, -lap * 0.55, 0, 0)) : undefined;
   const lift = nape - 1.5;
   const down = (t: number, wide: number, deep: number, turned: number, v: number, f = 0): Hoop =>
     ({ at: along(hip, [up, back * t], [ahead, f]), across: unit(mix(hips, side, turned)), wide: wide * pads, deep: deep * pads, v });
   return [
-    over(2.42 + lift, 1.95, 1.8, 0, 0.1), over(2.02 + lift, 2.9, 2.1, 0.05, 0.1), over(1.45 + lift * 0.5, 4.3, 2.42, 0.11, 0.05), over(0.5, 5.35, 2.72, 0.18),
-    down(0.86, 5.6, 3.02, 0.95, 0.27, 0.08), down(0.66, 5.45, 3.12, 0.75, 0.4, 0.05), down(0.42, 5.05, 3.02, 0.4, 0.57), down(0.2, 5.02, 3.08, 0.12, 0.72),
-    { at: add(along(hip, [low, 0.4]), lap * 1.7, 0, 0), across: hips, wide: 5.35 * pads, deep: 3.55 * pads + lap * 1.7, v: 0.86, up: hem }, { at: add(along(hip, [low, -1.9]), lap * 3.6, 0, 0), across: hips, wide: 5.62 * pads, deep: 3.95 * pads + lap * 3.6, v: 1, up: hem },
+    over(2.42 + lift, 1.95, 1.8, 0, 0.1), over(2.02 + lift, 2.9 + bulk * 0.35, 2.1, 0.05, 0.1), over(1.45 + lift * 0.5 + bulk * 0.15, 4.3 + bulk * 0.5, 2.42, 0.11, 0.05), over(0.5, 5.35 + bulk * 0.25, 2.72 + bulk * 0.12, 0.18),
+    down(0.86, 5.6 + bulk * 0.1, 3.02 + bulk * 0.12, 0.95, 0.27, 0.08), down(0.66, 5.45, 3.12 + bulk * 0.1, 0.75, 0.4, 0.05), down(0.42, 5.05, 3.02, 0.4, 0.57), down(0.2, 5.02, 3.08, 0.12, 0.72),
+    { at: add(along(hip, [low, 0.4]), lap * 1.7 + bulk * 0.5, 0, 0), across: hips, wide: 5.35 * pads, deep: 3.55 * pads + lap * 1.7 - bulk * 0.5, v: 0.86, up: hem },
+    { at: add(along(hip, [low, -1.9]), lap * 3.6 + bulk * 0.8, 0, 0), across: hips, wide: 5.5 * pads, deep: 3.95 * pads + lap * 3.4 - bulk * 0.9, v: 1, up: hem },
   ];
 }
 
@@ -313,8 +317,5 @@ export function masked(s: Mold, head: P3, up: P3, k: number): void {
   s.head = frame(head, up, k);
   const [uf, uu] = s.head.up;
   s.heads.push({ at: s.head, wears: 'mask' });
-  for (const bar of CAGE) for (let i = 1; i < bar.length; i++) {
-    const [a, b] = [bar[i - 1]!, bar[i]!].map(([f, r, u]): P3 => add(head, (f * uu + u * uf) * k, r * k, (u * uu - f * uf) * k)) as [P3, P3];
-    s.weave!.bar(a, b, 0.13 * k, 0.13 * k, M.Steel, Gear.plain, { around: 6 });
-  }
+  weaveCage(s.weave!, ([f, r, u]) => add(head, (f * uu + u * uf) * k, r * k, (u * uu - f * uf) * k), k);
 }

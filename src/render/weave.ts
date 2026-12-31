@@ -15,8 +15,8 @@ export interface Body { data: Float32Array; corners: Uint16Array; heads: readonl
 
 /** Part of a picture, in dots. Lettering is turned the right way round again on left-handed players. */
 export interface Area { x: number; y: number; w: number; h: number; text?: true }
-/** Size of the gear picture, and of one player's sweater. */
-export const GEAR = 512;
+/** Size of the gear picture, and of one player's sweater. The bottom half of the gear picture belongs to one team's goalie. */
+export const GEAR = { wide: 512, tall: 1024 } as const;
 export const SHIRT = { wide: 128, tall: 368 } as const;
 
 /** Where everything is on the two pictures. */
@@ -27,8 +27,9 @@ export const Gear = {
   shortsRight: area(128, 128, 96, 96, true), shortsLeft: area(224, 128, 96, 96, true),
   cuff: area(320, 128, 128, 40, true), collar: area(320, 168, 128, 16), roll: area(448, 128, 32, 32), back: area(480, 128, 32, 32),
   boot: area(128, 224, 128, 96), blade: area(256, 224, 96, 40), holder: area(256, 264, 96, 16), shaft: area(480, 224, 32, 256, true),
-  padRight: area(0, 352, 96, 160, true), padLeft: area(368, 224, 96, 160, true), mitt: area(352, 384, 128, 128), mittBack: area(96, 352, 96, 96),
-  board: area(192, 352, 72, 104, true), paddle: area(296, 352, 56, 160), bigBlade: area(256, 280, 96, 40),
+  padRight: area(0, 512, 160, 304), padLeft: area(160, 512, 160, 304), board: area(320, 512, 112, 176), paddle: area(432, 512, 80, 304),
+  bigBlade: area(320, 688, 112, 48), cage: area(320, 736, 32, 32), mitt: area(0, 816, 208, 208), mittBack: area(208, 816, 96, 96),
+  mittCuff: area(208, 912, 160, 112), bigShaft: area(448, 816, 32, 208),
 } as const;
 export const Shirt = { front: area(0, 0, 128, 128), back: area(0, 128, 128, 128), sleeve: area(0, 256, 128, 112) } as const;
 
@@ -124,7 +125,7 @@ export class Weave {
       for (let x = 0; x < across; x++) n.set([0, 1, 2].map((k) => (p[i + k]! - mid[k]!) * way), i + x * 3);
     }
     const first = this.out.length / PER;
-    const size = m === M.Sweater ? [SHIRT.wide, SHIRT.tall] as const : [GEAR, GEAR] as const;
+    const size = m === M.Sweater ? [SHIRT.wide, SHIRT.tall] as const : [GEAR.wide, GEAR.tall] as const;
     for (let y = 0; y < down; y++) for (let x = 0; x < across; x++) {
       const i = (y * across + x) * 3;
       const long = (Math.hypot(n[i]!, n[i + 1]!, n[i + 2]!) || 1) * way;

@@ -15,11 +15,12 @@ import type { Camera } from './camera';
 import { shirtFor, smaller } from './fabric';
 import { CLOTH_TOP, FACE_TOP, Figures, M, markOn, maskOf, MATERIALS, palettesOf, SEAT } from './figure';
 import type { Frame, Shape } from './figure';
-import { paintEverything } from './gear';
-import { HEAD, headOf, headPaint, HELMET, helmetMesh, helmetPaint, maskMesh, maskPaint, PAINT } from './head';
+import { gearFor } from './goalie';
+import { HEAD, headOf, headPaint, HELMET, helmetMesh, helmetPaint, PAINT } from './head';
 import type { Grid, Skin, Surface, Wears } from './head';
 import type { Spot } from './mold';
 import { ATLAS, CELL, CLOTH, FACE, lookOf, Mood, paintOutfits, paintRelief, rowOf, STAFF, STAFF_ROW } from './outfit';
+import { MASK, MASK_CELLS, maskMesh, maskPaint } from './mask';
 import { GEAR, PER, SHIRT } from './weave';
 
 /**
@@ -191,8 +192,10 @@ const CUTS = 512;
 
 /** Heads and helmets on their one picture. Everybody has four faces, and staff come after both teams. */
 const HEADS_WIDE = 8;
-const HEADS_TALL = 8;
+const HEADS_TALL = 11;
 const SHELLS = 48;
+/** Masks have more on them, and take three squares each way. */
+const MASKS = 64;
 
 /** What a pass over the players is for. */
 const Pass = { Solid: 0, Shadow: 1, Mirror: 2 } as const;
@@ -406,6 +409,8 @@ precision highp float;
 uniform sampler2D uPaint;
 /** Which square of the picture is theirs. */
 uniform vec2 uCell;
+/** How many squares wide and tall their part of it is. */
+uniform float uCells;
 uniform mat3 uBack;
 uniform vec3 uTone;
 /** Whether this is skin or a shiny helmet, and whether there is a helmet over it. */
@@ -415,8 +420,8 @@ in vec2 vUv;
 out vec4 color;
 ${PATTERN}
 void main() {
-  vec2 size = vec2(${PAINT.wide}.0, ${PAINT.tall}.0);
-  vec4 paint = texture(uPaint, (uCell + (vUv * (size - 1.0) + 0.5) / size) / vec2(${HEADS_WIDE}.0, ${HEADS_TALL}.0), -0.9);
+  vec2 one = vec2(${PAINT.wide}.0, ${PAINT.tall}.0);
+  vec4 paint = texture(uPaint, (uCell + (vUv * (one * uCells - 1.0) + 0.5) / one) / vec2(${HEADS_WIDE}.0, ${HEADS_TALL}.0), -0.9);
   // Masks have an opening for the face.
   if (uShell && paint.a < 0.5) discard;
   vec3 c = paint.rgb;
@@ -472,7 +477,7 @@ const BODY_FS = `#version 300 es
 precision highp float;
 precision highp int;
 precision mediump sampler2DArray;
-uniform sampler2D uGear;
+uniform sampler2DArray uGear;
 uniform sampler2DArray uShirts;
 uniform vec3 uColors[${MATERIALS}];
 uniform mat3 uBack;
@@ -481,11 +486,12 @@ in vec3 vFace;
 in vec3 vUv;
 flat in int vMat;
 out vec4 color;
+uniform float uSide;
 ${PATTERN}
 void main() {
   vec3 shirt = texture(uShirts, vUv, -0.9).rgb;
   // Each dot of the gear picture may name another colour, and how light it is.
-  vec2 gear = floor(texture(uGear, vUv.xy, -0.8).rg * 255.0 + 0.5);
+  vec2 gear = floor(texture(uGear, vec3(vUv.xy, uSide), -0.8).rg * 255.0 + 0.5);
   int m = gear.x > 0.5 && vMat != ${M.Sweater} ? int(gear.x) : vMat;
   vec3 c = m == ${M.Sweater} ? shirt : min(uColors[m] * gear.y / 128.0, 1.0);
   vec3 n = normalize(vFace);
@@ -1293,11 +1299,11 @@ export class Stage {
   }
 
   /** Makes sure a square of the picture shows this. */
-  private paintCell(cell: number, name: string, paint: () => Uint8ClampedArray): void {
+  private paintCell(cell: number, name: string, paint: () => Uint8ClampedArray, squares = 1): void {
     if (this.cells[cell] === name) return;
     this.cells[cell] = name;
     const { gl } = this;
-    gl.texSubImage2D(gl.TEXTURE_2D, 0, (cell % HEADS_WIDE) * PAINT.wide, Math.floor(cell / HEADS_WIDE) * PAINT.tall, PAINT.wide, PAINT.tall, gl.RGBA, gl.UNSIGNED_BYTE, new Uint8Array(paint().buffer));
+    gl.texSubImage2D(gl.TEXTURE_2D, 0, (cell % HEADS_WIDE) * PAINT.wide, Math.floor(cell / HEADS_WIDE) * PAINT.tall, PAINT.wide * squares, PAINT.tall * squares, gl.RGBA, gl.UNSIGNED_BYTE, new Uint8Array(paint().buffer));
     gl.generateMipmap(gl.TEXTURE_2D);
   }
 
@@ -1336,17 +1342,26 @@ export class Stage {
     gl.texParameteri(gl.TEXTURE_2D_ARRAY, gl.TEXTURE_MAG_FILTER, gl.NEAREST);
     gl.texParameteri(gl.TEXTURE_2D_ARRAY, gl.TEXTURE_WRAP_S, gl.CLAMP_TO_EDGE);
     gl.texParameteri(gl.TEXTURE_2D_ARRAY, gl.TEXTURE_WRAP_T, gl.CLAMP_TO_EDGE);
-    gl.bindTexture(gl.TEXTURE_2D, this.pictures.gear);
-    gl.pixelStorei(gl.UNPACK_ALIGNMENT, 1);
-    let dots = paintEverything();
-    for (let level = 0, size: number = GEAR; level < 4; level++, size /= 2) {
-      gl.texImage2D(gl.TEXTURE_2D, level, gl.RG8, size, size, 0, gl.RG, gl.UNSIGNED_BYTE, dots);
-      dots = smaller(dots, size);
+    this.strapped.length = 0;
+    gl.bindTexture(gl.TEXTURE_2D_ARRAY, this.pictures.gear);
+    gl.texStorage3D(gl.TEXTURE_2D_ARRAY, 4, gl.RG8, GEAR.wide, GEAR.tall, 2);
+    gl.texParameteri(gl.TEXTURE_2D_ARRAY, gl.TEXTURE_MIN_FILTER, gl.NEAREST_MIPMAP_NEAREST);
+    gl.texParameteri(gl.TEXTURE_2D_ARRAY, gl.TEXTURE_MAG_FILTER, gl.NEAREST);
+  }
+
+  /** Whose equipment is on each layer of the gear picture. */
+  private readonly strapped: string[] = [];
+  private strapOn(side: 0 | 1): void {
+    const kit = this.kits[side];
+    const name = [kit.name, kit.jersey].join();
+    if (this.strapped[side] === name) return;
+    this.strapped[side] = name;
+    const { gl } = this;
+    let dots = gearFor(kit);
+    for (let level = 0, [w, h] = [GEAR.wide, GEAR.tall] as [number, number]; level < 4; level++, w /= 2, h /= 2) {
+      gl.texSubImage3D(gl.TEXTURE_2D_ARRAY, level, 0, 0, side, w, h, 1, gl.RG, gl.UNSIGNED_BYTE, dots);
+      if (level < 3) dots = smaller(dots, w);
     }
-    gl.pixelStorei(gl.UNPACK_ALIGNMENT, 4);
-    gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_MAX_LEVEL, 3);
-    gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_MIN_FILTER, gl.NEAREST_MIPMAP_NEAREST);
-    gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_MAG_FILTER, gl.NEAREST);
   }
 
   /** The mesh of a pose, made the first time somebody sees it up close. Corners are packed small, as there are many. */
@@ -1420,7 +1435,10 @@ export class Stage {
     gl.uniform1i(p.at('uShirts'), 1);
     gl.uniform3fv(p.at('uTone'), LIGHTING[this.place].tone);
     gl.activeTexture(gl.TEXTURE0);
-    gl.bindTexture(gl.TEXTURE_2D, this.pictures.gear);
+    gl.bindTexture(gl.TEXTURE_2D, null);
+    gl.bindTexture(gl.TEXTURE_2D_ARRAY, this.pictures.gear);
+    this.strapOn(0);
+    this.strapOn(1);
     gl.activeTexture(gl.TEXTURE1);
     gl.bindTexture(gl.TEXTURE_2D, null);
     gl.bindTexture(gl.TEXTURE_2D_ARRAY, this.pictures.shirts);
@@ -1437,6 +1455,7 @@ export class Stage {
       gl.uniform2f(p.at('uLean'), f.leanX, f.leanY);
       gl.uniform1f(p.at('uSize'), f.size);
       gl.uniform1f(p.at('uHand'), f.hand);
+      gl.uniform1f(p.at('uSide'), f.kit % 2);
       gl.uniform1i(p.at('uRow'), row ? 1 : 0);
       gl.uniform1f(p.at('uWho'), (f.kit % 2) * 4 + (row ? 0 : f.who % 4));
       this.facing(cam, cos, sin);
@@ -1446,6 +1465,7 @@ export class Stage {
     }
     gl.bindTexture(gl.TEXTURE_2D_ARRAY, null);
     gl.activeTexture(gl.TEXTURE0);
+    gl.bindTexture(gl.TEXTURE_2D_ARRAY, null);
     gl.bindVertexArray(null);
   }
 
@@ -1475,7 +1495,8 @@ export class Stage {
         const [mesh, cell] = this.headFor(f.kit, who, f.mood, wears);
         gl.uniform4f(p.at('uHead'), at.at[0], at.at[1] * f.hand, at.at[2], at.size);
         gl.uniform2f(p.at('uHeadUp'), ...at.up);
-        const draw = ({ vao, count }: Shapes, from: number, shell: boolean) => {
+        const draw = ({ vao, count }: Shapes, from: number, shell: boolean, squares = 1) => {
+          gl.uniform1f(p.at('uCells'), squares);
           gl.uniform2f(p.at('uCell'), from % HEADS_WIDE, Math.floor(from / HEADS_WIDE));
           gl.uniform1i(p.at('uShell'), shell ? 1 : 0);
           gl.uniform1i(p.at('uUnder'), wears === 'helmet' || wears === 'mask' ? 1 : 0);
@@ -1488,8 +1509,9 @@ export class Stage {
         const shell = SHELLS + f.kit * 4 + who;
         if (wears === 'mask') {
           const colours = maskOf(kit);
-          this.paintCell(shell, `mask${colours.join('')}`, () => maskPaint(...colours));
-          return draw(this.sculpture(maskMesh(), HELMET), shell, true);
+          const mine = MASKS + f.kit * MASK_CELLS;
+          this.paintCell(mine, `mask${colours.join()}`, () => maskPaint(...colours), MASK_CELLS);
+          return draw(this.sculpture(maskMesh(), MASK), mine, true, MASK_CELLS);
         }
         const number = who === 3 && this.relieved === f.kit ? shirtOf(kit, 6) : numberOf(kit, who);
         this.paintCell(shell, kit.helmet + markOn(kit) + number, () => helmetPaint(kit.helmet, markOn(kit), number));

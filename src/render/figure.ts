@@ -2,12 +2,13 @@ import { plate } from '../data/teams';
 import type { Kit } from '../data/teams';
 import { BODY, drawBench, drawChampion, drawCup, drawDog, drawFighter, drawFolk, drawGoalie, drawPuck, drawSkater, drawStaff, drawTable, drawThrown, Gait, Glory, M, MATERIALS, Mold, Pose, Save, SEAT } from './body';
 import type { Frame } from './body';
-import { HEAD, headOf, headPaint, HELMET, helmetMesh, helmetPaint, maskMesh, maskPaint, PAINT } from './head';
+import { HEAD, headOf, headPaint, HELMET, helmetMesh, helmetPaint, PAINT } from './head';
 import type { Grid, Surface } from './head';
 import { lookOf, STAFF, worn } from './outfit';
 import { shirtFor } from './fabric';
-import { paintEverything } from './gear';
+import { gearFor, goalieColours } from './goalie';
 import { withoutHidden } from './hidden';
+import { MASK, MASK_CELLS, maskMesh, maskPaint } from './mask';
 import { rgb } from './palette';
 import { makeCanvas } from './text';
 import { GEAR, PER, SHIRT, Weave } from './weave';
@@ -178,10 +179,11 @@ const SHARED: Colors = {
 
 function colorsOf(kit: Kit, who: number): Colors {
   const { skin, hair } = lookOf(kit, who);
+  const { glove, pad } = who === 3 ? goalieColours(kit) : { glove: kit.gloves, pad: SHARED[M.Pad]! };
   return {
     ...SHARED,
     [M.Jersey]: kit.jersey, [M.Trim]: kit.trim, [M.Pants]: kit.pants, [M.Helmet]: kit.helmet, [M.Third]: kit.third,
-    [M.Skin]: skin, [M.Glove]: kit.gloves, [M.Hair]: hair, [M.Sweater]: kit.jersey, [M.Face]: skin,
+    [M.Skin]: skin, [M.Glove]: glove, [M.Pad]: pad, [M.Hair]: hair, [M.Sweater]: kit.jersey, [M.Face]: skin,
   };
 }
 
@@ -246,7 +248,7 @@ const shirtDots = new WeakMap<HTMLCanvasElement, Uint8ClampedArray>();
 const CARRIED = 6;
 
 export function picture(kit: Kit, { data, corners, heads }: Body, angle: number, fine: number, who = 0): HTMLCanvasElement {
-  const gear = paintEverything();
+  const gear = gearFor(kit);
   const shirt = shirtFor(kit, who);
   let sewn = shirtDots.get(shirt);
   if (!sewn) shirtDots.set(shirt, (sewn = shirt.getContext('2d')!.getImageData(0, 0, SHIRT.wide, SHIRT.tall).data));
@@ -300,7 +302,7 @@ export function picture(kit: Kit, { data, corners, heads }: Body, angle: number,
       mat[i] = m;
       return true;
     }
-    const dot = (Math.floor(v * GEAR) * GEAR + Math.floor(u * GEAR)) * 2;
+    const dot = (Math.floor(v * GEAR.tall) * GEAR.wide + Math.floor(u * GEAR.wide)) * 2;
     const own = gear[dot] || m;
     const shade = gear[dot + 1]! / 128;
     for (let c = 0; c < 3; c++) ink[i * 3 + c] = plain[own]![c]! * shade;
@@ -308,16 +310,16 @@ export function picture(kit: Kit, { data, corners, heads }: Body, angle: number,
     return true;
   });
   /** A head or something over it, which has a picture of its own. */
-  const put = ({ at, up: [uf, uu], size: k }: Frame, mesh: Surface, { corners: tris, uv }: Grid, paint: Uint8ClampedArray, m: M): void => {
-    const tall = paint.length / 4 / PAINT.wide;
+  const put = ({ at, up: [uf, uu], size: k }: Frame, mesh: Surface, { corners: tris, uv }: Grid, paint: Uint8ClampedArray, m: M, wide: number = PAINT.wide): void => {
+    const tall = paint.length / 4 / wide;
     const n = mesh.length / 6;
     const there = new Float32Array(n * CARRIED);
     for (let i = 0; i < n; i++) {
       const [a, r, b, na, nr, nb] = mesh.subarray(i * 6, i * 6 + 6) as unknown as [number, number, number, number, number, number];
-      see(there, i, at[0] + (a * uu + b * uf) * k, at[1] + r * k, at[2] + (b * uu - a * uf) * k, na * uu + nb * uf, nr, nb * uu - na * uf, uv[i * 2]! * (PAINT.wide - 1), uv[i * 2 + 1]! * (tall - 1));
+      see(there, i, at[0] + (a * uu + b * uf) * k, at[1] + r * k, at[2] + (b * uu - a * uf) * k, na * uu + nb * uf, nr, nb * uu - na * uf, uv[i * 2]! * (wide - 1), uv[i * 2 + 1]! * (tall - 1));
     }
     drape(there, tris, (i, u, v) => {
-      const dot = (Math.round(v) * PAINT.wide + Math.round(u)) * 4;
+      const dot = (Math.round(v) * wide + Math.round(u)) * 4;
       if (paint[dot + 3]! < 128) return false;
       for (let c = 0; c < 3; c++) ink[i * 3 + c] = paint[dot + c]!;
       mat[i] = m;
@@ -328,7 +330,7 @@ export function picture(kit: Kit, { data, corners, heads }: Body, angle: number,
   for (const { at, wears } of heads) {
     put(at, headOf(look, 0, wears), HEAD, headPaint(look, 0), M.Face);
     if (wears === 'helmet') put(at, helmetMesh(), HELMET, helmetPaint(kit.helmet, markOn(kit), worn(kit, who)), M.Helmet);
-    if (wears === 'mask') put(at, maskMesh(), HELMET, maskPaint(...maskOf(kit)), M.Helmet);
+    if (wears === 'mask') put(at, maskMesh(), MASK, maskPaint(...maskOf(kit)), M.Helmet, PAINT.wide * MASK_CELLS);
   }
   const [canvas, g] = makeCanvas(side, side);
   const img = g.createImageData(side, side);
@@ -354,8 +356,8 @@ export function picture(kit: Kit, { data, corners, heads }: Body, angle: number,
   return canvas;
 }
 
-/** The colours of a goalie's mask (the shell and two for the artwork), and whose artwork it is. */
-export const maskOf = (kit: Kit): readonly [string, string, string, string] => [kit.helmet, kit.trim === kit.helmet ? kit.third : kit.trim, kit.trim === kit.helmet ? kit.jersey : kit.third, kit.name];
+/** The colours of a goalie's mask (the shell and two for the artwork), whose artwork it is, and the number on the chin. */
+export const maskOf = (kit: Kit): readonly [string, string, string, string, string] => [kit.helmet, kit.trim === kit.helmet ? kit.third : kit.trim, kit.trim === kit.helmet ? kit.jersey : kit.third, kit.name, worn(kit, 3)];
 /** The colour of the number on a helmet: whichever shows up. */
 export const markOn = (kit: Kit): string => [kit.trim, kit.third, '#f4f4f0', '#101014'].find((c) => apart(c, kit.helmet) > 200)!;
 const apart = (a: string, b: string): number => rgb(a).reduce((n, v, i) => n + Math.abs(v - rgb(b)[i]!), 0);

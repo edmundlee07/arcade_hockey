@@ -2,7 +2,8 @@ import { bulk, STICK } from '../data/tuning';
 import { add, along, cross, frame, joint, M, mix, Mold, sub, unit } from './mold';
 import type { P3 } from './mold';
 import { arm, BODY, boot, CARRY, drawStick, fist, GOALIE, leg, legs, masked, noggin, shin, SHAFT, shorts, SHIN, skeleton, SKATER, sleeve, stickAt, stickOnIce, stripes, sweater, THIGH, top } from './player';
-import { weaveBigStick, weaveBlocker, weaveCollar, weaveMitt, weaveNeck, weavePad, weaveShoe, weaveShorts, weaveSleeve, weaveSock, weaveSweater } from './gear';
+import { weaveCollar, weaveNeck, weaveShoe, weaveShorts, weaveSleeve, weaveSock, weaveSweater } from './gear';
+import { weaveBigStick, weaveBlocker, weaveMitt, weavePad } from './goalie';
 import type { Hoop } from './gear';
 import { bent, Gear, square, Weave } from './weave';
 import type { Ring } from './weave';
@@ -349,8 +350,8 @@ function legPad(s: Mold, from: P3, to: P3, side: number): void {
 /** A catching glove: a wide cuff, a deep pocket, and a laced web between thumb and fingers. */
 function trapper(s: Mold, hand: P3, elbow: P3): void {
   if (s.weave) return weaveMitt(s.weave, hand, elbow);
-  s.ball(hand, 3.7, M.Glove);
-  s.ball(add(hand, 1.7, 0.2, 0.4), 2.6, M.Trim);
+  s.ball(hand, 3.7, M.Pad);
+  s.ball(add(hand, 1.7, 0.2, 0.4), 2.6, M.Glove);
 }
 
 /** A flat board on the back of the stick hand. */
@@ -378,9 +379,9 @@ export function drawGoalie(s: Mold, pose: number): void {
 
   for (const side of [-1, 1]) {
     // Crouched with the knees in, or down with the pads flat along the ice.
-    let knee: P3 = tall ? [2.8, side * 4.6, 12.4] : [4.2, side * (5.2 + step), 11.9];
-    let foot: P3 = tall ? [0.4, side * 5.9, 3] : [2, side * (9 + step * 1.7), 3];
-    const turn = side * 0.25;
+    let knee: P3 = tall ? [2.8, side * 4.6, 12.4] : [4.2, side * (5.8 + step), 11.6];
+    let foot: P3 = tall ? [0.4, side * 5.9, 3] : [2, side * (10.6 + step * 1.6), 3];
+    const turn = side * 0.3;
     const flat = kneeling || !!reach;
     if (reach === side) {
       knee = [4, side * 9, 5.6];
@@ -400,7 +401,7 @@ export function drawGoalie(s: Mold, pose: number): void {
     else boot(s, foot, [Math.cos(turn), Math.sin(turn), 0], [0, 0, 1]);
     // Pads come up over the knee to cover the thigh, and stop just above the ice. Down on the ice they meet in the middle.
     if (flat) legPad(s, along(add(knee, 1.8, 0, 0), [way, reach === side ? -6.4 : -4.3]), add(foot, 2, side * 1.2, 0.4), side);
-    else legPad(s, along(add(knee, tall ? 2.6 : 2, 0, 0), [way, -5.4]), add(foot, 2, 0, -0.2), side);
+    else legPad(s, along(add(knee, tall ? 2.6 : 2, 0, 0), [way, -6]), add(foot, 2.2, side * 0.2, -1), side);
   }
 
   for (let r = -2.8; r <= 2.8; r += 1.4) s.weave ? s.ball(add(hip, 0.8, r * 0.8, -1.8), 2.9, M.Pants) : s.ball(add(hip, 0, r, 0), 3.7, M.Pants);
@@ -424,10 +425,10 @@ export function drawGoalie(s: Mold, pose: number): void {
   const { head, nape, build: { head: size } } = k;
   const way: P3 = sad ? [0.5, 0, 0.87] : [0, 0, 1];
   if (s.weave) {
-    weaveCollar(s.weave, nape, k.up, k.side, k.ahead, M.Trim);
-    // A padded collar keeps pucks off the throat.
-    weaveNeck(s.weave, along(nape, [k.up, -0.6]), add(head, -0.7, 0, -1.1), 1.54, M.Tape);
-    return masked(s, head, way, size * 0.92);
+    weaveCollar(s.weave, nape, k.up, k.side, k.ahead, M.Trim, 1.3);
+    // The chin of the mask hangs over a padded bib.
+    weaveNeck(s.weave, along(nape, [k.up, -0.4]), add(head, -0.7, 0, -1.1), 1.2, M.Tape);
+    return masked(s, head, way, size * 0.9);
   }
   s.limb(along(nape, [k.up, -0.6]), add(head, -0.5, 0, -1), 2, 1.9, M.Skin);
   s.head = frame(head, way, size);
@@ -445,7 +446,7 @@ function goalieStick(s: Mold, butt: P3, hand: P3, heel: P3, dir: P3): void {
   s.limb(top, mix(top, heel, 0.62), 1.15, 1.15, M.White);
   s.limb(mix(top, heel, 0.64), mix(top, heel, 0.86), 1.25, 1.25, M.Glove);
   s.limb(mix(top, heel, 0.88), heel, 1.2, 1.25, M.White);
-  s.limb(heel, toe, 1.35, 1.25, M.Tape);
+  s.limb(heel, toe, 1.35, 1.25, M.White);
 }
 
 /** How far apart players sit on the bench. */
