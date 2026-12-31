@@ -16,7 +16,7 @@ hidden behind an option.
 | Opponents | Computer. A second player on the same screen is built, but off the menu for now (`TWO_PLAYERS` in `data/tuning.ts`) |
 | Device | Computer first, played entirely on the keyboard. Phones next, so it is built light from the start |
 | Teams on ice | 3 skaters each, plus a goalie |
-| Look | Mid-90s console hockey: pale lavender ice, soft pink lines, thick panelled boards, checkered shadows, stars with sweater numbers, grey score boxes, square pixels. Drawn in real 3D underneath |
+| Look | Mid-90s console hockey: pale lavender ice, soft pink lines, thick panelled boards, checkered shadows, stars with sweater numbers, broadcast graphics in navy, white and red, square pixels. Drawn in real 3D underneath |
 | Camera | Automatic: a television view from high behind the net, looking straight up the ice; moves in for fights, and shows goals and face-offs in a small framed picture |
 | Contact | Big hits and fights, no penalties |
 | Match | Three 1-minute periods, sudden-death overtime |
@@ -381,8 +381,10 @@ computer players need no changes, and there is only one game to balance.
    grudges and get annoyed. Wins for a stand-in player came out where they were before: about 96, 84 and 46 in 100
    on easy, normal and hard.
 9. **Logo and menus** *(Built)*. A drawn logo (`src/render/wordmark.ts`) in place of the game's plain font, and menus
-   on a coach's whiteboard, written in marker on strips of stick tape with a puck beside your pick
-   (`src/render/coach.ts`). Pausing is a timeout.
+   in the style of a hockey broadcast: slanted bars with an icon and a line about each choice, a scores ticker, teams
+   face to face with their numbers between them, and the same look for everything over the ice, from the score box to
+   replays (`src/render/broadcast.ts`, with the lettering in `src/render/lettering.ts`). Picked from the five styles in
+   `drafts/menus`. Pausing is a timeout.
 
 The cup is our own design with our own name. The Stanley Cup's name and shape
 belong to the NHL, and this will be public.

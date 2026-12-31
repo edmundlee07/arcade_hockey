@@ -2,8 +2,10 @@ import { ROLES } from '../data/styles';
 import { plate } from '../data/teams';
 import type { Kit } from '../data/teams';
 import type { Side } from '../sim/types';
-import { rgb } from './figure';
+import { block, shade, slab, strip } from './broadcast';
 import type { Rect } from './layout';
+import { fitting, letter, wideAt } from './lettering';
+import type { Ink } from './lettering';
 import { logo } from './logo';
 import { drawText, textWidth } from './text';
 
@@ -45,28 +47,18 @@ const WHITE = '#ffffff';
 const GOLD = '#f8c030';
 const HOT = '#ff5848';
 const SIDES = [0, 1] as const;
-
-const shade = (hex: string, by: number): string => {
-  const to = by > 0 ? 255 : 0;
-  return `#${rgb(hex).map((v) => Math.round(v + (to - v) * Math.abs(by)).toString(16).padStart(2, '0')).join('')}`;
-};
+/** White letters, and gold ones for whoever has just scored. */
+const PLAIN: Ink = { top: WHITE, low: '#ccd8f8', edge: INK };
+const PROUD: Ink = { top: '#fff0a0', low: '#f8b428', edge: INK };
 
 const fill = (g: G, x: number, y: number, w: number, h: number, color: string): void => {
   g.fillStyle = color;
   g.fillRect(Math.round(x), Math.round(y), Math.round(w), Math.round(h));
 };
 
-/** A glossy block: bright along the top, darker underneath. */
-function slab(g: G, x: number, y: number, w: number, h: number, color: string): void {
-  fill(g, x, y, w, h, color);
-  fill(g, x, y, w, Math.floor(h * 0.42), shade(color, 0.13));
-  fill(g, x, y, w, 1, shade(color, 0.42));
-  fill(g, x, y + h - 2, w, 2, shade(color, -0.35));
-}
-
 /** The same, fading to black towards the right in checkered steps. */
 function fade(g: G, x: number, y: number, w: number, h: number, color: string): void {
-  slab(g, x, y, w, h, color);
+  block(g, x, y, w, h, color);
   const from = Math.round(w * 0.45);
   const step = Math.ceil((w - from) / 5);
   for (let i = 0; i < 5; i++) fill(g, x + from + i * step, y, Math.min(step, w - from - i * step), h, `rgba(8, 8, 12, ${0.14 * (i + 1)})`);
@@ -76,6 +68,13 @@ const badge = (g: G, kit: Kit | null, cx: number, cy: number, size: number): voi
   const img = logo(kit, size);
   g.drawImage(img, Math.round(cx - img.width / 2), Math.round(cy - img.height / 2));
 };
+
+/** A raised line all round a box, and a red one under it. */
+function frame(g: G, { x, y, w, h }: Rect): void {
+  fill(g, x - 2, y - 2, w + 4, h + 5, INK);
+  fill(g, x - 1, y - 1, w + 2, h + 2, '#5c78c0');
+  fill(g, x - 1, y + h + 1, w + 2, 1, '#e01c34');
+}
 
 /** A small arrow beside whoever has the puck. */
 const arrow = (g: G, x: number, y: number): void => {
@@ -111,25 +110,35 @@ function broadcast(g: G, { x, y, w, h }: Rect, s: Scores): void {
   const row = Math.floor((h - top) / 2);
   const [mark, goals, shots, clock] = [42, 26, 28, 60];
   const teams = w - mark - goals - shots - clock;
-  slab(g, x, y, w, top, s.extra ? '#c08c10' : '#1c3c70');
+  frame(g, { x, y, w, h });
+  block(g, x, y, w, top, s.extra ? '#c08c10' : '#1c3c70');
   drawText(g, s.extra ? `${s.kits[s.extra.side].name} 3 ON 2` : s.note, x + 6, y + 3, WHITE, { shadow: INK });
   if (s.extra) drawText(g, s.extra.time, x + w - 6, y + 3, WHITE, { align: 1, shadow: INK });
   else {
-    if (!s.replay) fill(g, x + w - 36, y + 4, 5, 5, '#f03040');
-    drawText(g, s.replay ? 'REPLAY' : 'LIVE', x + w - 6, y + 3, s.replay ? GOLD : WHITE, { align: 1, shadow: INK });
+    const wide = s.replay ? 48 : 43;
+    slab(g, x + w - wide - 3, y, wide, top, s.replay ? '#b87c08' : '#d01c30');
+    if (!s.replay) fill(g, x + w - 38, y + 4, 5, 5, WHITE);
+    drawText(g, s.replay ? 'REPLAY' : 'LIVE', x + w - 6, y + 3, WHITE, { align: 1, shadow: INK });
   }
   const body = y + top;
   fill(g, x, body, w, row * 2, INK);
+  block(g, x, body, mark - 1, row * 2, '#182450');
   badge(g, null, x + mark / 2, body + row, 32);
   for (const side of SIDES) {
     const [at, kit, color] = [body + side * row, s.kits[side], colorOf(s, side)];
     const left = x + mark;
-    slab(g, left, at, teams, row, color);
-    badge(g, kit, left + 13, at + row / 2, 16);
-    drawText(g, kit.short, left + 26, at + 3, WHITE, { size: 2, shadow: INK });
-    if (s.puck === side) arrow(g, left + teams - 8, at + row / 2);
-    slab(g, left + teams, at, goals, row, shade(color, -0.45));
-    drawText(g, String(s.score[side]), left + teams + goals / 2 + 1, at + 3, WHITE, { size: 2, align: 0.5, shadow: INK });
+    block(g, left, at, teams, row, color);
+    // Their second colour down the front, slanted like everything else.
+    slab(g, left, at, 6, row, kit.trim);
+    badge(g, kit, left + 21, at + row / 2, 18);
+    letter(g, kit.short, left + 35, at + 3, 14, PLAIN);
+    if (s.puck === side) {
+      arrow(g, left + teams - 8, at + row / 2);
+      fill(g, left + teams - 19, at + row / 2 - 1, 8, 4, INK);
+      fill(g, left + teams - 18, at + row / 2 - 1, 6, 1, '#98a0b0');
+    }
+    block(g, left + teams, at, goals, row, shade(color, -0.45));
+    letter(g, String(s.score[side]), left + teams + goals / 2, at + 3, 14, s.goal === side ? PROUD : PLAIN, 0.5);
     // A hairline between the rows.
     if (side) fill(g, left, at, teams + goals, 1, INK);
   }
@@ -141,8 +150,14 @@ function broadcast(g: G, { x, y, w, h }: Rect, s: Scores): void {
   drawText(g, 'SOG', mid, body + row - 4, '#a8b0c8', { align: 0.5 });
   drawText(g, String(s.shots[1]), mid, body + row * 2 - 10, WHITE, { align: 0.5 });
   const late = sog + shots;
-  slab(g, late, body, clock, row * 2, NIGHT);
-  drawText(g, s.periodName, late + clock / 2 + 1, body + 6, GOLD, { align: 0.5 });
+  block(g, late, body, clock, row * 2, NIGHT);
+  drawText(g, s.periodName, late + 8, body + 6, GOLD, { shadow: INK });
+  // A light for each period so far.
+  for (let i = 0; i < 3; i++) {
+    fill(g, late + clock - 30 + i * 8, body + 6, 6, 6, INK);
+    fill(g, late + clock - 29 + i * 8, body + 7, 4, 4, i < s.period ? GOLD : '#34406c');
+  }
+  fill(g, late + 6, body + 16, clock - 12, 1, '#34406c');
   drawText(g, s.time, late + clock / 2 + 1, body + 19, s.hot ? HOT : WHITE, { size: 2, align: 0.5, shadow: INK });
 }
 
@@ -151,19 +166,22 @@ function ribbon(g: G, { x, y, w, h }: Rect, s: Scores): void {
   const tall = h - 13;
   const [mark, clock] = [26, 96];
   const each = Math.floor((w - mark - clock) / 2);
+  frame(g, { x, y, w, h });
   fill(g, x, y, w, tall, INK);
+  block(g, x, y, mark - 1, tall, '#182450');
   badge(g, null, x + mark / 2, y + tall / 2, 20);
   for (const side of SIDES) {
     const [left, kit] = [x + mark + side * each, s.kits[side]];
-    slab(g, left, y, each - 1, tall, colorOf(s, side));
-    badge(g, kit, left + 13, y + tall / 2, 18);
-    drawText(g, kit.short, left + 26, y + tall / 2 - 7, WHITE, { size: 2, shadow: INK });
+    block(g, left, y, each - 1, tall, colorOf(s, side));
+    slab(g, left, y, 5, tall, kit.trim);
+    badge(g, kit, left + 20, y + tall / 2, 16);
+    letter(g, kit.short, left + 30, y + tall / 2 - 6, fitting(kit.short, 12, each - 64), PLAIN);
     fill(g, left + each - 25, y + 2, 22, tall - 4, WHITE);
     drawText(g, String(s.score[side]), left + each - 13, y + tall / 2 - 7, INK, { size: 2, align: 0.5 });
-    if (s.puck === side) arrow(g, left + each - 31, y + tall / 2);
+    if (s.puck === side) arrow(g, left + each - 30, y + tall / 2);
   }
   const late = x + mark + each * 2;
-  slab(g, late, y, w - mark - each * 2, tall, '#38404c');
+  block(g, late, y, w - mark - each * 2, tall, '#38404c');
   drawText(g, s.periodName, late + 7, y + tall / 2 - 3, GOLD);
   drawText(g, s.time, x + w - 6, y + tall / 2 - 7, s.hot ? HOT : WHITE, { size: 2, align: 1, shadow: INK });
   footnote(g, x, y + tall, w, 13, s, false);
@@ -174,7 +192,8 @@ function corner(g: G, { x, y, w, h }: Rect, s: Scores): void {
   const under = 12;
   const row = Math.floor((h - under) / 2);
   const clock = 56;
-  slab(g, x, y, clock, row, '#3c3c48');
+  frame(g, { x, y, w, h });
+  block(g, x, y, clock, row, '#3c3c48');
   drawText(g, s.periodName, x + clock / 2 + 9, y + row / 2 - 3, WHITE, { align: 0.5, shadow: INK });
   badge(g, null, x + 11, y + row / 2, 14);
   fill(g, x, y + row, clock, row, NIGHT);
@@ -182,9 +201,10 @@ function corner(g: G, { x, y, w, h }: Rect, s: Scores): void {
   for (const side of SIDES) {
     const [at, kit, left] = [y + side * row, s.kits[side], x + clock + 2];
     fade(g, left, at, w - clock - 2, row - (side ? 0 : 1), colorOf(s, side));
-    badge(g, kit, left + 12, at + row / 2, 16);
-    drawText(g, kit.short, left + 25, at + row / 2 - 7, WHITE, { size: 2, shadow: INK });
-    drawText(g, String(s.score[side]), x + w - 14, at + row / 2 - 7, WHITE, { size: 2, align: 0.5, shadow: INK });
+    slab(g, left, at, 4, row - (side ? 0 : 1), kit.trim);
+    badge(g, kit, left + 17, at + row / 2, 16);
+    letter(g, kit.short, left + 27, at + row / 2 - 6, 12, PLAIN);
+    letter(g, String(s.score[side]), x + w - 14, at + row / 2 - 7, 14, s.goal === side ? PROUD : PLAIN, 0.5);
     if (s.puck === side) arrow(g, x + w - 32, at + row / 2);
   }
   fill(g, x + clock, y, 2, row * 2, INK);
@@ -193,7 +213,7 @@ function corner(g: G, { x, y, w, h }: Rect, s: Scores): void {
 
 /** The board that hangs over centre ice: a steel frame and rows of bulbs. */
 function arena(g: G, { x, y, w, h }: Rect, s: Scores): void {
-  slab(g, x, y, w, h, '#58606c');
+  block(g, x, y, w, h, '#58606c');
   for (const bx of [x + 2, x + w - 4]) for (const by of [y + 3, y + h - 5]) fill(g, bx, by, 2, 2, '#c8d0d8');
   fill(g, x + 6, y + 4, w - 12, h - 8, INK);
   /** Lit bulbs over a row of dark ones. */
@@ -205,7 +225,7 @@ function arena(g: G, { x, y, w, h }: Rect, s: Scores): void {
   for (const i of SIDES) {
     const left = x + 6 + (i ? w - 12 - side : 0);
     const kit = s.kits[i];
-    slab(g, left, y + 4, side, 13, colorOf(s, i));
+    block(g, left, y + 4, side, 13, colorOf(s, i));
     const name = textWidth(kit.name) < side - 8 ? kit.name : kit.short;
     drawText(g, name, left + side / 2 + 1, y + 7, WHITE, { align: 0.5, shadow: INK });
     const out = i ? left + side - 16 : left + 16;
@@ -235,45 +255,54 @@ export const CLASSIC = 4;
 /** Who is about to play, along the bottom while everyone lines up. */
 export function lineup(g: G, { x, y, w, h }: Rect, kit: Kit, numbers: readonly string[], out: number): void {
   const wide = w > 560;
-  const head = wide ? 192 : 30;
-  fill(g, x, y - 1, w, 1, INK);
-  fill(g, x, y, w, h, '#242830');
-  fill(g, x, y, w, 1, '#50586c');
-  slab(g, x, y, head, h, plate(kit));
-  badge(g, kit, x + 15, y + h / 2, 18);
+  const head = wide ? 196 : 34;
+  strip(g, y, x + w, h);
+  slab(g, x - 14, y + 3, head + 6, h - 3, plate(kit), '');
+  slab(g, x + head - 8, y + 3, 4, h - 3, kit.trim);
+  badge(g, kit, x + 16, y + h / 2 + 1, wide ? 24 : 18);
   if (wide) {
-    drawText(g, kit.name, x + 30, y + h / 2 - 7, WHITE, { size: 2, shadow: INK });
-    drawText(g, 'ON ICE', x + head - 5, y + h / 2 - 3, WHITE, { align: 1, shadow: INK });
+    drawText(g, 'ON THE ICE', x + 36, y + 6, WHITE, { shadow: INK });
+    letter(g, kit.name, x + 34, y + 16, 13, PLAIN);
   }
   const each = (w - head) / 4;
   kit.players.forEach((name, i) => {
-    const label = `${numbers[i]} ${name}`;
-    const size = wide && textWidth(label, 2) < each - 8 ? 2 : 1;
-    const left = Math.round(x + head + each * i + (each - textWidth(label, size)) / 2);
-    const at = y + Math.round((h - size * 7 - 10) / 2);
-    drawText(g, i < 3 ? ROLES[i]!.name : 'GOALIE', left + 18 * size, at + size * 7 + 3, i === out ? '#505868' : '#98a4bc');
-    drawText(g, numbers[i]!, left, at, i === out ? '#707890' : GOLD, { size });
-    drawText(g, name, left + 18 * size, at, i === out ? '#707890' : WHITE, { size });
-    if (i) fill(g, x + head + each * i, y + 4, 1, h - 8, '#50586c');
+    const left = Math.round(x + head + each * i + (wide ? 14 : 5));
+    const off = i === out;
+    const role = i < 3 ? ROLES[i]!.name : 'GOALIE';
+    if (wide) {
+      letter(g, numbers[i]!, left + 24, y + 9, 17, off ? { top: '#707890' } : PROUD, 1);
+      letter(g, name, left + 32, y + 8, fitting(name, 12, each - 54), off ? { top: '#707890' } : { top: WHITE, low: '#ccd8f8' });
+      drawText(g, role, left + 31, y + 23, off ? '#505868' : '#98a8d4');
+    } else {
+      const at = y + Math.round((h - 17) / 2) + 1;
+      drawText(g, numbers[i]!, left, at, off ? '#707890' : GOLD);
+      drawText(g, name, left + 18, at, off ? '#707890' : WHITE);
+      drawText(g, role, left + 18, at + 10, off ? '#505868' : '#98a8d4');
+    }
+    if (i) slab(g, x + head + each * i - 4, y + 7, 2, h - 12, '#34488c');
   });
 }
 
 /** Along the bottom of a replay: whose goal it was, and how to move on. */
 export function goalBar(g: G, { x, y, w, h }: Rect, kit: Kit, text: string, more: string, skip: string, lit: boolean): void {
   const wide = w > 560;
-  const size = wide ? 2 : 1;
-  const head = textWidth('REPLAY', size) + 22 + size * 6;
-  fill(g, x, y - 1, w, 1, INK);
-  slab(g, x, y, w, h, plate(kit));
-  fill(g, x, y + h - 2, w, 2, kit.trim);
-  slab(g, x, y, head, h, NIGHT);
-  const mid = y + Math.round(h / 2) - 1;
-  if (lit) fill(g, x + 8, mid - size * 3, size * 5, size * 5, '#f03040');
-  drawText(g, 'REPLAY', x + 12 + size * 6, mid - Math.round(size * 3.5), GOLD, { size, shadow: INK });
-  badge(g, kit, x + head + 16, mid, 20);
-  drawText(g, text, x + head + 32, mid - Math.round(size * 3.5), WHITE, { size, shadow: INK });
-  drawText(g, skip, x + w - 8, mid - 3, WHITE, { align: 1, shadow: INK });
+  const tall = wide ? 14 : 10;
+  const head = wide ? 128 : 68;
+  const mid = y + Math.round(h / 2) + 1;
+  strip(g, y, x + w, h);
+  // Their colours, as far as the button to skip.
+  const end = w - textWidth(skip) - 26;
+  slab(g, x + head - 6, y + 3, end - head, h - 3, plate(kit), kit.trim);
+  slab(g, x - 14, y + 3, head + 8, h - 3, '#d01c30');
+  if (lit) fill(g, x + 9, mid - 3, 6, 6, WHITE);
+  if (wide) letter(g, 'REPLAY', x + 24, mid - 7, tall, PLAIN);
+  else drawText(g, 'REPLAY', x + 20, mid - 3, WHITE, { shadow: INK });
+  badge(g, kit, x + head + 21, mid, 22);
+  const from = x + head + 38;
+  const big = fitting(text, tall, x + end - from - 10);
+  letter(g, text, from, mid - big / 2, big, PLAIN);
+  drawText(g, skip, x + w - 10, mid - 3, WHITE, { align: 1, shadow: INK });
   // Who set it up, where there is room for it.
-  const from = x + head + 32 + textWidth(text, size) + 14;
-  if (more && from + textWidth(more) + 14 < x + w - 8 - textWidth(skip)) drawText(g, more, from, mid - 3, WHITE, { shadow: INK });
+  const after = from + wideAt(text, big) + 14;
+  if (more && after + textWidth(more) < x + end - 6) drawText(g, more, after, mid - 3, WHITE, { shadow: INK });
 }
