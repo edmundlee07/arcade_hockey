@@ -27,7 +27,8 @@ export const Gear = {
   shortsRight: area(128, 128, 96, 96, true), shortsLeft: area(224, 128, 96, 96, true),
   cuff: area(320, 128, 128, 40, true), collar: area(320, 168, 128, 16), roll: area(448, 128, 32, 32), back: area(480, 128, 32, 32),
   boot: area(128, 224, 128, 96), blade: area(256, 224, 96, 40), holder: area(256, 264, 96, 16), shaft: area(480, 224, 32, 256, true),
-  pad: area(0, 352, 96, 160, true), mitt: area(96, 352, 96, 96), board: area(192, 352, 72, 104, true), paddle: area(264, 352, 32, 128),
+  padRight: area(0, 352, 96, 160, true), padLeft: area(368, 224, 96, 160, true), mitt: area(352, 384, 128, 128), mittBack: area(96, 352, 96, 96),
+  board: area(192, 352, 72, 104, true), paddle: area(296, 352, 56, 160), bigBlade: area(256, 280, 96, 40),
 } as const;
 export const Shirt = { front: area(0, 0, 128, 128), back: area(0, 128, 128, 128), sleeve: area(0, 256, 128, 112) } as const;
 
@@ -47,6 +48,8 @@ interface Loft {
   behind?: Area;
   /** Pushes the surface in or out: `x` is 0 to 1 round it from the back, and `y` counts rings. */
   bump?: (x: number, y: number) => number;
+  /** Where on the picture a place round it is, if not in proportion. */
+  spread?: (x: number) => number;
 }
 
 const dot = (a: P3, b: P3): number => a[0] * b[0] + a[1] * b[1] + a[2] * b[2];
@@ -136,7 +139,7 @@ export class Weave {
   }
 
   /** A skin stretched over some rings, from the top of the picture to the bottom. */
-  loft(rings: readonly Ring[], { around, m, area, behind, bump }: Loft): void {
+  loft(rings: readonly Ring[], { around, m, area, behind, bump, spread = (x) => x }: Loft): void {
     // A picture in two halves needs a corner exactly at each side.
     const n = Math.max(6, Math.round((around * this.coarse) / 4) * 4);
     const usual = rings[rings.length >> 1]!;
@@ -156,7 +159,7 @@ export class Weave {
     });
     const down = (y: number): number => rings[y]!.v ?? y / (rings.length - 1);
     if (!behind) {
-      this.grid(n + 1, rings.length, (x, y) => spots[y]![x]!, m, (x, y) => [area, x / n, down(y)], true);
+      this.grid(n + 1, rings.length, (x, y) => spots[y]![x]!, m, (x, y) => [area, spread(x / n), down(y)], true);
       return;
     }
     // One whole tube, so that its light is smooth across the sides, with a picture for each half.

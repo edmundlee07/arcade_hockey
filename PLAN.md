@@ -192,7 +192,8 @@ It plays back recorded positions, so it never affects the match.
 
 Every player has their own face, hair and skin, with four expressions: calm, shouting,
 gritted teeth and hurt. Sweaters carry the team's crest, a name bar and a number, and each
-team has its own cut. Goalies wear painted masks. Faces and sweaters are painted by code
+team has its own cut. Goalies wear masks with artwork of their own team, tall pads with knee rolls, a glove
+with a laced web, a blocker and a taped stick. Faces and sweaters are painted by code
 onto one picture and wrapped round the players. Each player is built twice: plainly for
 the high playing view, and in detail for close-ups.
 

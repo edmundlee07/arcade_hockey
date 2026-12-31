@@ -2,7 +2,7 @@ import { bulk, STICK } from '../data/tuning';
 import { add, along, cross, frame, joint, M, mix, Mold, sub, unit } from './mold';
 import type { P3 } from './mold';
 import { arm, BODY, boot, CARRY, drawStick, fist, GOALIE, leg, legs, masked, noggin, shin, SHAFT, shorts, SHIN, skeleton, SKATER, sleeve, stickAt, stickOnIce, stripes, sweater, THIGH, top } from './player';
-import { weaveBigStick, weaveBlocker, weaveCollar, weaveMitt, weaveNeck, weavePad, weaveShoe, weaveSleeve, weaveSock, weaveSweater } from './gear';
+import { weaveBigStick, weaveBlocker, weaveCollar, weaveMitt, weaveNeck, weavePad, weaveShoe, weaveShorts, weaveSleeve, weaveSock, weaveSweater } from './gear';
 import type { Hoop } from './gear';
 import { bent, Gear, square, Weave } from './weave';
 import type { Ring } from './weave';
@@ -336,14 +336,14 @@ export function drawFighter(s: Mold, pose: number): void {
 }
 
 /** A tall, flat leg pad from `top` to `toe`, always facing forward. */
-function legPad(s: Mold, from: P3, to: P3): void {
+function legPad(s: Mold, from: P3, to: P3, side: number): void {
   // A pad on its side rests on its edge, not halfway into the ice.
   const edge = (s.weave ? 3.5 : 4.5) * Math.abs(unit(cross(unit(sub(to, from)), [1, 0, 0]))[2]);
   const [top, toe] = [from, to].map((p): P3 => [p[0], p[1], Math.max(p[2], edge)]) as [P3, P3];
   const across = unit(cross(unit(sub(toe, top)), [1, 0, 0]));
   const face = cross(across, unit(sub(toe, top)));
-  if (s.weave) return weavePad(s.weave, top, along(toe, [face, 0.3]), face);
-  for (const r of [-1.7, 0, 1.7]) s.limb(along(top, [across, r], [face, 0.8]), along(toe, [across, r], [face, 1.5]), 2.3, 2.3, M.Pad, [0.1, 0.26, M.Trim], [0.74, 0.88, M.Trim]);
+  if (s.weave) return weavePad(s.weave, top, toe, face, side);
+  for (const r of [-1.7, 0, 1.7]) s.limb(along(top, [across, r], [face, 0.8]), along(toe, [across, r], [face, 1.5]), 2.3, 2.3, M.Pad, [0.08, 0.2, M.Glove], [0.66, 0.76, M.Glove], [0.86, 0.96, M.Glove]);
 }
 
 /** A catching glove: a wide cuff, a deep pocket, and a laced web between thumb and fingers. */
@@ -364,60 +364,59 @@ function blocker(s: Mold, hand: P3, elbow: P3, shaft: P3): void {
 const ARM = [7.8, 7.8] as const;
 
 export function drawGoalie(s: Mold, pose: number): void {
-  const down = pose === Save.Butterfly ? 6 : pose === Save.Left || pose === Save.Right ? 4 : pose === Save.Hold || pose === Save.Beaten ? 5 : 0;
   const [raised, slam] = [pose === Save.Raise, pose === Save.Slam];
   const [tall, sad] = [pose === Save.Tall || raised, pose === Save.Beaten];
   const reach = pose === Save.Left ? -1 : pose === Save.Right ? 1 : 0;
-  const step = pose === Save.Shuffle ? 1.5 : 0;
+  const kneeling = pose === Save.Butterfly || pose === Save.Hold || sad;
+  const down = kneeling ? 5.6 : reach ? 5 : 0;
+  const step = pose === Save.Shuffle ? 1.6 : 0;
   // Out of the crouch while the puck is far away, and head down after a goal.
-  const hip: P3 = tall ? [-2.6, 0, 19.4] : [-3.8, reach * 1.5, 17.4 - down];
-  const k = skeleton({ hip, lean: tall ? 0.44 : sad ? 0.95 : slam ? 0.9 : 0.68, way: reach * -0.2, crane: sad ? 1.1 : 0.62 }, GOALIE);
+  const hip: P3 = tall ? [-1.4, 0, 20.4] : [-3.8, reach * 2.6, 17.2 - down - step * 0.3];
+  const k = skeleton({
+    hip, lean: tall ? 0.24 : sad ? 0.8 : slam ? 0.9 : kneeling ? 0.42 : 0.54, way: reach * -0.75, dip: reach * 0.7, crane: sad ? 1.15 : 0.5, lap: tall ? 0.15 : 0.6,
+  }, GOALIE);
 
   for (const side of [-1, 1]) {
     // Crouched with the knees in, or down with the pads flat along the ice.
-    let knee: P3 = [4.2, side * (5 + step), 12.2 - down * 0.4];
-    let foot: P3 = [2.2, side * (8.2 + step * 1.6), 3];
+    let knee: P3 = tall ? [2.8, side * 4.6, 12.4] : [4.2, side * (5.2 + step), 11.9];
+    let foot: P3 = tall ? [0.4, side * 5.9, 3] : [2, side * (9 + step * 1.7), 3];
     const turn = side * 0.25;
-    const kneeling = pose === Save.Butterfly || pose === Save.Hold || sad;
-    const flat = kneeling || reach === side;
-    if (kneeling) {
-      knee = [4, side * 3.2, 4.6];
-      foot = [1.5, side * (pose === Save.Butterfly ? 15 : 12), 3.4];
-    } else if (reach === side) {
-      knee = [4, side * 7, 5.5];
-      foot = [2.4, side * 19, 3.2];
-    } else if (reach) {
-      knee = [4, side * 1.8, 5];
-      foot = [0.5, side * 6.5, 3];
+    const flat = kneeling || !!reach;
+    if (reach === side) {
+      knee = [4, side * 9, 5.6];
+      foot = [2.6, side * 20.5, 3.3];
+    } else if (flat) {
+      knee = [4, side * 4.8, 4.9];
+      foot = [reach ? -0.6 : 1.5, side * (pose === Save.Butterfly ? 16 : 14.6), 3.4];
     }
     const socket = add(hip, 0, side * 3.4, 0);
     if (s.weave) {
-      thighs(s.weave, socket, knee);
+      weaveShorts(s.weave, socket, knee, side, 1.24);
       weaveSock(s.weave, mix(socket, knee, 0.75), knee, flat ? along(foot, [unit(sub(knee, foot)), 2.4]) : add(foot, -1.2, 0, 1.4), [1, 0, 0]);
     } else s.limb(socket, knee, 3.7, 3, M.Pants);
     const way = unit(sub(foot, knee));
     // A leg along the ice has its skate on its side, toes ahead.
     if (flat) boot(s, foot, square([1, 0, -0.1], way), [-way[0], -way[1], -way[2]]);
     else boot(s, foot, [Math.cos(turn), Math.sin(turn), 0], [0, 0, 1]);
-    // Pads stand well clear of the knee, and stop just above the ice.
-    if (flat) legPad(s, along(add(knee, 1.4, 0, 0), [way, -2.5]), add(foot, 1.6, side * 1.2, 0.4));
-    else legPad(s, along(add(knee, 1.4, 0, 0), [way, -4.2]), add(foot, 1.9, 0, 0));
+    // Pads come up over the knee to cover the thigh, and stop just above the ice. Down on the ice they meet in the middle.
+    if (flat) legPad(s, along(add(knee, 1.8, 0, 0), [way, reach === side ? -6.4 : -4.3]), add(foot, 2, side * 1.2, 0.4), side);
+    else legPad(s, along(add(knee, tall ? 2.6 : 2, 0, 0), [way, -5.4]), add(foot, 2, 0, -0.2), side);
   }
 
-  for (let r = -2.8; r <= 2.8; r += 1.4) s.ball(add(hip, 0, r, 0), 3.7, M.Pants);
+  for (let r = -2.8; r <= 2.8; r += 1.4) s.weave ? s.ball(add(hip, 0.8, r * 0.8, -1.8), 2.9, M.Pants) : s.ball(add(hip, 0, r, 0), 3.7, M.Pants);
   sweater(s, k);
   const [left, right] = k.shoulders;
 
   // Catching glove on one hand, blocker and stick on the other. The hand that
   // holds the stick stays at one height, so the blade is always flat on the ice.
-  const mitt: P3 = pose === Save.Left ? [7, -18, 17] : pose === Save.Hold ? [10, -1.5, 13] : sad ? [10, -10.5, 8] : tall ? [7.6, -12, 17] : [9, -12.5, 18 - down * 0.45];
+  const mitt: P3 = pose === Save.Left ? [6.4, -18.6, 19.5] : pose === Save.Hold ? [10.4, -1.5, 13.4] : sad ? [9.6, -8.4, 10.4] : reach ? [9, -9.5, 15.5] : tall ? [7.4, -10.6, 18] : [9, -13, 18.6 - down * 0.4];
   // Over the shoulder, and then flat out onto the ice.
-  const block: P3 = raised ? [3, 11.5, 37] : slam ? [13.5, 6, 11] : pose === Save.Right ? [7, 16.5, 16] : pose === Save.Hold ? [8.5, 8.5, 14] : tall ? [7, 11, 14] : [9, 11.5, 14];
+  const block: P3 = raised ? [3, 11.5, 37] : slam ? [13.5, 6, 11] : pose === Save.Right ? [7, 17.4, 15] : pose === Save.Hold ? [8.5, 8.5, 14] : tall ? [6.6, 10.4, 14] : [9, 11.5, 14];
   const dir = raised ? unit([-0.75, 0.25, 0.7]) : slam ? unit([0.8, -0.3, -0.62]) : unit([0.22, -0.5, -0.95]);
   const heel = along(block, [dir, 15]);
   const catching = joint(left, mitt, ...ARM, [-0.4, -1, -0.5]);
   const blocking = joint(right, block, ...ARM, [-0.6, 1, -0.4]);
-  for (const [i, elbow, hand] of [[0, catching, mitt], [1, blocking, block]] as const) sleeve(s, k, i, elbow, mix(elbow, hand, 0.6));
+  for (const [i, elbow, hand] of [[0, catching, mitt], [1, blocking, block]] as const) sleeve(s, k, i, elbow, mix(elbow, hand, i || !s.weave ? 0.6 : 0.33));
   trapper(s, mitt, catching);
   blocker(s, block, blocking, dir);
   goalieStick(s, along(block, [dir, -9]), block, heel, dir);
@@ -426,7 +425,8 @@ export function drawGoalie(s: Mold, pose: number): void {
   const way: P3 = sad ? [0.5, 0, 0.87] : [0, 0, 1];
   if (s.weave) {
     weaveCollar(s.weave, nape, k.up, k.side, k.ahead, M.Trim);
-    weaveNeck(s.weave, along(nape, [k.up, -0.6]), add(head, -0.5, 0, -1), 1.08, M.Tape);
+    // A padded collar keeps pucks off the throat.
+    weaveNeck(s.weave, along(nape, [k.up, -0.6]), add(head, -0.7, 0, -1.1), 1.54, M.Tape);
     return masked(s, head, way, size * 0.92);
   }
   s.limb(along(nape, [k.up, -0.6]), add(head, -0.5, 0, -1), 2, 1.9, M.Skin);
@@ -435,22 +435,16 @@ export function drawGoalie(s: Mold, pose: number): void {
   s.ball(add(head, 1.5, 0, -1), 3.2, M.Face);
 }
 
-/** Wide padded pants, behind the leg pads. */
-function thighs(w: Weave, socket: P3, knee: P3): void {
-  const up = unit(sub(socket, knee));
-  w.loft([-0.1, 0.1, 0.3, 0.5, 0.7, 0.86].map((t): Ring => ({ at: mix(socket, knee, t), front: [1, 0, 0.3], up, a: 2.9 + Math.min(t, 0.4) * 1.6 - t * 0.4, b: 2.7 + Math.min(t, 0.4) * 1.6 - t * 0.4, power: 2.5 })), {
-    around: 24, m: M.Pants, area: Gear.plain, bump: (x, y) => 0.12 * Math.sin(x * 38 + y),
-  });
-}
-
 /** One straight line from butt to heel, with a wide paddle below the hand and a tall blade. */
 function goalieStick(s: Mold, butt: P3, hand: P3, heel: P3, dir: P3): void {
   const flat = unit([dir[0], dir[1], 0]);
   const toe = along(heel, [flat, 7.4]);
-  const top = mix(hand, heel, 0.22);
+  const top = mix(hand, heel, 0.14);
   if (s.weave) return weaveBigStick(s.weave, butt, top, heel, dir, flat, unit(cross(flat, [0, 0, 1])));
   s.limb(butt, top, 0.7, 0.7, M.White, [0, 0.3, M.Tape]);
-  s.limb(top, heel, 1.2, 1.2, M.White);
+  s.limb(top, mix(top, heel, 0.62), 1.15, 1.15, M.White);
+  s.limb(mix(top, heel, 0.64), mix(top, heel, 0.86), 1.25, 1.25, M.Glove);
+  s.limb(mix(top, heel, 0.88), heel, 1.2, 1.25, M.White);
   s.limb(heel, toe, 1.35, 1.25, M.Tape);
 }
 

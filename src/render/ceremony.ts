@@ -85,7 +85,7 @@ export class Ceremony {
       for (let i = 0; i < 3; i++) {
         stage.add(figures.skater(Pose.Rest), side, i, CENTER_X + (i - 1.5) * 29, CENTER_Y + (i % 2) * 3, 0, FRONT, { size: BODY, mood: Mood.Grit, hand: handOf(kits[side], i) });
       }
-      stage.add(figures.goalie(Save.Tall), side, 3, CENTER_X + 45, CENTER_Y, 0, FRONT, { size: BODY });
+      stage.add(figures.goalie(Save.Tall), side, 3, CENTER_X + 48, CENTER_Y, 0, FRONT, { size: BODY });
     } else if (kind === 'mob') {
       // Everybody piles in, and everything they were holding goes up in the air.
       for (let i = 0; i < 3; i++) {

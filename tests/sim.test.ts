@@ -6,7 +6,7 @@ import { ACTIONS, canUse, changeKey, keyLabel, PLAYER_KEYS, setKeys } from '../s
 import { Touch } from '../src/input/touch';
 import { kitOf, kitsFor, numberOf, plate, TEAM_IDS, TEAMS, WEARS, wearsFor } from '../src/data/teams';
 import { lookOf } from '../src/render/outfit';
-import { HEAD, headOf, helmetMesh } from '../src/render/head';
+import { HEAD, headOf, helmetMesh, maskPaint } from '../src/render/head';
 import { textWidth } from '../src/render/text';
 import { layoutFor } from '../src/render/layout';
 import { describe, expect, it } from 'vitest';
@@ -706,6 +706,17 @@ describe('skating stance', () => {
         expect(mesh[a]).toBeCloseTo(mesh[b]!, 4);
         expect(mesh[a + 1]).toBeCloseTo(-mesh[b + 1]!, 4);
       }
+    }
+  });
+
+  it('paints every goalie a mask of their own, with a clear view out', () => {
+    // The same colours for everybody, so that only the artwork can differ.
+    const masks = TEAM_IDS.map((id) => maskPaint('#203040', '#f8b818', '#f4f4f0', kitOf(id).name));
+    expect(new Set(masks.map((m) => m.join())).size).toBe(TEAM_IDS.length);
+    for (const mask of masks) {
+      let open = 0;
+      for (let i = 3; i < mask.length; i += 4) if (mask[i] === 0) open++;
+      expect(open / (mask.length / 4)).toBeGreaterThan(0.05);
     }
   });
 

@@ -431,7 +431,7 @@ function hood(f: number, r: number, u: number): number {
   d = join(d, egg(f - 1.55, r, u + 2.6, 2.75, 2.5, 2.9), 1.3);
   d = join(d, bar(f, r, u, 3.75, 0, 1.75, 2.6, 2.4, 1.5, 0.42, 0.42), 0.6);
   // A ridge over the top, and flares over the ears.
-  d = join(d, bar(f, r, u, 3.1, 0, 3.4, -1.6, 0, 4.72, 0.24, 0.3), 0.5);
+  d = join(d, bar(f, r, u, 3.1, 0, 3.4, -0.4, 0, 4.24, 0.24, 0.24), 0.6);
   return join(d, egg(f + 0.2, r - 3.1, u + 0.7, 1.5, 0.85, 1.7), 0.7);
 }
 let mask: Surface | null = null;
@@ -441,24 +441,84 @@ const opening = (f: number, r: number, u: number): number => {
   const [x, y] = [Math.abs(r) - 1.45 + Math.max(0, -u - 1.4) * 0.3, Math.abs(u + 0.85) - 1.55];
   return f < 1 ? 9 : Math.hypot(Math.max(0, x), Math.max(0, y)) + Math.min(0, Math.max(x, y)) - 0.75;
 };
-export const maskPaint = (color: string, trim: string, third: string): Uint8ClampedArray => kept(`mask${color}${trim}${third}`, () => {
-  const [base, other, thin, dark] = [rgb(color), rgb(trim), rgb(third), [16, 16, 22]];
-  const rim = (LIP / (SHELL.down - 1)) * (SHELL_TALL - 1);
+/** A place on a mask: ahead, out to either side, to the right, up, and how far it is outside the opening. */
+interface Place { f: number; side: number; r: number; u: number; rim: number }
+/** What a goalie had painted: the shell's own colour, the second, the third, or one of their own. */
+type Art = (at: Place, c: { base: readonly number[]; other: readonly number[]; thin: readonly number[] }) => readonly number[];
+const INKY = [18, 18, 24] as const;
+const BONE = [240, 236, 220] as const;
+const wave = (x: number): number => Math.abs((((x % 1) + 1) % 1) - 0.5) * 2;
+/** How far along the top of the head, from the brow to the back. */
+const over = (f: number, u: number): number => Math.atan2(u - 1, f + 0.4) * 4.2;
+/** Flames licking back from the jaw, and a stripe over the top. */
+const flames: Art = ({ f, side, u }, { base, other, thin }) => {
+  const lick = 0.4 - f * 0.55 + wave(f * 0.75) * 1.3;
+  if (side < 0.62 && u > 1.6) return side < 0.42 ? other : thin;
+  return u < lick ? other : u < lick + 0.28 ? thin : base;
+};
+const ART: Record<string, Art> = {
+  // A bandana knotted over the brow, and a skull's grin along the jaw.
+  PRIVATEERS: ({ f, side, r, u }, { base, other, thin }) => {
+    const cloth = 2.35 + side * 0.1 + (f < 0 ? f * 0.28 : 0);
+    if (u > cloth) return u < cloth + 0.28 ? thin : Math.hypot(((r + 20.75) % 1.5) - 0.75, ((over(f, u) + 20) % 1.5) - 0.75) < 0.36 ? thin : other;
+    if (u < -3 && f > 0.2) return Math.abs(u + 4.05) < 0.1 || wave(side * 1.45 + 0.5) < 0.2 ? INKY : BONE;
+    return base;
+  },
+  // The goalie looks out of the dog's mouth.
+  HOUNDS: ({ f, side, r, u, rim }, { base, other, thin }) => {
+    const tooth = wave((Math.atan2(r, u + 0.85) / (Math.PI * 2)) * 18);
+    if (f > 1 && rim < 0.2 + tooth * 0.85) return BONE;
+    if (f > 1 && rim < 1.3) return [168, 20, 40];
+    // Ears laid back, and two hot eyes over the brow.
+    if (f > 0.6 && Math.hypot(side - 1.5, (u - 2.9) * 1.9 - (side - 1.5) * 0.9) < 0.62) return Math.hypot(side - 1.35, u - 2.85) < 0.2 ? INKY : [248, 184, 24];
+    const ear = Math.hypot((f + 0.7) / 1.5, (u - 0.9) / 2.3);
+    return side > 2 && ear < 1 ? (ear > 0.84 ? thin : other) : base;
+  },
+  // Hot-rod flames from the grille, and a chequered flag over the top.
+  MOTORS: (at, c) => (at.side < 1.05 && at.u > 1.75 ? (at.side > 0.9 ? c.thin : (Math.floor(at.r / 0.6 + 40) + Math.floor(over(at.f, at.u) / 0.62 + 40)) & 1 ? INKY : BONE) : at.side < 1.2 && at.u > 1.6 ? c.base : flames(at, c)),
+  // A second pair of eyes, wide open, over a coat of feathers.
+  OWLS: ({ f, side, u }, { base, other, thin }) => {
+    const eye = Math.hypot(side - 1.2, (u - 2.75) * 0.95);
+    if (f > 0.3 && eye < 1.12) return eye < 0.42 ? INKY : eye < 0.8 ? [248, 184, 24] : thin;
+    if (f > 1 && side < 0.5 - (2.5 - u) * 0.42 && u < 2.7) return [240, 140, 32];
+    const row = (u + 12) / 1.3;
+    const curve = row - wave((f + side * 0.4) * 0.62 + (Math.floor(row) & 1) * 0.5) * 0.42;
+    if (u > 1.5 || f > 2.7 - Math.abs(curve - Math.floor(curve) - 0.6) * 2.4) return base;
+    return curve - Math.floor(curve) < 0.24 ? thin : Math.floor(curve) & 1 ? other : base;
+  },
+  // Wings folded back along both sides, and the shimmer of a pigeon's neck under the chin.
+  PIGEONS: ({ f, side, u }, { base, other, thin }) => {
+    if (side < 0.5 && u > 1.6) return side < 0.32 ? other : thin;
+    if (u < -3.3) return u > -3.62 ? thin : u > -4.15 ? [120, 72, 168] : [44, 156, 124];
+    const along = 2.1 - f;
+    const feather = (u + 2.7 + along * 0.32) / 0.92;
+    const long = 5.6 - Math.floor(feather) * 0.35;
+    if (feather < 0 || feather > 5 || along < Math.abs(feather - 2.5) * 0.3 || along > long) return base;
+    const at = feather - Math.floor(feather);
+    return at < 0.2 || along > long - 0.35 ? thin : Math.floor(feather) & 1 ? other : [232, 236, 244];
+  },
+  // Two front teeth under the bars, and a tail laid over the top.
+  BEAVERS: ({ f, side, u }, { base, other, thin }) => {
+    if (f > 1 && side < 1 && u < -3.05 && u > -4.6) return side < 0.09 || side > 0.9 || u < -4.48 ? INKY : BONE;
+    const tail = side - 1.75 - Math.min(0.5, (u - 1.7) * 0.4);
+    if (u > 1.65 && tail < 0) return tail > -0.22 ? thin : Math.abs(((f + side + 20) % 0.95) - 0.47) < 0.12 || Math.abs(((f - side + 20) % 0.95) - 0.47) < 0.12 ? [84, 48, 28] : [140, 88, 48];
+    const tuft = -0.4 + wave(f * 0.62) * 1.5 - f * 0.4;
+    return u < tuft && side > 1.6 ? (u > tuft - 0.3 ? thin : other) : base;
+  },
+};
+export const maskPaint = (color: string, trim: string, third: string, team: string): Uint8ClampedArray => kept(`mask${color}${trim}${third}${team}`, () => {
+  const [base, other, thin] = [rgb(color), rgb(trim), rgb(third)];
+  const lip = (LIP / (SHELL.down - 1)) * (SHELL_TALL - 1);
+  const art = ART[team] ?? flames;
   let i = 0;
   return wrap(maskMesh(), HELMET, SHELL_TALL, ([f, r, u], _n, hollow) => {
     const row = Math.floor(i++ / PAINT.wide);
-    if (row > rim + 0.6) return dark;
-    const hole = opening(f, r, u);
-    if (hole < 0) return [16, 16, 22, 0];
-    if (hole < 0.24) return thin;
-    const side = Math.abs(r);
-    // Flames licking back from the jaw, and a stripe over the top.
-    const lick = 0.4 - f * 0.55 + Math.abs(((f * 0.75 + 9) % 1) - 0.5) * 2.6;
-    let c: readonly number[] = u < lick ? other : u < lick + 0.28 ? thin : base;
-    if (side < 0.62 && u > 1.6) c = side < 0.42 ? other : thin;
-    // Air holes in the chin and over the brow.
-    if ((f > 2 && Math.abs(u + 4.15) < 0.17 && Math.abs(side - 0.75) < 0.32) || (f > 1.5 && Math.abs(u - 2.5) < 0.14 && Math.abs(side - 1.5) < 0.42)) return dark;
-    return mix(c, dark, Math.min(0.35, hollow * 0.6));
+    if (row > lip + 0.6) return INKY;
+    const rim = opening(f, r, u);
+    if (rim < 0) return [16, 16, 22, 0];
+    // A dark rubber edge, with the cage screwed on over it.
+    if (rim < 0.16) return INKY;
+    return mix(art({ f, side: Math.abs(r), r, u, rim }, { base, other, thin }), INKY, Math.min(0.35, hollow * 0.6));
   });
 });
 

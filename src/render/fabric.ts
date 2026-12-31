@@ -15,6 +15,8 @@ import type { Area } from './weave';
  */
 /** The gear's maker, lettered on gloves, shorts, sticks and skates. */
 const MAKER = 'COAST';
+/** How much of the picture either side of the middle is the front of a leg pad, and of a blocker. The rest goes round the edges. */
+export const [PAD_FRONT, BOARD_FRONT] = [0.4, 0.42] as const;
 /** Which of the player's colours, or 0 for whatever the part is made of, and how light: 1 is as it is. */
 type Dot = readonly [m: number, light: number];
 const smooth = (a: number, b: number, x: number): number => {
@@ -138,36 +140,56 @@ export function gearPicture(): Uint8Array {
     sew(G.shaft, '88', x, 222, 8, 1, M.White, true);
   }
 
-  // A goalie's leg pad: bars across the knee, bands of colour, and piping round the edge.
-  paint(G.pad, (x, y) => {
-    const [u, v] = [Math.abs(x / 95 - 0.5) * 2, y / G.pad.h];
-    const lean = v - u * 0.035;
-    const band = (from: number, to: number): boolean => lean > from && lean < to;
-    let m: M | 0 = band(0.12, 0.23) || band(0.72, 0.82) ? M.Glove : band(0.1, 0.12) || band(0.23, 0.25) || band(0.7, 0.72) || band(0.82, 0.84) ? M.Third : 0;
-    if (u > 0.9) m = u > 0.955 ? M.Glove : M.Third;
-    // A wing of colour up each side of the shin.
-    if (u > 0.62 && u < 0.9 && v > 0.52 && v < 0.7 && u > 1.14 - (v - 0.5) * 2) m = M.Glove;
-    const roll = v > 0.29 && v < 0.5 ? 1 - 0.3 * Math.max(0, 1 - Math.abs((((v - 0.29) / 0.07) % 1) - 0.5) * 9) : 1;
-    const seam = line(u, 0.62, 0.02, v > 0.27 ? 0.25 : 0) * (Math.abs(u - 0.585) < 0.012 && y % 3 ? 0.86 : 1);
-    // Marks from the puck.
-    const scuff = grain((x * 0.21) | 0, (y * 0.5) | 0) > 0.985 ? 0.76 : 1;
-    return [m, roll * seam * scuff];
-  });
-  const front = words(MAKER, 9, 1);
-  sew(G.pad, MAKER, 48 - (front.w >> 1), 99, 9, 1, M.Tape);
+  // A goalie's leg pads, one for each leg: a roll down the outside, bars across the knee, and slanted bands of colour.
+  for (const [a, side] of [[G.padRight, 1], [G.padLeft, -1]] as const) {
+    paint(a, (x, y) => {
+      const v = y / (a.h - 1);
+      // From -1 to 1 across the front, `o` being towards the outside of the leg, and beyond that round the edges.
+      const r = (x / (a.w - 1) - 0.5) / PAD_FRONT;
+      const o = -side * r;
+      const breaks = line(v, 0.27, 0.011, 0.5) * line(v, 0.8, 0.011, 0.5);
+      const ends = v < 0.035 || v > 0.965;
+      if (Math.abs(r) > 1.04) return [o > 0 && !ends ? M.Glove : 0, 0.94 * breaks];
+      if (o > 0.72) return [ends ? 0 : M.Glove, line(o, 0.73, 0.05, 0.4) * breaks * (Math.abs(v - 0.27) < 0.006 || Math.abs(v - 0.8) < 0.006 ? 0.7 : 1)];
+      const [high, low] = [v - 0.15 - o * 0.05, v - 0.7 + o * 0.075];
+      const edge = (at: number, from: number, to: number): boolean => at > from && at < to;
+      let m: M | 0 = edge(high, -0.055, 0.035) || edge(low, -0.045, 0.045) ? M.Glove : edge(high, 0.052, 0.068) || edge(low, -0.076, -0.06) || edge(low, 0.06, 0.076) ? M.Third : 0;
+      if (v > 0.845) m = v < 0.86 ? M.Third : v > 0.965 ? 0 : M.Glove;
+      if (o > 0.64) m = ends ? 0 : M.Third;
+      // Each bar over the knee is lit from above.
+      const roll = v > 0.3 && v < 0.48 ? 1.02 - 0.3 * (((v - 0.3) / 0.06) % 1) ** 4 : 1;
+      const seams = v > 0.5 && v < 0.79 ? line(Math.abs(o + 0.14), 0.52, 0.022, 0.24) : 1;
+      const stitch = [0.283, 0.49, 0.787].some((at) => Math.abs(v - at) < 0.004) && x % 3 ? 0.82 : 1;
+      return [m, roll * seams * stitch * breaks];
+    });
+    const wide = words(MAKER, 11, 1.12).w;
+    sew(a, MAKER, Math.round(48 + side * 5 - wide / 2), 85, 11, 1.12, M.Tape);
+  }
 
-  // The face of a blocker: a board with a coloured edge and a flash across it.
+  // The face of a blocker: bound at the edge, with the same bands as the pads.
   paint(G.board, (x, y) => {
-    const [u, v] = [x / 71, y / 103];
-    const edge = Math.min(u, 1 - u, (v * 103) / 71, ((1 - v) * 103) / 71);
-    const flash = Math.abs(u - 0.5 - (v - 0.62) * 0.9);
-    const m = edge < 0.05 ? M.Third : edge < 0.12 ? M.Glove : flash < 0.1 ? M.Glove : flash < 0.15 ? M.Third : 0;
-    return [m, line(edge, 0.12, 0.03, 0.3) * (Math.abs(edge - 0.16) < 0.012 && (x + y) % 3 ? 0.84 : 1)];
+    const [r, v] = [(x / 71 - 0.5) / BOARD_FRONT, y / 103];
+    const edge = Math.min(1 - Math.abs(r), Math.min(v, 1 - v) * 3.6);
+    if (edge < 0.13) return [M.Glove, line(edge, 0.13, 0.05, 0.45)];
+    const at = v - 0.64 + r * 0.2;
+    const band = (from: number, to: number): boolean => at > from && at < to;
+    const m = edge < 0.19 || band(-0.15, -0.115) || band(0.115, 0.15) ? M.Third : band(-0.085, 0.085) ? M.Glove : 0;
+    return [m, (Math.abs(edge - 0.25) < 0.018 && (x + y) % 3 ? 0.84 : 1) * line(v, 0.3, 0.012, 0.22)];
   });
-  sew(G.board, MAKER, 36 - (words(MAKER, 8, 0.8).w >> 1), 16, 8, 0.8, M.Tape);
+  sew(G.board, MAKER, 36 - (words(MAKER, 11, 0.9).w >> 1), 14, 11, 0.9, M.Tape);
+  // The wide part of a goalie's stick, the same on both sides.
   paint(G.paddle, (x, y) => {
     const v = y / G.paddle.h;
-    return [v > 0.3 && v < 0.34 ? M.Third : v > 0.62 && v < 0.66 ? M.Third : v >= 0.34 && v <= 0.62 ? M.Glove : 0, 1 - 0.05 * (x & 1)];
+    const band = (at: number): boolean => Math.abs(v - at) < 0.012;
+    return [band(0.62) || band(0.9) ? M.Third : v > 0.65 && v < 0.87 ? M.Glove : 0, (1 - 0.04 * (x & 1)) * (v < 0.1 ? 0.94 : 1)];
+  });
+  for (const x of [0, 28]) sew(G.paddle, MAKER, x + 23, 42, 11, 1.25, M.Tape, true);
+  // Black tape from the toe back to the heel.
+  paint(G.bigBlade, (x, y) => {
+    const u = x / G.bigBlade.w;
+    if (u < 0.16) return [0, 1 - (y / 40) * 0.12];
+    const turn = (x + y * 0.2) % 7;
+    return [M.Tape, (turn < 1 ? 0.7 : 1.4 + turn * 0.06) * (1 + (grain(x >> 1, y >> 2) > 0.9 ? 0.7 : 0))];
   });
 
   // A jacket, shirt and tie. The tie is in the team's colour.
@@ -308,7 +330,7 @@ function sew(kit: Kit, who: number): HTMLCanvasElement {
     let c = pattern(kit, across(x), downTo(y), back);
     // Clear cloth round the crest and behind the number, so stripes don't run into them.
     const topped = kit.cut === 'yoke' || kit.cut === 'shoulders';
-    if (back ? !topped && Math.abs(x - 63.5) < 50 && y > 13 && y < 91 : Math.hypot(x - 63.5, y - 53) < (kit.cut === 'yoke' ? 36 : 39)) c = jersey;
+    if (back ? !topped && Math.abs(x - 63.5) < 50 && y > 13 && y < 91 : Math.hypot(x - 63.5, y - (who === 3 ? 45 : 53)) < (kit.cut === 'yoke' ? 36 : 39)) c = jersey;
     lay(x, y + (back ? 128 : 0), c);
   }
   // Sleeves: the shoulders' colour over the top, and stripes from the elbow down.
@@ -345,11 +367,13 @@ function sew(kit: Kit, who: number): HTMLCanvasElement {
   g.putImageData(image, 0, 0);
 
   // The crest, with a shadow under the edge of the patch.
+  // A goalie's sits higher, clear of the fold in the lap.
+  const crestY = who === 3 ? 15 : 23;
   const crest = logo(kit, 60, pale ? '#101018' : '#ffffff');
   g.globalAlpha = 0.35;
-  g.drawImage(tinted(crest), 64 - crest.width / 2 + 1, 23 + 2);
+  g.drawImage(tinted(crest), 64 - crest.width / 2 + 1, crestY + 2);
   g.globalAlpha = 1;
-  g.drawImage(crest, 64 - crest.width / 2, 23);
+  g.drawImage(crest, 64 - crest.width / 2, crestY);
   // A smaller one on the shoulder, for the teams with room there.
   if (top === jersey && kit.cut !== 'barber') {
     const small = logo(kit, 18, pale ? '#101018' : '#ffffff');

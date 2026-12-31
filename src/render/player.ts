@@ -32,7 +32,7 @@ export const SKATER: Build = {
   thigh: 9.5, shin: 9.5, back: 10.4, upper: 7.2, fore: 7.2, hips: 2.15, shoulders: 4.35, nape: 1.5, neck: 3.85, head: 0.67, pads: 1, sleeves: 1,
 };
 /** The same player in a chest protector. */
-export const GOALIE: Build = { ...SKATER, shoulders: 5.1, neck: 4.4, head: 0.82, pads: 1.24, sleeves: 1.22 };
+export const GOALIE: Build = { ...SKATER, shoulders: 5.3, neck: 4.4, head: 0.82, pads: 1.3, sleeves: 1.28 };
 export const { thigh: THIGH, shin: SHIN } = SKATER;
 
 /** From the butt end of a stick to its heel, and from the heel to the toe. */
@@ -62,6 +62,8 @@ export interface Hold {
   dip?: number;
   /** How much of the lean the neck follows. The rest is lifting the chin to look ahead. */
   crane?: number;
+  /** How far the front of the sweater is pushed out and up by the thighs, for somebody in a crouch. */
+  lap?: number;
 }
 /** Where the joints are. `up`, `side` and `ahead` belong to the chest. */
 interface Skeleton { hold: Hold; build: Build; way: number; chest: P3; up: P3; side: P3; ahead: P3; hips: P3; nape: P3; head: P3; shoulders: readonly [left: P3, right: P3] }
@@ -255,13 +257,16 @@ function hoopsOf(k: Skeleton, low: P3): Hoop[] {
   /** On the spine, `u` above the shoulders. The hoops there tip with a dropped shoulder. */
   const tilt = unit(along(side, [up, -dip / 4.35]));
   const over = (u: number, wide: number, deep: number, v: number, f = 0): Hoop => ({ at: along(chest, [up, u], [ahead, f]), across: tilt, wide: wide * pads, deep: deep * pads, v, up });
+  const { lap = 0 } = k.hold;
+  // Pulled up in front by the thighs of somebody in a crouch.
+  const hem = lap ? unit(add(low, -lap * 0.9, 0, 0)) : undefined;
   const lift = nape - 1.5;
   const down = (t: number, wide: number, deep: number, turned: number, v: number, f = 0): Hoop =>
     ({ at: along(hip, [up, back * t], [ahead, f]), across: unit(mix(hips, side, turned)), wide: wide * pads, deep: deep * pads, v });
   return [
     over(2.42 + lift, 1.95, 1.8, 0, 0.1), over(2.02 + lift, 2.9, 2.1, 0.05, 0.1), over(1.45 + lift * 0.5, 4.3, 2.42, 0.11, 0.05), over(0.5, 5.35, 2.72, 0.18),
     down(0.86, 5.6, 3.02, 0.95, 0.27, 0.08), down(0.66, 5.45, 3.12, 0.75, 0.4, 0.05), down(0.42, 5.05, 3.02, 0.4, 0.57), down(0.2, 5.02, 3.08, 0.12, 0.72),
-    { at: along(hip, [low, 0.4]), across: hips, wide: 5.35 * pads, deep: 3.55 * pads, v: 0.86 }, { at: along(hip, [low, -1.9]), across: hips, wide: 5.62 * pads, deep: 3.95 * pads, v: 1 },
+    { at: add(along(hip, [low, 0.4]), lap * 1.7, 0, 0), across: hips, wide: 5.35 * pads, deep: 3.55 * pads + lap * 1.7, v: 0.86, up: hem }, { at: add(along(hip, [low, -1.9]), lap * 3.6, 0, 0), across: hips, wide: 5.62 * pads, deep: 3.95 * pads + lap * 3.6, v: 1, up: hem },
   ];
 }
 

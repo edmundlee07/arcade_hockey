@@ -354,8 +354,8 @@ export function picture(kit: Kit, { data, corners, heads }: Body, angle: number,
   return canvas;
 }
 
-/** The colours of a goalie's mask: the shell, the flames and the line round them. */
-export const maskOf = (kit: Kit): readonly [string, string, string] => [kit.helmet, kit.trim === kit.helmet ? kit.third : kit.trim, kit.trim === kit.helmet ? kit.jersey : kit.third];
+/** The colours of a goalie's mask (the shell and two for the artwork), and whose artwork it is. */
+export const maskOf = (kit: Kit): readonly [string, string, string, string] => [kit.helmet, kit.trim === kit.helmet ? kit.third : kit.trim, kit.trim === kit.helmet ? kit.jersey : kit.third, kit.name];
 /** The colour of the number on a helmet: whichever shows up. */
 export const markOn = (kit: Kit): string => [kit.trim, kit.third, '#f4f4f0', '#101014'].find((c) => apart(c, kit.helmet) > 200)!;
 const apart = (a: string, b: string): number => rgb(a).reduce((n, v, i) => n + Math.abs(v - rgb(b)[i]!), 0);
