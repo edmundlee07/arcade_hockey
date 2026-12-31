@@ -12,6 +12,8 @@ import type { Fight, Match } from '../sim/match';
 import { isSudden } from '../sim/shootout';
 import type { Duel } from '../sim/shootout';
 import { CENTER_X, CENTER_Y, clamp, goalLineY, outward } from '../sim/rink';
+import { PADS } from '../input/gamepad';
+import type { Brand } from '../input/gamepad';
 import { PLACE_IDS, PLACES } from '../data/places';
 import arena from './places/arena.png?inline';
 import backyard from './places/backyard.png?inline';
@@ -77,6 +79,11 @@ export interface Overlay {
   scene: Scene | null;
   /** The place being picked. */
   place: Place;
+  /** The kind of controller in use, if that is what was used last, and which of its two main buttons are down. */
+  pad: Brand | null;
+  buttons: Readonly<{ b1: boolean; b2: boolean }>;
+  /** Set while the browser won't allow any sound yet. */
+  quiet: boolean;
 }
 
 /** A slanted sheet in one team's colours, both teams slamming together, or frost. */
@@ -1263,6 +1270,12 @@ export class Renderer {
     if (o.screen === 'paused') this.drawPaused(o);
     if (o.screen === 'over' && m) this.drawFinal(m, o);
     if (o.screen === 'keys') this.drawKeys(o);
+    if (o.quiet && o.screen !== 'play' && o.screen !== 'scene') {
+      const text = 'FOR SOUND, CLICK OR PRESS ANY KEY ONCE';
+      const wide = textWidth(text) + 16;
+      this.plaque({ x: Math.round((layout.width - wide) / 2), y: layout.height - 24, w: wide, h: 17 }, C.dark);
+      drawText(g, text, Math.round(layout.width / 2), layout.height - 19, C.gold, { align: 0.5 });
+    }
     if (o.stats) {
       const text = `${o.stats.fps} FPS  ${o.stats.ms.toFixed(1)} MS`;
       g.fillStyle = C.panel;
@@ -1280,7 +1293,7 @@ export class Renderer {
     const low = view.y + view.h < this.layout.height ? 0 : inset.bottom;
     const r = { x: view.x + inset.left, y: view.y + view.h - 28 - low, w: view.w - inset.left - inset.right, h: 28 };
     const [one, two] = [label(PLAYER_KEYS[0].b1), label(PLAYER_KEYS[1].b1)];
-    const keys = m.people[1] ? `${one} OR ${two}` : [one, two][o.soloSet]!;
+    const keys = o.pad ? PADS[o.pad].b1 : m.people[1] ? `${one} OR ${two}` : [one, two][o.soloSet]!;
     const known = film.scorer >= 0;
     const helpers = m.world.goal.assists.map((i) => kit.players[i % 3]);
     goalBar(this.g, r, kit, known ? `GOAL  ${numberOf(kit, slot)} ${kit.players[slot]}` : `${kit.name} GOAL`,
@@ -1442,9 +1455,57 @@ export class Renderer {
   private controls(o: Overlay): void {
     const { layout } = this;
     if (layout.upright || o.touch) return;
+    if (o.pad) return this.padPanel(o, o.pad);
     const k = PLAYER_KEYS[o.soloSet];
     const w = 91 + Math.max(capWidth(k.b1), capWidth(k.b2));
     this.keyPanel({ x: layout.width - 12 - w, y: 12, w, h: 178 }, o.soloSet, 'YOUR KEYS', this.kits[0], o.held);
+  }
+
+  /** The same guide for a controller. */
+  private padPanel(o: Overlay, pad: Brand): void {
+    const { g, layout } = this;
+    const r = { x: layout.width - 12 - 118, y: 12, w: 118, h: 122 };
+    this.plaque(r);
+    g.fillStyle = plate(this.kits[0]);
+    g.fillRect(r.x, r.y, r.w, 17);
+    drawText(g, 'YOUR BUTTONS', r.x + r.w / 2, r.y + 5, C.white, { align: 0.5, shadow: C.ink });
+    ([['b2', 'SHOOT', 'OR HIT'], ['b1', 'PASS', 'OR SWITCH']] as const).forEach(([which, first, second], i) => {
+      const y = r.y + 28 + i * 28;
+      this.padButton(pad, which, r.x + 19, y + 9, o.buttons[which]);
+      drawText(g, first, r.x + 38, y, C.white, { shadow: C.ink });
+      drawText(g, second, r.x + 38, y + 11, C.white, { shadow: C.ink });
+    });
+    drawText(g, 'STICK SKATES', r.x + r.w / 2, r.y + 86, C.white, { align: 0.5, shadow: C.ink });
+    drawText(g, pad === 'xbox' ? 'MENU PAUSES' : pad === 'playstation' ? 'OPTIONS PAUSES' : 'PLUS PAUSES', r.x + r.w / 2, r.y + 101, C.white, { align: 0.5, shadow: C.ink });
+  }
+
+  /** A round button with its own letter or shape on it, pushed in while it is held. */
+  private padButton(pad: Brand, which: 'b1' | 'b2', x: number, y: number, on: boolean): void {
+    const { g } = this;
+    const disc = (dy: number, r: number, color: string) => {
+      g.fillStyle = color;
+      g.beginPath();
+      g.arc(x, y + dy, r, 0, 7);
+      g.fill();
+    };
+    const down = on ? 1 : 0;
+    disc(1, 10, C.ink);
+    disc(down, 9, PADS[pad].colors[which === 'b1' ? 0 : 1]);
+    g.fillStyle = 'rgba(255, 255, 255, 0.25)';
+    if (!on) g.fillRect(x - 4, y - 7, 8, 2);
+    if (pad === 'playstation') {
+      // Their shapes rather than letters.
+      for (let i = -3; i <= 3; i++) {
+        g.fillStyle = C.white;
+        if (which === 'b1') for (const way of [1, -1]) g.fillRect(x + i - 0.5, y + i * way - 0.5 + down, 2, 1);
+      }
+      if (which === 'b2') {
+        disc(down, 5, C.white);
+        disc(down, 3.2, PADS[pad].colors[1]);
+      }
+      return;
+    }
+    drawText(g, PADS[pad][which], x + 0.5, y - 3 + down, C.white, { align: 0.5, shadow: C.ink });
   }
 
   private keyPanel(r: Rect, set: 0 | 1, title: string, kit: Kit, held: ReadonlySet<string>): void {
@@ -1507,7 +1568,7 @@ export class Renderer {
         lineup(g, { x: view.x, y: view.y + view.h - 24, w: view.w, h: 24 }, this.kits[side], [0, 1, 2, 3].map((i) => numberOf(this.kits[side], i)), out);
       }
       const [one, two] = [label(PLAYER_KEYS[0].b1), label(PLAYER_KEYS[1].b1)];
-      const keys = m.people[1] && m.people[0] ? `${one} OR ${two}` : [one, two][m.people[0] ? o.soloSet : 1]!;
+      const keys = o.pad ? PADS[o.pad].b1 : m.people[1] && m.people[0] ? `${one} OR ${two}` : [one, two][m.people[0] ? o.soloSet : 1]!;
       const text = w.phase === 'drop' ? 'GO!'
         : o.touch ? 'TAP PASS WHEN THE PUCK DROPS' : `PRESS ${keys} WHEN THE PUCK DROPS`;
       this.versus(m, y - 40);
@@ -1535,9 +1596,10 @@ export class Renderer {
       this.slammed(text, mid, y, mine ? C.gold : C.white, size, 0.5, this.phaseAge - 0.05);
       this.slip(`${numberOf(kit, slot)} ${kit.players[slot]}  ${kit.name}`, mid, y + size * 7 + 16, 0.5, kit, this.phaseAge - 0.15);
       const k = PLAYER_KEYS[o.soloSet];
-      const sideways = `${label(k.left, true)} ${label(k.right, true)}`;
-      const how = mine ? (o.touch ? 'SKATE IN, THEN TAP SHOOT' : `SKATE IN, THEN ${label(k.b2)} SHOOTS`)
-        : o.touch ? 'SLIDE TO MOVE YOUR GOALIE, TAP TO DIVE' : `${sideways} MOVE YOUR GOALIE   ${label(k.b2)} DIVES`;
+      const sideways = o.pad ? 'STICK' : `${label(k.left, true)} ${label(k.right, true)}`;
+      const shoot = o.pad ? PADS[o.pad].b2 : label(k.b2);
+      const how = mine ? (o.touch ? 'SKATE IN, THEN TAP SHOOT' : `SKATE IN, THEN ${shoot} SHOOTS`)
+        : o.touch ? 'SLIDE TO MOVE YOUR GOALIE, TAP TO DIVE' : `${sideways} ${o.pad ? 'MOVES' : 'MOVE'} YOUR GOALIE   ${shoot} DIVES`;
       // Only until everyone has had a turn or two.
       if (d.shots[d.side].length < 2) {
         const wide = textWidth(how) + 16;
@@ -1690,7 +1752,7 @@ export class Renderer {
     else if (f.stage === 'go') {
       const two = m.people[0] && m.people[1];
       const keys = PLAYER_KEYS[m.people[0] ? o.soloSet : 1];
-      const text = o.touch ? 'TAP FAST!' : two ? `MASH ${label(PLAYER_KEYS[0].b2)}  -  MASH ${label(PLAYER_KEYS[1].b2)}` : `MASH ${label(keys.b2)}!`;
+      const text = o.touch ? 'TAP FAST!' : two ? `MASH ${label(PLAYER_KEYS[0].b2)}  -  MASH ${label(PLAYER_KEYS[1].b2)}` : `MASH ${o.pad ? PADS[o.pad].b2 : label(keys.b2)}!`;
       say(text, 2, Math.floor(this.clock * 6) % 2 ? C.white : C.gold, top + 38);
     } else {
       say(`${this.kits[f.winner].name} WIN IT!`, 2, C.gold, top + 34);
@@ -1976,7 +2038,7 @@ export class Renderer {
       this.slammed(kit.name, x, foot - size * 7 - (layout.upright ? 34 : 14), C.white, size, align, age - 0.4);
       this.slip(`${o.cup} CUP CHAMPIONS`, x, foot - (layout.upright ? 20 : 0), align, kit, age - 0.6);
     } else this.hang(kit, o.cup, age);
-    if (this.menuClock % 1.4 < 1) drawText(g, o.touch ? 'TAP TO SKIP' : 'ENTER SKIPS', width - 14 - inset.right, height - inset.bottom - 16, C.white, { align: 1, shadow: C.ink });
+    if (this.menuClock % 1.4 < 1) drawText(g, o.touch ? 'TAP TO SKIP' : `${o.pad ? PADS[o.pad].pick : 'ENTER'} SKIPS`, width - 14 - inset.right, height - inset.bottom - 16, C.white, { align: 1, shadow: C.ink });
   }
 
   /** The banner, let down on two ropes and unrolled. */
@@ -2052,7 +2114,7 @@ export class Renderer {
       g.drawImage(badge, Math.round(x - badge.width / 2), foot + 6);
     });
     if (this.calm.matches || this.menuClock % 1.1 < 0.75) {
-      const text = o.touch ? 'TAP TO START' : 'PRESS ANY KEY';
+      const text = o.touch ? 'TAP TO START' : o.pad ? 'PRESS ANY BUTTON' : 'PRESS ANY KEY';
       const wide = textWidth(text, 2) + 24;
       // In the corner, clear of the highlights, where there is one to spare.
       const x = layout.upright || !o.shot || o.shot.kind === 'open' || o.shot.by < 0 ? mid - wide / 2 : width - wide - 26 - layout.inset.right;
@@ -2257,7 +2319,7 @@ export class Renderer {
     const foot = y + panel - 48;
     g.fillStyle = C.grey;
     g.fillRect(left + 10, foot - 5, wide - 20, 1);
-    const [pass, shoot] = o.touch ? ['PASS', 'PUNCH'] : two ? ['PASS', 'SHOOT'] : [label(keys.b1), label(keys.b2)];
+    const [pass, shoot] = o.touch ? ['PASS', 'PUNCH'] : two ? ['PASS', 'SHOOT'] : o.pad ? [PADS[o.pad].b1, PADS[o.pad].b2] : [label(keys.b1), label(keys.b2)];
     const [first, second] = m.duel
       ? [['RULES', 'THREE SHOTS EACH, THEN SUDDEN DEATH'], ['IN GOAL', 'SLIDE ACROSS THE NET AND DIVE LATE']] as const
       : [['FACE-OFF', `PRESS ${pass} AS THE PUCK DROPS`], ['FIGHT', `MASH ${shoot} UNTIL ONE OF YOU FALLS`]] as const;
@@ -2267,13 +2329,13 @@ export class Renderer {
     });
     const spare = PLAYER_KEYS[o.soloSet === 0 ? 1 : 0];
     const arrows = spare.up === 'ArrowUp' ? 'THE ARROWS' : [spare.up, spare.left, spare.down, spare.right].map((c) => label(c, true)).join('');
-    drawText(g, o.touch ? 'PAUSE' : two ? 'ALSO' : 'OR USE', left + 14, foot + 28, C.gold);
-    drawText(g, o.touch ? 'THE BUTTON IN THE TOP CORNER' : two ? 'P PAUSE   B SCOREBOARD   M SOUND' : `${arrows}, ${label(spare.b2)} AND ${label(spare.b1)}      P PAUSES`,
+    drawText(g, o.touch || o.pad ? 'PAUSE' : two ? 'ALSO' : 'OR USE', left + 14, foot + 28, C.gold);
+    drawText(g, o.pad ? PADS[o.pad].pause : o.touch ? 'THE BUTTON IN THE TOP CORNER' : two ? 'P PAUSE   B SCOREBOARD   M SOUND' : `${arrows}, ${label(spare.b2)} AND ${label(spare.b1)}      P PAUSES`,
       left + 74, foot + 28, C.white);
     y += panel + 14;
     this.resurfacer(left, y, wide, o.loaded);
     drawText(g, 'GETTING THE ICE READY', left, y + 28, C.white, { shadow: C.ink });
-    drawText(g, o.touch ? 'TAP TO SKIP' : 'ENTER SKIPS', left + wide, y + 28, C.gold, { align: 1, shadow: C.ink });
+    drawText(g, o.touch ? 'TAP TO SKIP' : `${o.pad ? PADS[o.pad].pick : 'ENTER'} SKIPS`, left + wide, y + 28, C.gold, { align: 1, shadow: C.ink });
   }
 
   /** One player's controls: how to skate, then what each button does. */
@@ -2293,7 +2355,7 @@ export class Renderer {
       g.arc(cx, cy, r, 0, 7);
       g.fill();
     };
-    if (o.touch) {
+    if (o.touch || o.pad) {
       disc(x + 26, y + 28, 25, C.net);
       disc(x + 26, y + 28, 23, C.ink);
       const t = this.calm.matches ? 0 : this.menuClock * 2.2;
@@ -2307,7 +2369,7 @@ export class Renderer {
     }
     drawText(g, 'SKATE', x + 26, y + 58, C.white, { align: 0.5 });
     const table = x + 74;
-    const cap = o.touch ? 15 : Math.max(capWidth(k.b1), capWidth(k.b2));
+    const cap = o.touch || o.pad ? 15 : Math.max(capWidth(k.b1), capWidth(k.b2));
     const [one, both] = [table + 11 + cap, table + 138 + (cap > 15 ? 10 : 0)];
     drawText(g, this.solo ? 'YOUR SHOTS' : 'WITH THE PUCK', one, y, C.gold);
     drawText(g, this.solo ? 'THEIR SHOTS' : 'WITHOUT IT', both, y, C.gold);
@@ -2315,7 +2377,8 @@ export class Renderer {
       if (o.touch) {
         disc(table + 8, at + 9, 10, C.ink);
         disc(table + 8, at + 8, 9, color);
-      } else this.keycap(code, table, at, o.held.has(code));
+      } else if (o.pad) this.padButton(o.pad, code === k.b2 ? 'b2' : 'b1', table + 8, at + 8, code === k.b2 ? o.buttons.b2 : o.buttons.b1);
+      else this.keycap(code, table, at, o.held.has(code));
       for (const [at2, [first, second]] of [[one, a], [both, b]] as const) {
         drawText(g, first, at2, at + 1, C.white);
         drawText(g, second, at2, at + 11, '#c0c8dc');
@@ -2374,7 +2437,7 @@ export class Renderer {
     drawText(g, 'HOCKEY', mid, y, C.gold, { size, align: 0.5, shadow: C.red });
     y += size * 8 + 20;
     if (o.menu) y = this.drawMenu(o.menu, y);
-    if (!o.touch) drawText(g, 'ARROWS TO CHOOSE   ENTER TO PICK', mid, y + 7, C.white, { align: 0.5, shadow: C.ink });
+    if (!o.touch) drawText(g, o.pad ? `STICK TO CHOOSE   ${PADS[o.pad].pick} TO PICK` : 'ARROWS TO CHOOSE   ENTER TO PICK', mid, y + 7, C.white, { align: 0.5, shadow: C.ink });
   }
 
   /**
@@ -2446,14 +2509,14 @@ export class Renderer {
       this.tappable(r, i, false);
     });
     y = this.drawMenu(o.menu, y + (upright ? n * (h + 10) : h + 10) + 4, n);
-    if (!o.touch) drawText(g, 'ARROWS TO CHANGE   ENTER GOES ON', mid, y + 7, C.muted, { align: 0.5 });
+    if (!o.touch) drawText(g, o.pad ? `STICK TO CHANGE   ${PADS[o.pad].pick} GOES ON` : 'ARROWS TO CHANGE   ENTER GOES ON', mid, y + 7, C.muted, { align: 0.5 });
   }
   private picking: Place = 'arena';
   private pickedAt = -1;
 
   private drawTeams(o: Overlay): void {
     const { g } = this;
-    const tip = o.two ? 'A D AND < > CHANGE TEAMS   ENTER GOES ON' : 'ARROWS TO CHANGE   ENTER GOES ON';
+    const tip = o.two ? 'A D AND < > CHANGE TEAMS   ENTER GOES ON' : o.pad ? `STICK TO CHANGE   ${PADS[o.pad].pick} GOES ON` : 'ARROWS TO CHANGE   ENTER GOES ON';
     this.twoCards(o, o.two ? 'PICK YOUR TEAMS' : 'PICK YOUR TEAM', tip, (r, side, fine) => {
       const was = (this.picked[side] ??= { id: o.picks[side], at: -1 });
       if (was.id !== o.picks[side]) Object.assign(was, { id: o.picks[side], at: this.menuClock });
@@ -2563,7 +2626,7 @@ export class Renderer {
     const free = wearsFor(o.picks, o.wears[0]);
     // The other team changes by itself out of anything too much like yours.
     const worn = [o.wears[0], free.includes(o.wears[1]) ? o.wears[1] : free[0]!] as const;
-    this.twoCards(o, o.two ? 'PICK YOUR JERSEYS' : 'PICK YOUR JERSEY', o.two ? 'A D AND < > CHANGE JERSEYS   ENTER STARTS' : 'ARROWS TO CHANGE   ENTER STARTS', (r, side, fine) => {
+    this.twoCards(o, o.two ? 'PICK YOUR JERSEYS' : 'PICK YOUR JERSEY', o.two ? 'A D AND < > CHANGE JERSEYS   ENTER STARTS' : o.pad ? `STICK TO CHANGE   ${PADS[o.pad].pick} STARTS` : 'ARROWS TO CHANGE   ENTER STARTS', (r, side, fine) => {
       const now = kits[side].name + worn[side];
       const was = (this.worn[side] ??= { now, at: -1 });
       if (was.now !== now) Object.assign(was, { now, at: this.menuClock });

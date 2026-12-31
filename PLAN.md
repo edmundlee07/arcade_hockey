@@ -308,9 +308,9 @@ right.
    start to finish for one or two players.*
 3. **Contact.** *(Built.)* Body checks, loose pucks, fights and the 3 on 2. *Done when hits
    feel great and fights don't get in the way.*
-4. **Look and sound** *(Built)*. *(Built.)* The other teams, team select, organ, horn, menus.
+4. **Look and sound.** *(Built.)* The other teams, team select, organ, horn, menus.
    *Done when no placeholder is left.*
-5. **Tune and launch** *(Built)*. *(Balanced with simulated players. Still needs real first-time
+5. **Tune and launch.** *(Balanced with simulated players. Still needs real first-time
    players, and publishing.)* Balance, difficulty levels, newcomer tests, publish.
    *Done when 4 of 5 first-time players score in their first match.*
 6. **Phones.** *(Built. Still needs testing on a real iPhone and Android.)* Thumb controls, upright layout, home-screen install, testing on
@@ -363,10 +363,10 @@ computer players need no changes, and there is only one game to balance.
 3. **Shootout** *(Built)*. Three shots each, then sudden death. You skate in on your
    shots and steer the goalie on theirs. *Done when it takes about a minute and
    a newcomer scores in their first one.*
-4. **Pond.** *Done when it is clearly outdoors at a glance and still runs smoothly on
+4. **Pond** *(Built)*. *Done when it is clearly outdoors at a glance and still runs smoothly on
    a phone.*
-5. **Backyard.** The same test.
-6. **Game controllers.** Plug in or pair an Xbox, PlayStation or Switch style
+5. **Backyard** *(Built)*. The same test.
+6. **Game controllers** *(Built. Still needs a real one to test with.)* Plug in or pair an Xbox, PlayStation or Switch style
    controller and play: stick or D-pad to skate, one button to shoot and hit, one
    to pass and switch, Start to pause, and the menus work from it too. The how-to-play
    screen shows the controller's buttons, and hits and goals rumble where the

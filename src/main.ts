@@ -11,6 +11,8 @@ import type { TeamId, Wear } from './data/teams';
 import { LOADING, STEP, TWO_PLAYERS } from './data/tuning';
 import type { Level } from './data/tuning';
 import { ACTIONS, canUse, changeKey, Keyboard, keyLabel, PLAYER_KEYS, setKeys } from './input/keyboard';
+import { Gamepads, PADS } from './input/gamepad';
+import type { PadPress } from './input/gamepad';
 import { Touch } from './input/touch';
 import { ACTION_NAMES, KEY_SETS, Renderer } from './render/renderer';
 import { BOARDS } from './render/scoreboard';
@@ -87,7 +89,7 @@ let looking = true;
 
 const overlay: Overlay = {
   screen: 'start', menu: null, touch: matchMedia('(pointer: coarse)').matches, hints: [null, null], soloSet: 0,
-  loaded: 0, stats: null, held: new Set(), picks, wears, two: false, asking: null, note: '', shot: null, cup: '', scene: null, place,
+  loaded: 0, stats: null, held: new Set(), picks, wears, two: false, asking: null, note: '', shot: null, cup: '', scene: null, place, pad: null, buttons: { b1: false, b2: false }, quiet: false,
 };
 renderer.setTouch(overlay.touch);
 renderer.onBlade = (x, y, power, stopping, who) => {
@@ -98,6 +100,8 @@ renderer.show.onBang = () => {
 };
 const keys = new Keyboard(onKey);
 overlay.held = keys.held;
+const pads = new Gamepads(onPad);
+overlay.buttons = pads.held;
 showMenu();
 
 /** The highlights behind the first screens. People who asked for less movement get one quiet match instead. */
@@ -228,6 +232,7 @@ function go(screen: Overlay['screen'], index = 0): void {
   menuIndex = index;
   arrived = performance.now();
   touch.clear();
+  pads.endStep();
   if (screen === 'paused') {
     sound.hush();
     sound.scene(0, 0, 0, 0, 0);
@@ -466,6 +471,7 @@ function runScene(dt: number): void {
     if (scene.mine) {
       sound.roar();
       if (overlay.touch) navigator.vibrate?.(90);
+      if (overlay.pad) pads.rumble(500, 0.6);
     }
   }
   const last = LASTS[scene.kind];
@@ -487,6 +493,32 @@ function skipLoading(): void {
 }
 
 function onKey(code: string): void {
+  overlay.pad = null;
+  press(code);
+}
+
+/** A controller does the same as keys would, but which ones depends on what is on the screen. */
+function onPad(what: PadPress): void {
+  if (!looking) return;
+  overlay.pad = pads.brand;
+  const way = { up: 'ArrowUp', down: 'ArrowDown', left: 'ArrowLeft', right: 'ArrowRight', yes: 'Space', no: 'Escape', start: 'Space' }[what];
+  const { screen } = overlay;
+  const steering = way.startsWith('Arrow');
+  // Any button starts the game or stops waiting for a key, but leaning on the stick shouldn't.
+  if (screen === 'start' || overlay.asking !== null) return steering ? undefined : press('Escape');
+  if (screen === 'play') {
+    sound.start();
+    setTouch(false);
+    if (what === 'start') go('paused');
+    else if (!steering) skipReplay();
+    return;
+  }
+  // The other button can be tried out while the how-to-play is up.
+  if (screen === 'loading' || screen === 'scene') return steering || what === 'no' ? undefined : press('Enter');
+  press(screen === 'paused' && what === 'start' ? 'Escape' : way);
+}
+
+function press(code: string): void {
   sound.start();
   setTouch(false);
   looking = true;
@@ -583,6 +615,10 @@ addEventListener('focus', () => (looking = true));
 document.addEventListener('visibilitychange', () => {
   if (document.hidden) away();
 });
+addEventListener('gamepaddisconnected', () => {
+  // Flat batteries shouldn't cost anybody a goal.
+  if (overlay.pad && overlay.screen === 'play') go('paused');
+});
 addEventListener('resize', () => renderer.resize());
 
 canvas.addEventListener('pointerdown', (e) => {
@@ -590,6 +626,7 @@ canvas.addEventListener('pointerdown', (e) => {
   looking = true;
   sound.start();
   setTouch(e.pointerType === 'touch');
+  if (overlay.touch) overlay.pad = null;
   if (overlay.screen === 'play') {
     const { pads, width } = renderer.layout;
     if (!pads) return;
@@ -680,6 +717,7 @@ function tick(): void {
   } else if (mode !== 'demo') {
     keys.read(PLAYER_KEYS, players[0]);
     touch.read(players[0]);
+    if (looking) pads.read(players[0]);
   }
   renderer.aim[0] = players[0].x;
   renderer.aim[1] = players[1].x;
@@ -687,6 +725,7 @@ function tick(): void {
   if (showAgain()) {
     keys.endStep();
     touch.endStep();
+    pads.endStep();
     return;
   }
   const before = world.phase;
@@ -699,6 +738,7 @@ function tick(): void {
   if (match && mode !== 'demo') replay.record(world);
   keys.endStep();
   touch.endStep();
+  pads.endStep();
   renderer.skate(world, match ? match.inputs : practiceInputs);
   const solo = mode !== 'two' && mode !== 'practice';
   for (const e of world.events) {
@@ -713,7 +753,9 @@ function tick(): void {
       hold = 0.1;
       if (ours) organ(GOALS[(world.score[0] + world.score[1]) % GOALS.length]!, false, lengthOf(HORNS[team].blasts) - 0.1);
     }
-    if (overlay.touch && e.type in BUZZ) navigator.vibrate?.(BUZZ[e.type]!);
+    if (e.type in BUZZ && overlay.touch) navigator.vibrate?.(BUZZ[e.type]!);
+    // Controllers are bigger than phones, and need longer to get going.
+    if (e.type in BUZZ && overlay.pad) pads.rumble(60 + BUZZ[e.type]! * 4, Math.min(1, 0.35 + BUZZ[e.type]! / 90));
   }
   if (mode === 'demo') {
     // The background match starts over without disturbing any menu in front of it.
@@ -763,7 +805,7 @@ function teach(): void {
       continue;
     }
     const k = PLAYER_KEYS[mode === 'two' ? side : overlay.soloSet];
-    const [b1, b2] = [keyLabel(k.b1), keyLabel(k.b2)];
+    const [b1, b2] = overlay.pad ? [PADS[overlay.pad].b1, PADS[overlay.pad].b2] : [keyLabel(k.b1), keyLabel(k.b2)];
     const has = world.puck.owner === me;
     const passing = passComing(world, side);
     const alone = !match || !!match.duel;
@@ -793,6 +835,9 @@ function frame(now: number): void {
   const dt = Math.min(0.25, Math.max(0, (now - last) / 1000));
   last = now;
   const begin = performance.now();
+  pads.poll(dt);
+  // Browsers don't count a controller's buttons as a go-ahead for sound.
+  overlay.quiet = overlay.pad !== null && sound.blocked;
   // A match between computer players carries on behind the first menus.
   const moving = () => overlay.screen === 'play' || (mode === 'demo' && !reel && overlay.screen !== 'keys' && overlay.screen !== 'start');
   const running = moving();

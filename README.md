@@ -22,8 +22,12 @@ the odd fight. See [PLAN.md](PLAN.md) for the thinking behind it.
 |---|---|---|---|
 | Main keys | W A S D | Space shoot (hold for power), N pass | Space hit, N switch player or poke |
 | Spare keys | Arrow keys | L shoot (hold for power), K pass | L hit, K switch player or poke |
+| Controller | Stick or D-pad | B shoot (hold for power), A pass | B hit, A switch player or poke |
 | Phone | Left thumb | Red shoot (hold for power), blue pass | Red hit, blue swap player or poke |
 
+- Plug in or pair an Xbox, PlayStation or Switch style controller and press a button. The game
+  then shows that controller's own buttons. Start pauses, the menus work from it, and it rumbles
+  on hits and goals where the browser allows it.
 - Both sets of keys work at once, so use whichever feels better.
 - Pick a team, then its home, away or alternate jersey. The computer's can be changed too,
   to anything that stands out from yours.

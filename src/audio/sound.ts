@@ -192,6 +192,11 @@ export class Sound {
     }
   }
 
+  /** True if the browser is still waiting for a click or a key before it allows sound. */
+  get blocked(): boolean {
+    return !this.muted && this.ctx?.state === 'suspended';
+  }
+
   get muted(): boolean {
     return this.mode === 'off';
   }
