@@ -41,6 +41,8 @@ interface Play { at?: number; wet?: number; rate?: number; side?: number; copy?:
 /** All sounds are made on the fly, so there is nothing to download. */
 export class Sound {
   mode: SoundMode = 'on';
+  /** How loud the crowd is, against a usual night. */
+  house = 1;
   private ctx: AudioContext | null = null;
   private master!: GainNode;
   private crowd!: GainNode;
@@ -293,7 +295,7 @@ export class Sound {
     this.ear.y = y;
     const t = this.ctx.currentTime;
     this.blades.gain.setTargetAtTime(speed < 30 ? 0 : Math.min(1, speed / 230) * 0.03, t, 0.08);
-    this.base = MURMUR + (TENSE - MURMUR) * danger;
+    this.base = (MURMUR + (TENSE - MURMUR) * danger) * this.house;
     // It breathes a little, even when nothing is happening.
     this.mood += (Math.random() * 2 - 1) * 0.6 * Math.sqrt(dt) - this.mood * 0.35 * dt;
     this.base *= Math.exp(Math.max(-0.4, Math.min(0.4, this.mood * 0.5)));

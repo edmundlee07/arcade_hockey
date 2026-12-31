@@ -86,6 +86,13 @@ const BADGES: Record<string, readonly Part[]> = {
     line(WHITE, 5, 7.6, 27, 7.6, 27.4, 11.4, 4.6, 11.4), ...[8.6, 12.8, 17, 21.2].map((x) => fine(box('#a8b8d8', x, 7.8, x + 1, 11.4))),
     oval(WHITE, 16, 2.2, 3, 2.2),
   ],
+  // The cup itself.
+  CUP: [
+    ...pair(line(GOLD, 9, 8, 5, 5.6, 1.6, 8, 2.4, 13.6, 7.4, 17.6, 11, 17, 10.4, 15, 8, 15, 4.8, 12.4, 4.4, 9, 5.6, 8.2, 9, 10.4)),
+    line('#dce4f0', 8, 9.6, 24, 9.6, 23, 15, 18.4, 19.6, 17.4, 24, 14.6, 24, 13.6, 19.6, 9, 15), fine(line(WHITE, 10, 10.6, 12.6, 10.6, 13.4, 17.6, 11, 15)), fine(line('#8c9cc0', 20, 10.6, 23, 10.6, 22, 14.6, 18.6, 18)),
+    line('#dce4f0', 10, 8, 12.4, 4.6, 19.6, 4.6, 22, 8), box(GOLD, 7.6, 8, 24.4, 9.8), oval(GOLD, 16, 3, 1.9), box(GOLD, 13.4, 20.6, 18.6, 21.8),
+    line('#dce4f0', 14, 24, 18, 24, 20.4, 26, 11.6, 26), box(INK, 9.4, 26, 22.6, 31), box(GOLD, 9.4, 27.6, 22.6, 28.8),
+  ],
   // The league's own mark: crossed sticks and a puck on a shield.
   LEAGUE: [
     line('#c8ccd8', 2, 3, 16, 0.6, 30, 3, 29, 20, 16, 31.6, 3, 20), line('#20242c', 4, 4.8, 16, 2.6, 28, 4.8, 27, 19, 16, 29.2, 5, 19),
@@ -112,8 +119,8 @@ function spans({ oval, line = [] }: Part, y: number): number[] {
 const done = new Map<string, HTMLCanvasElement>();
 
 /** A badge `size` dots across, in flat colours. `edge` is an outline one dot wide outside that. */
-export function logo(of: Kit | null, size: number, edge = '#08080c'): HTMLCanvasElement {
-  const name = of?.name ?? 'LEAGUE';
+export function logo(of: Kit | 'CUP' | null, size: number, edge = '#08080c'): HTMLCanvasElement {
+  const name = of === 'CUP' ? of : of?.name ?? 'LEAGUE';
   const key = `${name}${size}${edge}`;
   const found = done.get(key);
   if (found) return found;

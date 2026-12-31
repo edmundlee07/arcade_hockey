@@ -1,5 +1,5 @@
 import type { Kit } from '../data/teams';
-import { BODY, drawBench, drawFighter, drawGoalie, drawPuck, drawSkater, drawStaff, Gait, M, MATERIALS, Mold, Pose, Save, SEAT } from './body';
+import { BODY, drawBench, drawChampion, drawCup, drawFighter, drawGoalie, drawPuck, drawSkater, drawStaff, drawTable, drawThrown, Gait, Glory, M, MATERIALS, Mold, Pose, Save, SEAT } from './body';
 import type { Frame, P3 } from './body';
 import { ATLAS, CELL, CLOTH, FACE, lookOf, paintOutfits, STAFF } from './outfit';
 import { withoutHidden } from './hidden';
@@ -7,7 +7,7 @@ import { rgb } from './palette';
 import { makeCanvas } from './text';
 
 export { BODY, M, MATERIALS, Pose, rgb, SEAT };
-export { Brawl, CARRY, Gait, Save } from './body';
+export { Brawl, CARRY, Gait, Glory, Save } from './body';
 export type { Frame };
 
 /**
@@ -29,7 +29,9 @@ export interface Shape { first: number; count: number; chest: Frame; head: Frame
 
 /** Every pose in one list, five numbers per ball, ready for the graphics card. */
 export class Figures {
-  readonly data: Float32Array;
+  data: Float32Array;
+  /** Only there once `honour` has been called. */
+  glory!: { cup: Shape; table: Shape; sticks: Shape[]; people: Shape[][] };
   readonly bench: Shape;
   readonly puck: Shape;
   readonly standing: Shape;
@@ -46,17 +48,7 @@ export class Figures {
   constructor() {
     const s = new Mold();
     const all: number[] = [];
-    const once = (draw: () => void, fine: boolean, step: number, trim = false): Shape => {
-      s.balls.length = 0;
-      s.fine = fine;
-      s.step = step;
-      draw();
-      const first = all.length / 5;
-      for (const v of s.balls) all.push(v);
-      const shape = { first, count: all.length / 5 - first, chest: s.chest, head: s.head, fine: null };
-      if (trim) this.untidy.push(shape);
-      return shape;
-    };
+    const once = this.press(s, all, 0);
     const add = (draw: () => void, trim = false): Shape => Object.assign(once(draw, false, 0.45, trim), { fine: once(draw, true, 0.27, trim) });
     for (const gait of Object.values(Gait)) {
       const n = gait === Gait.Both || gait === Gait.Free ? STRIDES : TURNS;
@@ -71,6 +63,48 @@ export class Figures {
     this.standing = add(() => drawStaff(s, false));
     this.seated = add(() => drawStaff(s, true));
     this.data = new Float32Array(all);
+  }
+
+  /** Makes shapes and puts their balls on the end of `all`, which starts `from` balls into the list. */
+  private press(s: Mold, all: number[], from: number) {
+    return (draw: () => void, fine: boolean, step: number, trim = false): Shape => {
+      s.balls.length = 0;
+      s.fine = fine;
+      s.step = step;
+      draw();
+      const first = all.length / 5;
+      for (const v of s.balls) all.push(v);
+      const shape = { first: from + first, count: all.length / 5 - first, chest: s.chest, head: s.head, fine: null };
+      if (trim) this.untidy.push(shape);
+      return shape;
+    };
+  }
+
+  /** Makes the cup and its winners, which only a Cup Final needs. True if there is something new for the graphics card. */
+  honour(): boolean {
+    if (this.glory) return false;
+    const s = new Mold();
+    const all: number[] = [];
+    const once = this.press(s, all, this.data.length / 5);
+    this.glory = {
+      cup: once(() => drawCup(s), true, 0.12),
+      table: once(() => drawTable(s), true, 0.3),
+      sticks: [0, 1, 2, 3].map((i) => once(() => drawThrown(s, i), false, 0.45)),
+      // Nobody skates while they hold it in front.
+      people: Object.values(Glory).map((way) => Array.from({ length: way === Glory.Hold ? 1 : 1 + TURNS }, (_, i) =>
+        once(() => drawChampion(s, way, i ? (i - 1) / TURNS : -1), true, 0.27, true))),
+    };
+    const more = new Float32Array(this.data.length + all.length);
+    more.set(this.data);
+    more.set(all, this.data.length);
+    this.data = more;
+    return true;
+  }
+
+  /** Someone from `Glory`. `stride` counts strides, or is below 0 to stand still. */
+  champion(way: number, stride: number): Shape {
+    const list = this.glory.people[way]!;
+    return list[stride < 0 || list.length === 1 ? 0 : 1 + (Math.floor(stride * TURNS) % TURNS)]!;
   }
 
   /** Whether every pose has been tidied. */
@@ -122,6 +156,7 @@ const BLUSH = [96, 32, 28];
 type Colors = Record<number, string>;
 const SHARED: Colors = {
   [M.Wood]: '#c89448', [M.Skate]: '#20222c', [M.Steel]: '#b9c6d2', [M.Pad]: '#f0f0ec', [M.Tape]: '#181820', [M.White]: '#f4f4f0', [M.Visor]: '#d8ecff',
+  [M.Silver]: '#d4dce8', [M.Gold]: '#f0b428',
 };
 
 function colorsOf(kit: Kit, who: number): Colors {

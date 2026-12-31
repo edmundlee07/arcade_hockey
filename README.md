@@ -4,6 +4,14 @@ A light, fast hockey game for the browser, on a computer or a phone: 16-bit
 style, with the look of the mid-90s console games. Three skaters and a goalie a side, three one-minute periods, big hits and
 the odd fight. See [PLAN.md](PLAN.md) for the thinking behind it.
 
+## Games
+
+- **Cup Final:** one game for the Champions Cup. Both teams are introduced, the ice and
+  the boards are dressed for the night, and the winners lift the cup, skate it round and
+  hang a banner with the season on it. Enter or a tap skips any of that.
+- **Quick match:** straight to a game.
+- **Practice:** the ice to yourself.
+
 ## Controls
 
 | | Skate | With the puck | Without the puck |

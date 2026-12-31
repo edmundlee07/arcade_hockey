@@ -3,6 +3,7 @@ import { Sound } from './audio/sound';
 import type { SoundMode } from './audio/sound';
 import { HORNS, lengthOf } from './audio/horns';
 import { Sticks } from './audio/sticks';
+import { seasonOf } from './data/cup';
 import { TEAM_IDS, WEARS, wearsFor } from './data/teams';
 import type { TeamId, Wear } from './data/teams';
 import { LOADING, STEP, TWO_PLAYERS } from './data/tuning';
@@ -12,6 +13,8 @@ import { Touch } from './input/touch';
 import { ACTION_NAMES, KEY_SETS, Renderer } from './render/renderer';
 import { BOARDS } from './render/scoreboard';
 import type { Overlay, Sweep } from './render/renderer';
+import { HONOURS, LASTS, LIFTED, OPENING, THEIRS } from './render/ceremony';
+import type { SceneKind } from './render/ceremony';
 import { Reel } from './reel';
 import { Replay, WIPE } from './replay';
 import { createMatch, isOvertime, passComing, stepMatch } from './sim/match';
@@ -21,7 +24,7 @@ import type { Input, World } from './sim/types';
 import { createWorld, step } from './sim/world';
 import { load, save } from './store';
 
-type Mode = 'demo' | 'one' | 'two' | 'practice';
+type Mode = 'demo' | 'one' | 'two' | 'cup' | 'practice';
 type Side = 0 | 1;
 /** One line of a menu. `step` is set for lines that change with left and right. */
 interface Item { text: string; pick: () => void; step?: (by: -1 | 1) => void }
@@ -44,6 +47,8 @@ sound.mode = SOUND_MODES.find((m) => m === load('sound')) ?? 'on';
 const sticks = new Sticks();
 
 let mode: Mode = 'demo';
+/** The game that teams are being picked for. */
+let chosen: Mode = 'cup';
 let level: Level = LEVEL_NAMES.find((l) => l === load('level')) ?? 'easy';
 /** Who is on the ice. */
 let teams: [TeamId, TeamId] = ['privateers', 'owls'];
@@ -76,7 +81,7 @@ let looking = true;
 
 const overlay: Overlay = {
   screen: 'start', menu: null, touch: matchMedia('(pointer: coarse)').matches, hints: [null, null], soloSet: 0,
-  loaded: 0, stats: null, held: new Set(), picks, wears, two: false, asking: null, note: '', shot: null,
+  loaded: 0, stats: null, held: new Set(), picks, wears, two: false, asking: null, note: '', shot: null, cup: '', scene: null,
 };
 renderer.setTouch(overlay.touch);
 renderer.onBlade = (x, y, power, stopping, who) => {
@@ -135,8 +140,9 @@ function menuItems(): Item[] {
   const main: Item = { text: 'MAIN MENU', pick: () => start('demo') };
   switch (overlay.screen) {
     case 'title': return [
-      { text: overlay.touch || !TWO_PLAYERS ? 'PLAY' : '1 PLAYER', pick: () => openTeams(false) },
-      ...(overlay.touch || !TWO_PLAYERS ? [] : [{ text: '2 PLAYERS', pick: () => openTeams(true) }]),
+      { text: 'CUP FINAL', pick: () => openTeams('cup') },
+      { text: 'QUICK MATCH', pick: () => openTeams('one') },
+      ...(overlay.touch || !TWO_PLAYERS ? [] : [{ text: '2 PLAYERS', pick: () => openTeams('two') }]),
       { text: 'PRACTICE', pick: () => start('practice') },
       ...changing,
       audio,
@@ -152,7 +158,7 @@ function menuItems(): Item[] {
       ];
     }
     case 'jerseys': {
-      const begin = () => start(overlay.two ? 'two' : 'one');
+      const begin = () => start(chosen);
       return [
         { text: '', pick: begin, step: (by) => changeWear(0, by) },
         { text: '', pick: begin, step: (by) => changeWear(1, by) },
@@ -178,9 +184,9 @@ function menuItems(): Item[] {
     case 'over': return [
       { text: 'REMATCH', pick: () => start(mode) },
       { text: 'CHANGE TEAMS', pick: () => {
-        const two = mode === 'two';
+        const same = mode;
         start('demo');
-        openTeams(two, false);
+        openTeams(same, false);
       } },
       main,
     ];
@@ -225,8 +231,9 @@ function enter(): void {
   showShot(reel);
 }
 
-function openTeams(two: boolean, fresh = true): void {
-  overlay.two = two;
+function openTeams(game: Mode, fresh = true): void {
+  chosen = game;
+  overlay.two = game === 'two';
   if (fresh) picks = [picks[0], anyTeam(picks[0])];
   overlay.picks = picks;
   backToTeams();
@@ -345,10 +352,14 @@ function start(next: Mode, stay = false, quick = false): void {
   replay.forget();
   hold = 0;
   renderer.reset();
+  overlay.cup = next === 'cup' ? seasonOf(new Date()) : '';
+  overlay.scene = null;
+  scenes = [];
+  sound.house = overlay.cup ? 1.6 : 1;
   if (demo) startReel();
   else reel = overlay.shot = null;
   if (!reel) {
-    renderer.setTeams(teams, demo ? undefined : wears);
+    renderer.setTeams(teams, demo ? undefined : wears, teams, overlay.cup);
     renderer.remember(world);
   }
   behind = 0;
@@ -365,11 +376,70 @@ function getReady(dt: number): void {
   const before = loading;
   loading -= dt;
   overlay.loaded = Math.min(1, 1 - (loading - WIPE) / (LOADING - WIPE));
-  if (loading <= WIPE && before > WIPE) swipe('versus');
+  if (loading <= WIPE && before > WIPE) swipe(overlay.cup ? 'ice' : 'versus');
   if (loading > 0) return;
+  sound.hush();
+  if (!overlay.cup) return faceOff();
+  sound.music(RIFFS[0]!);
+  playScenes(OPENING, faceOff);
+}
+
+function faceOff(): void {
   sound.hush();
   sound.slam();
   go('play');
+}
+
+// ------------------------------------------------------------ the Cup Final
+
+/** Scenes still to come, and what happens after the last one. */
+let scenes: SceneKind[] = [];
+let afterwards = (): void => {};
+
+function playScenes(list: readonly SceneKind[], then: () => void): void {
+  scenes = [...list];
+  afterwards = then;
+  nextScene();
+  go('scene');
+}
+
+function nextScene(): void {
+  const kind = scenes.shift();
+  if (!kind) {
+    overlay.scene = null;
+    renderer.newShot();
+    return afterwards();
+  }
+  const winner = world.score[0] > world.score[1] ? 0 : 1;
+  overlay.scene = { kind, winner, mine: match!.people[winner], age: 0 };
+  renderer.sceneChange(overlay.scene);
+  if (kind === 'cup' || kind === 'home' || kind === 'away' || kind === 'mob') sound.roar();
+  if (kind === 'lap') sound.music(THEME, true);
+}
+
+function runScene(dt: number): void {
+  const { scene } = overlay;
+  if (!scene || !looking) return;
+  const before = scene.age;
+  scene.age += dt;
+  if (scene.kind === 'lift' && before < LIFTED && scene.age >= LIFTED) {
+    renderer.cupUp(scene);
+    if (scene.mine) {
+      sound.roar();
+      if (overlay.touch) navigator.vibrate?.(90);
+    }
+  }
+  const last = LASTS[scene.kind];
+  if (before < last - WIPE && scene.age >= last - WIPE) swipe(scenes.length ? (scenes.length % 2 ? 'slant' : 'ice') : world.phase === 'over' ? 'slant' : 'versus');
+  if (scene.age >= last) nextScene();
+}
+
+/** Goes straight to what comes after the scenes. Not in the first moment, when keys may still be going from the game. */
+function skipScenes(): void {
+  const { scene } = overlay;
+  if (!scene || performance.now() - arrived < 900 || scene.age >= LASTS[scene.kind] - WIPE) return;
+  scenes = [];
+  scene.age = LASTS[scene.kind] - WIPE - 0.001;
 }
 
 /** Cuts the loading screen short. */
@@ -396,6 +466,10 @@ function onKey(code: string): void {
     && !PLAYER_KEYS.some((set) => Object.values(set).includes(code))) {
     changeBoard(1);
     return showMenu();
+  }
+  if (overlay.screen === 'scene') {
+    if (code === 'Enter' || code === 'Escape') skipScenes();
+    return;
   }
   if (overlay.screen === 'loading') {
     if (code === 'Enter') skipLoading();
@@ -480,6 +554,7 @@ canvas.addEventListener('pointerdown', (e) => {
     return;
   }
   if (overlay.screen === 'loading') return skipLoading();
+  if (overlay.screen === 'scene') return skipScenes();
   highlight(e);
 });
 canvas.addEventListener('pointermove', (e) => {
@@ -574,7 +649,7 @@ function tick(): void {
   keys.endStep();
   touch.endStep();
   renderer.skate(world, match ? match.inputs : practiceInputs);
-  const solo = mode === 'one';
+  const solo = mode === 'one' || mode === 'cup';
   for (const e of world.events) {
     const ours = !solo || e.side !== 1;
     renderer.onEvent(e, world, ours);
@@ -601,7 +676,10 @@ function tick(): void {
     if (world.phase === 'play' && !isOvertime(match) && left < Math.ceil(clock) && left > 0 && left <= 5) sound.count(left);
   }
   teach();
-  if (match && world.phase === 'over' && overlay.screen === 'play') go('over');
+  if (match && world.phase === 'over' && overlay.screen === 'play') {
+    if (overlay.cup) playScenes(world.score[0] > world.score[1] ? HONOURS : THEIRS, () => go('over'));
+    else go('over');
+  }
 }
 
 /** A short buzz for the big moments, on phones that can. */
@@ -674,6 +752,7 @@ function frame(now: number): void {
     }
   }
   if (overlay.screen === 'loading') getReady(dt);
+  if (overlay.screen === 'scene') runScene(dt);
   if (overlay.screen === 'title' || overlay.screen === 'teams' || overlay.screen === 'jerseys' || overlay.screen === 'loading') sound.music(THEME, true);
   sound.update();
   listen(running ? dt : 0);

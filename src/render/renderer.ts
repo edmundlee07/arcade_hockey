@@ -12,11 +12,15 @@ import type { Fight, Match } from '../sim/match';
 import { CENTER_X, CENTER_Y, clamp, goalLineY, outward } from '../sim/rink';
 import { active, angleBetween } from '../sim/world';
 import type { GameEvent, Goalie, Input, Side, Skater, World } from '../sim/types';
+import { CUP } from '../data/cup';
 import { anySeat, lampY, LAMP } from './arena';
+import { banner } from './banner';
+import { Ceremony, LIFTED } from './ceremony';
+import type { Scene } from './ceremony';
 import { Camera, dotsFor, LENS } from './camera';
 import { Effects } from './effects';
 import { handOf, Mood } from './outfit';
-import { BODY, Brawl, cardFoot, cardSize, CARRY, Gait, Pose, portrait, rgb, Save } from './figure';
+import { BODY, Brawl, cardFoot, cardSize, CARRY, Gait, Glory, Pose, portrait, rgb, Save } from './figure';
 import { layoutFor, TOP_BAR } from './layout';
 import type { Insets, Layout, Rect } from './layout';
 import { logo } from './logo';
@@ -40,7 +44,7 @@ interface Tap extends Rect {
 }
 
 export interface Overlay {
-  screen: 'start' | 'title' | 'teams' | 'jerseys' | 'loading' | 'play' | 'paused' | 'keys' | 'over';
+  screen: 'start' | 'title' | 'teams' | 'jerseys' | 'loading' | 'scene' | 'play' | 'paused' | 'keys' | 'over';
   menu: Menu | null;
   touch: boolean;
   /** First-time tips shown under each person's skater. */
@@ -61,6 +65,9 @@ export interface Overlay {
   note: string;
   /** The highlight behind the first screens, or null for people who asked for less movement. */
   shot: Shot | null;
+  /** The season, if this is the Cup Final, and the scene from it being shown. */
+  cup: string;
+  scene: Scene | null;
 }
 
 /** A slanted sheet in one team's colours, both teams slamming together, or frost. */
@@ -97,6 +104,7 @@ export class Renderer {
   private readonly g: CanvasRenderingContext2D;
   private readonly stage: Stage;
   private readonly cam = new Camera();
+  private readonly ceremony: Ceremony;
   /** The camera for the small picture in the corner. */
   private readonly closeCam = new Camera();
   /** Screen pixels in one dot, and where the rink picture is, in game pixels. */
@@ -128,6 +136,7 @@ export class Renderer {
   private kits!: readonly [Kit, Kit];
   /** The teams that the building is decorated for. */
   private home: readonly [TeamId, TeamId] = ['privateers', 'owls'];
+  private season = '';
   /** The colours of the swipe that is under way. */
   private sheet!: Kit;
   /** Pictures of players still to be drawn for the opening reel. */
@@ -174,18 +183,20 @@ export class Renderer {
   ) {
     this.g = canvas.getContext('2d')!;
     this.stage = new Stage(rink);
+    this.ceremony = new Ceremony(this.stage, this.cam, this.effects, this.show);
     this.resize();
     this.setTeams(teams);
   }
 
-  /** `rink` is whose colours the building is in, if not theirs. */
-  setTeams(teams: readonly [TeamId, TeamId], wears: readonly [Wear, Wear] = ['home', 'home'], rink = teams): void {
+  /** `rink` is whose colours the building is in, if not theirs. `cup` is the season of a Cup Final. */
+  setTeams(teams: readonly [TeamId, TeamId], wears: readonly [Wear, Wear] = ['home', 'home'], rink = teams, cup = ''): void {
     const kits = kitsFor(teams, wears);
-    if (this.teams && rink.every((id, i) => id === this.home[i]) && kits.every((kit, i) => kit.name === this.kits[i]!.name && kit.jersey === this.kits[i]!.jersey)) return;
+    if (this.teams && cup === this.season && rink.every((id, i) => id === this.home[i]) && kits.every((kit, i) => kit.name === this.kits[i]!.name && kit.jersey === this.kits[i]!.jersey)) return;
     this.teams = teams;
     this.home = rink;
+    this.season = cup;
     this.kits = kits;
-    this.stage.dress(kits, coloursFor(rink));
+    this.stage.dress(kits, coloursFor(rink), cup);
   }
 
   /** Whoever the building is decorated for against this team, so that it can stay that way. */
@@ -464,9 +475,10 @@ export class Renderer {
     const puck = film ? w.puck : mix(this.prevPuck, w.puck, blend);
     this.taps = [];
     // The crowd stays lively behind the first screens.
-    this.clock += o.screen === 'start' || o.screen === 'loading' ? real : dt;
+    this.clock += o.screen === 'start' || o.screen === 'loading' || o.scene ? real : dt;
     this.menuClock += real;
-    const over = o.screen === 'over';
+    const { scene } = o;
+    const over = o.screen === 'over' || !!scene;
     this.show.calm = this.calm.matches;
     if (o.screen !== this.screen) [this.screen, this.screenAge] = [o.screen, 0];
     this.screenAge += real;
@@ -477,7 +489,7 @@ export class Renderer {
       }
       this.phaseAge += dt;
     }
-    if (over && this.party && !this.calm.matches && Math.random() < real * 34) {
+    if (over && !scene && this.party && !this.calm.matches && Math.random() < real * 34) {
       const kit = this.kits[this.scored];
       this.effects.shower(CENTER_X + (this.beside ? 10 : -20), CENTER_Y, [plate(kit), kit.trim, C.gold, C.white]);
     }
@@ -486,12 +498,15 @@ export class Renderer {
     this.show.burn(w, puck, dt, this.effects);
     this.cam.zoom = film || menus ? 0 : this.show.zoom;
     this.shake = Math.max(0, this.shake - dt * 18);
-    this.goalFlash = Math.max(0, this.goalFlash - dt * 1.6);
-    this.cheer = Math.max(0, this.cheer - dt);
+    this.goalFlash = Math.max(0, this.goalFlash - (scene ? real : dt) * 1.6);
+    this.cheer = Math.max(0, this.cheer - (scene ? real : dt));
 
     const spots = film ? w.skaters : w.skaters.map((s, i) => mix(this.prevSkaters[i]!, s, blend));
     const guards = film ? w.goalies : w.goalies.map((q, i) => mix(this.prevGoalies[i]!, q, blend));
-    if (film) {
+    if (scene) {
+      this.ceremony.look(scene, this.calm.matches, this.beside);
+      if (scene.mine && scene.kind !== 'lift' || scene.age > LIFTED && scene.mine) this.cheer = Math.max(this.cheer, 0.6);
+    } else if (film) {
       this.front = (w.score[0] + w.score[1]) % 2 === 1;
       this.follow(w, film.side, film.scorer, puck, passed);
     } else this.direct(w, m, puck, spots, dt, o, real);
@@ -499,7 +514,8 @@ export class Renderer {
     this.stage.calm = this.calm.matches;
     this.stage.puckAt[0] = puck.x;
     this.stage.puckAt[1] = puck.y;
-    this.addPlayers(w, m, puck, spots, guards, dt, o);
+    if (scene) this.ceremony.act(scene, real, this.kits, this.calm.matches);
+    else this.addPlayers(w, m, puck, spots, guards, dt, o);
     this.fadeBoard([puck, spots[m ? Math.max(0, m.control[0]) : 0]!], !!m?.fight, dt);
     if (!film) this.show.lay(this.stage.bits, over || m?.fight ? [] : w.skaters);
     this.effects.draw(this.stage.bits);
@@ -738,7 +754,7 @@ export class Renderer {
       if (this.beside) cam.closeup({ x: CENTER_X + 24, y: CENTER_Y, z: 25, tall: 54, pitch: 0.2, yaw }, 0, 0);
       else {
         // Far enough back to fit all three across, and aimed low to leave them at the top.
-        const tall = Math.max(116, (104 * cam.height) / cam.width);
+        const tall = Math.max(116, ((o.cup ? 84 : 104) * cam.height) / cam.width);
         cam.closeup({ x: CENTER_X - 20, y: CENTER_Y, z: 27 - tall * 0.37, tall, pitch: 0.3, yaw }, 0, 0);
       }
       return;
@@ -829,6 +845,12 @@ export class Renderer {
         // The three winners celebrate together at centre ice, facing the camera.
         if (w.score[s.side] < w.score[s.side === 0 ? 1 : 0]) return;
         const [x, y, turn] = PODIUM[i % 3]!;
+        if (o.cup) {
+          // The captain has the cup, and nobody has a stick.
+          if (i % 3) this.ceremony.skater(this.kits, s.side, i % 3, Glory.Joy, CENTER_X + x, CENTER_Y + y, Math.PI / 2 + turn);
+          else this.ceremony.hero(this.kits, s.side, CENTER_X + x, CENTER_Y + y, Math.PI / 2 + turn);
+          return;
+        }
         stage.add(figures.skater(Pose.Cheer), s.side, i % 3, CENTER_X + x, CENTER_Y + y, 0, Math.PI / 2 + turn, { size: BODY, mood: Mood.Shout, hand: handOf(this.kits[s.side], i % 3) });
         return;
       }
@@ -1182,6 +1204,7 @@ export class Renderer {
       if (!m) this.controls(o);
     }
     if (o.screen === 'loading' && m) this.drawLoading(m, o);
+    if (o.scene) this.drawScene(o.scene, o);
     if (o.screen === 'title') this.drawTitle(o);
     if (o.screen === 'teams') this.drawTeams(o);
     if (o.screen === 'jerseys') this.drawJerseys(o);
@@ -1691,21 +1714,14 @@ export class Renderer {
       g.fillStyle = `rgba(6, 8, 24, ${0.88 - i * 0.11})`;
       g.fillRect(0, i * band, width, band);
     }
-    const edged = (text: string, x: number, y: number, color: string, size: number, align: 0 | 0.5 | 1) => {
-      const edge = Math.max(1, Math.round(size / 3));
-      for (const [dx, dy] of [[-edge, 0], [edge, 0], [0, -edge], [0, edge], [edge, edge * 2]] as const) {
-        drawText(g, text, x + dx, y + dy, dy > edge ? C.red : C.ink, { size, align });
-      }
-      drawText(g, text, x, y, color, { size, align });
-    };
     if (!opening) {
       // Out of the way at the top, on one line.
       const size = clamp(Math.floor(width / 150), 2, 4);
       const y = inset.top + 10;
       const left = Math.round(mid - textWidth('ARCADE HOCKEY', size) / 2);
-      edged('ARCADE', left, y, C.white, size, 0);
-      edged('HOCKEY', left + 42 * size, y, C.gold, size, 0);
-      this.caption(shot, edged);
+      this.edged('ARCADE', left, y, C.white, size, 0);
+      this.edged('HOCKEY', left + 42 * size, y, C.gold, size, 0);
+      this.caption(shot);
       return;
     }
     const size = clamp(Math.floor(Math.min(width / 42, height / 44)), 4, 14);
@@ -1720,7 +1736,7 @@ export class Renderer {
     const age = shot ? shot.age : this.menuClock;
     const word = (text: string, color: string, delay: number) => {
       const fall = this.calm.matches ? 0 : Math.round(-height * 0.5 * Math.max(0, 1 - (age - delay) * 3.2) ** 2);
-      edged(text, mid, y + fall, color, size, 0.5);
+      this.edged(text, mid, y + fall, color, size, 0.5);
       y += size * 8 + 4;
     };
     word('ARCADE', C.white, 0.1);
@@ -1728,11 +1744,11 @@ export class Renderer {
   }
 
   /** What the highlight shows, slammed onto the corner of it. */
-  private caption(shot: Shot, edged: (text: string, x: number, y: number, color: string, size: number, align: 0 | 0.5 | 1) => void): void {
+  private caption(shot: Shot): void {
     const text = CAPTIONS[shot.kind];
     const age = shot.age - 0.3;
     if (!text || age < 0) return;
-    const { g, layout } = this;
+    const { layout } = this;
     const { width } = layout;
     const flat = shot.by < 0;
     const wide = !layout.upright && !flat;
@@ -1744,29 +1760,144 @@ export class Renderer {
     const kit = this.kits[save ? (shot.side ? 0 : 1) : shot.side];
     const foot = this.barTop - (wide ? 26 : flat ? 56 : 58);
     const y = foot - size * 7 - (flat ? 0 : 16);
-    // It lands from close to the camera.
-    const near = 1 + Math.max(0, 1 - age / 0.13) * 1.6;
-    g.save();
-    g.translate(x, y + size * 3.5);
-    g.scale(near, near);
-    edged(text, 0, -size * 3.5, C.white, size, align);
-    g.restore();
+    this.slammed(text, x, y, C.white, size, align, age);
     if (flat || age < 0.16) return;
     // Who it was, on a slip in their colours.
     const slot = save ? 3 : shot.by % 3;
     const name = shot.kind === 'fight'
       ? `${kit.players[slot]} VS ${this.kits[1].players[shot.on % 3]}`
       : `${numberOf(kit, slot)} ${kit.players[slot]}  ${kit.name}`;
-    const long = textWidth(name) + 20;
+    this.slip(name, x, foot, align, kit, age - 0.16);
+  }
+
+  /** Big letters with an ink edge and a red shadow. */
+  private edged(text: string, x: number, y: number, color: string, size: number, align: 0 | 0.5 | 1): void {
+    const edge = Math.max(1, Math.round(size / 3));
+    for (const [dx, dy] of [[-edge, 0], [edge, 0], [0, -edge], [0, edge], [edge, edge * 2]] as const) {
+      drawText(this.g, text, x + dx, y + dy, dy > edge ? C.red : C.ink, { size, align });
+    }
+    drawText(this.g, text, x, y, color, { size, align });
+  }
+
+  /** The same, landing from close to the camera. */
+  private slammed(text: string, x: number, y: number, color: string, size: number, align: 0 | 0.5 | 1, age: number): void {
+    if (age < 0) return;
+    const { g } = this;
+    const near = this.calm.matches ? 1 : 1 + Math.max(0, 1 - age / 0.13) * 1.6;
+    g.save();
+    g.translate(x, y + size * 3.5);
+    g.scale(near, near);
+    this.edged(text, 0, -size * 3.5, color, size, align);
+    g.restore();
+  }
+
+  /** A line of small print on a slip in a team's colours, which slides open. */
+  private slip(text: string, x: number, y: number, align: 0 | 0.5 | 1, kit: Kit, age: number): void {
+    if (age < 0) return;
+    const { g } = this;
+    const long = textWidth(text) + 20;
     const left = Math.round(x - long * align);
-    const shown = Math.round(long * Math.min(1, (age - 0.16) / 0.12));
+    const shown = this.calm.matches ? long : Math.round(long * Math.min(1, age / 0.12));
     g.fillStyle = C.ink;
-    g.fillRect(left - 1, foot - 3, shown + 2, 17);
+    g.fillRect(left - 1, y - 3, shown + 2, 17);
     g.fillStyle = plate(kit);
-    g.fillRect(left, foot - 2, shown, 15);
+    g.fillRect(left, y - 2, shown, 15);
     g.fillStyle = kit.trim;
-    g.fillRect(left, foot - 2, Math.min(shown, 5), 15);
-    if (shown === long) drawText(g, name, left + 12, foot + 2, C.white, { shadow: C.ink });
+    g.fillRect(left, y - 2, Math.min(shown, 5), 15);
+    if (shown === long) drawText(g, text, left + 12, y + 2, C.white, { shadow: C.ink });
+  }
+
+  /** What is written over the scenes of a Cup Final. */
+  private drawScene(scene: Scene, o: Overlay): void {
+    const { g, layout } = this;
+    const { width, height, inset } = layout;
+    const { kind, age } = scene;
+    const mid = Math.round(width / 2);
+    const kit = this.kits[kind === 'home' ? 0 : kind === 'away' ? 1 : scene.winner];
+    const foot = height - inset.bottom - 34;
+    /** The biggest size that these words fit in. */
+    const big = (text: string, most: number) => clamp(Math.floor((width - 36) / (text.length * 6)), 2, most);
+    if (kind === 'cup') {
+      const size = big('CUP FINAL', 9);
+      const top = inset.top + Math.round(height * 0.07);
+      this.slammed('CUP FINAL', mid, top, C.gold, size, 0.5, age - 0.35);
+      if (age > 0.6) this.edged(`${o.cup} ${CUP}`, mid, top + size * 8 + 10, C.white, 2, 0.5);
+    } else if (kind === 'home' || kind === 'away') {
+      const size = big(kit.name, layout.upright ? 6 : 7);
+      const y = foot - size * 7 - 20;
+      const mark = logo(kit, 84, C.white);
+      const come = this.calm.matches ? 0 : Math.round(clamp(1 - (age - 0.25) / 0.2, 0, 1) ** 2 * -width);
+      if (layout.upright) g.drawImage(mark, mid - mark.width / 2 + come, y - mark.height - 10);
+      else g.drawImage(mark, 24 + inset.left + come, foot + 12 - mark.height);
+      const x = layout.upright ? mid : 122 + inset.left;
+      const align = layout.upright ? 0.5 : 0;
+      this.slammed(kit.name, x, y, C.white, size, align, age - 0.35);
+      this.slip(`${kit.city}   ${[0, 1, 2, 3].map((i) => kit.players[i]).join('  ')}`, x, foot - 6, align, kit, age - 0.5);
+    } else if (kind === 'mob') {
+      const size = big('CHAMPIONS!', 9);
+      this.slammed('CHAMPIONS!', mid, inset.top + Math.round(height * 0.08), C.gold, size, 0.5, age - 0.45);
+    } else if (kind === 'lift') {
+      const text = scene.mine ? '' : 'SO CLOSE!';
+      if (text) this.slammed(text, mid, inset.top + Math.round(height * 0.03), C.white, big(text, 6), 0.5, age - LIFTED - 0.4);
+      const [x, align] = layout.upright ? [mid, 0.5 as const] : [26 + inset.left, 0 as const];
+      this.slip(`${numberOf(kit, 0)} ${kit.players[0]} LIFTS THE CUP FOR ${kit.city}`, x, foot - (layout.upright ? 20 : 0), align, kit, age - LIFTED - 0.3);
+    } else if (kind === 'lap') {
+      const [x, align] = layout.upright ? [mid, 0.5 as const] : [26 + inset.left, 0 as const];
+      const size = big(kit.name, 6);
+      this.slammed(kit.name, x, foot - size * 7 - (layout.upright ? 34 : 14), C.white, size, align, age - 0.4);
+      this.slip(`${o.cup} CUP CHAMPIONS`, x, foot - (layout.upright ? 20 : 0), align, kit, age - 0.6);
+    } else this.hang(kit, o.cup, age);
+    if (this.menuClock % 1.4 < 1) drawText(g, o.touch ? 'TAP TO SKIP' : 'ENTER SKIPS', width - 14 - inset.right, height - inset.bottom - 16, C.white, { align: 1, shadow: C.ink });
+  }
+
+  /** The banner, let down on two ropes and unrolled. */
+  private hang(kit: Kit, season: string, age: number): void {
+    const { g, layout } = this;
+    const cloth = banner(kit, season);
+    const calm = this.calm.matches;
+    const scale = this.beside ? Math.min(2.4, (layout.height - 60) / cloth.height) : Math.min(2, (layout.height * 0.52) / cloth.height, (layout.width - 40) / cloth.width);
+    const w = Math.round(cloth.width * scale);
+    const x = Math.round(layout.width * (this.beside ? 0.24 : 0.5) - w / 2);
+    const drop = calm ? 1 : 1 - (1 - clamp((age - 0.2) / 0.6, 0, 1)) ** 3;
+    const top = Math.round(-20 + drop * (layout.inset.top + 44));
+    const open = calm ? 1 : 1 - (1 - clamp((age - 0.75) / 0.9, 0, 1)) ** 2;
+    const rows = Math.round(cloth.height * open);
+    g.fillStyle = '#c8b890';
+    for (const at of [0.1, 0.9]) g.fillRect(Math.round(x + w * at), 0, 2, top);
+    // In strips, so that it sways like cloth.
+    const strip = 6;
+    if (rows > 0) for (let i = 0; i < cloth.width; i += strip) {
+      const sway = calm ? 0 : Math.round(Math.sin(this.menuClock * 2.2 + i * 0.05) * 2.5);
+      const wide = Math.min(strip, cloth.width - i);
+      const [from, to] = [Math.round(x + i * scale), Math.round(x + (i + wide) * scale)];
+      g.drawImage(cloth, i, 0, wide, rows, from, top, to - from, Math.round(rows * scale) + sway);
+      g.fillStyle = `rgba(8, 8, 20, ${0.1 + 0.1 * Math.sin(i * 0.13 + (calm ? 0 : this.menuClock * 2.2))})`;
+      // The point at the bottom has no cloth to shade.
+      g.fillRect(from, top, to - from, Math.round(Math.min(rows, cloth.height - 27) * scale));
+    }
+    for (const [dy, color] of [[-5, C.ink], [-4, '#f8d878'], [-1, '#a87820']] as const) {
+      g.fillStyle = color;
+      g.fillRect(x - 8, top + dy, w + 16, dy === -5 ? 9 : 3);
+    }
+    if (open < 1 && open > 0) {
+      // What is still rolled up.
+      g.fillStyle = kit.trim;
+      g.fillRect(x, top + Math.round(rows * scale), w, 8);
+    }
+  }
+
+  /** Cuts to the next scene of a Cup Final. */
+  sceneChange(scene: Scene): void {
+    this.newShot();
+    this.show.clear();
+    if (scene.kind === 'mob' && scene.mine) this.ceremony.cheer(this.kits[scene.winner]);
+  }
+
+  /** The cup has gone up. */
+  cupUp(scene: Scene): void {
+    if (!scene.mine) return;
+    this.ceremony.cheer(this.kits[scene.winner]);
+    this.goalFlash = 1;
   }
 
   /** Where the strip along the bottom of the opening screen begins. */
@@ -1982,7 +2113,7 @@ export class Renderer {
     y += 48;
     g.fillStyle = C.ink;
     g.fillRect(left, y, wide, 14);
-    drawText(g, `AT ${this.kits[0].rink}`, mid, y + 4, C.white, { align: 0.5 });
+    drawText(g, `${o.cup ? `${o.cup} CUP FINAL AT` : 'AT'} ${this.kits[0].rink}`, mid, y + 4, C.white, { align: 0.5 });
     y += 26;
 
     this.plaque({ x: left, y, w: wide, h: panel }, C.dark);
@@ -2384,11 +2515,14 @@ export class Renderer {
     const mid = Math.round(layout.width * (beside ? 0.66 : 0.5));
     const winner: Side = score[0] > score[1] ? 0 : 1;
     const solo = m.people[0] !== m.people[1];
-    const title = solo ? (m.people[winner] ? 'YOU WIN!' : 'YOU LOSE') : `${this.kits[winner].name} WIN!`;
+    const mine = solo && m.people[winner];
+    const title = o.cup && solo ? (mine ? 'CHAMPIONS!' : 'SO CLOSE!') : solo ? (mine ? 'YOU WIN!' : 'YOU LOSE') : `${this.kits[winner].name} WIN!`;
     const menu = (o.menu?.items.length ?? 0) * (this.row + 3);
     const spare = layout.height - 156 - menu;
     let y = Math.max(layout.inset.top + 8, Math.round(beside ? spare / 2 : spare * 0.94));
-    drawText(g, title, mid, y, C.white, { size: solo ? 6 : 4, align: 0.5, shadow: plate(this.kits[winner]) });
+    const size = o.cup ? Math.min(beside ? 5 : 6, Math.floor((beside ? layout.width * 0.64 : layout.width - 20) / 60)) : solo ? 6 : 4;
+    if (o.cup) this.slip(`${o.cup} ${CUP}`, mid, y - 21, 0.5, this.kits[winner], 1);
+    drawText(g, title, mid, y, C.white, { size, align: 0.5, shadow: plate(this.kits[winner]) });
     y += 62;
     this.boxScore(m, y, mid);
     if (o.menu) this.drawMenu(o.menu, y + 94, 0, mid);

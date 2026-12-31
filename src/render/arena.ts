@@ -152,7 +152,7 @@ export function paintIce(): HTMLCanvasElement {
 }
 
 /** The home team's badge and city, painted under the ice. */
-export function paintHome(ice: HTMLCanvasElement, home: Kit): HTMLCanvasElement {
+export function paintHome(ice: HTMLCanvasElement, home: Kit, season = ''): HTMLCanvasElement {
   const [canvas, g] = makeCanvas(ice.width, ice.height);
   g.drawImage(ice, 0, 0);
   const stamp = (from: HTMLCanvasElement, y: number, strength: number) => {
@@ -165,6 +165,17 @@ export function paintHome(ice: HTMLCanvasElement, home: Kit): HTMLCanvasElement 
     const [word, w] = makeCanvas(textWidth(text, 3), 21);
     drawText(w, text, 0, 0, home.tone === 'black' ? '#a87404' : home.jersey, { size: 3 });
     stamp(word, y, 0.2);
+  }
+  if (season) {
+    // The big game has its own markings at both ends.
+    for (const y of [CENTER_Y - 205, CENTER_Y + 205]) {
+      stamp(logo('CUP', 64, ''), y, 0.6);
+      for (const [text, up] of [['CUP FINAL', 48], [season, 74]] as const) {
+        const [word, w] = makeCanvas(textWidth(text, 2), 14);
+        drawText(w, text, 0, 0, '#a87404', { size: 2 });
+        stamp(word, y + up, 0.42);
+      }
+    }
   }
   return canvas;
 }
@@ -912,7 +923,7 @@ export const RIBBON_WIDE = 1024;
 const RIBBON_TALL = 13;
 
 /** Words for the ring of lights: one row for play, and one for a goal. */
-export function paintRibbon(kits: readonly [Kit, Kit]): HTMLCanvasElement {
+export function paintRibbon(kits: readonly [Kit, Kit], season = ''): HTMLCanvasElement {
   const [canvas, g] = makeCanvas(RIBBON_WIDE, 32);
   const [home, away] = kits;
   const row = (y: number, words: readonly (readonly [string, string])[], ground: string) => {
@@ -930,7 +941,7 @@ export function paintRibbon(kits: readonly [Kit, Kit]): HTMLCanvasElement {
     }
   };
   const glow = (kit: Kit) => (kit.tone === 'black' ? kit.trim : kit.tone === 'red' ? '#ff5060' : '#70a0ff');
-  row(0, [[`${home.city} ${home.name}`, glow(home)], ['MAKE SOME NOISE!', '#ffffff'], [home.rink, '#f8c848'], [`VISITORS: ${away.city} ${away.name}`, glow(away)], ['HOT PIES AT GATE 6', '#60e0a0'], ['PLAY FAIR, SKATE HARD', '#ffffff']], '#0c0e18');
+  row(0, [[`${home.city} ${home.name}`, glow(home)], ['MAKE SOME NOISE!', '#ffffff'], [home.rink, '#f8c848'], [`VISITORS: ${away.city} ${away.name}`, glow(away)], [season ? 'THE CUP FINAL' : 'HOT PIES AT GATE 6', season ? '#f8c848' : '#60e0a0'], [season ? `${season} CHAMPIONS CUP` : 'PLAY FAIR, SKATE HARD', '#ffffff']], '#0c0e18');
   row(16, Array.from({ length: 12 }, (_, i) => ['GOAL!', i % 2 ? '#ffffff' : '#f8c848'] as const), '#301018');
   return canvas;
 }

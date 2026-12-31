@@ -12,11 +12,13 @@ export const Pose = { Stride: 0, Glide: 6, Windup: 7, Shoot: 8, Follow: 9, Burst
 export const Gait = { Both: 0, Free: 1, Left: 2, Right: 3, Back: 4 } as const;
 /** Close-up fighters: bare-headed and bare-handed. */
 export const Brawl = { Guard: 0, Left: 1, Right: 2, Hurt: 3, Beaten: 4, Win: 5 } as const;
+/** Winners with empty hands: at ease, holding the cup in front, holding it up, or with both arms in the air. */
+export const Glory = { Easy: 0, Hold: 1, Lift: 2, Joy: 3 } as const;
 export const Save = { Ready: 0, Shuffle: 1, Butterfly: 2, Left: 3, Right: 4, Hold: 5, Tall: 6, Beaten: 7 } as const;
 
 /** `Sweater` and `Face` are painted from a picture, and `Visor` is see-through. The rest are plain colours. */
-export enum M { None, Jersey, Trim, Pants, Helmet, Skin, Glove, Wood, Skate, Steel, Pad, Tape, Hair, Sweater, Face, Third, White, Visor }
-export const MATERIALS = 18;
+export enum M { None, Jersey, Trim, Pants, Helmet, Skin, Glove, Wood, Skate, Steel, Pad, Tape, Hair, Sweater, Face, Third, White, Visor, Silver, Gold }
+export const MATERIALS = 20;
 
 export type P3 = readonly [f: number, r: number, up: number];
 type Band = readonly [from: number, to: number, M];
@@ -519,6 +521,73 @@ export function drawSkater(s: Mold, pose: number, gait: number = Gait.Both): voi
   else for (let r = -2.6; r <= 2.6; r += 1.3) s.ball(add(chest, 0.4 + r * Math.sin(twist), r * Math.cos(twist), 2.4), 2.1, M.Trim);
   neck(s, chest, head, 1.75);
   noggin(s, head, true, sad ? [0.45, 0, 0.9] : [0, 0, 1], HEAD);
+}
+
+/** A champion, without a stick. `t` is how far through a stride, from 0 to 1, or below 0 to stand. */
+export function drawChampion(s: Mold, way: number, t: number): void {
+  const over = t < 0 ? 0 : Math.sin(t * Math.PI * 2);
+  const hip: P3 = t < 0 ? [-0.8, 0, 20.9] : [-1.2, -1.5 * over, 19.9];
+  const bend = t < 0 ? 0.04 : way === Glory.Easy ? 0.6 : 0.24;
+  const feet: readonly [Foot, Foot] = t < 0 ? [{ at: [0.6, -4.3, 3], turn: -0.25 }, { at: [0, 4.3, 3], turn: 0.25 }] : [stride(t + 0.5, -1), stride(t, 1)];
+  const chest = add(hip, Math.sin(bend) * BACK, 0, Math.cos(bend) * BACK);
+  // Chin up, to look at the cup.
+  const head = add(chest, 1.3 + 2.2 * Math.sin(bend), 0, 7.4 - Math.sin(bend));
+  for (const [i, side] of [[0, -1], [1, 1]] as const) leg(s, add(hip, 0, side * 2.8, -1), feet[i], side);
+  for (let r = -2.6; r <= 2.6; r += 1.3) s.ball(add(hip, 0, r, 0), 3.7, M.Pants);
+  trunk(s, add(mix(hip, chest, 0.06), 0, 0, 0.5), chest, 2.95, 3.7, 3.7, 3.6, 1, 0);
+  const shoulder = (side: number): P3 => add(chest, 0, side * 5.5, 0.2);
+  slopes(s, chest, shoulder(-1), shoulder(1), 2.85);
+  for (const side of [-1, 1]) {
+    const swing = t < 0 ? 0 : side * over * 5;
+    const hand: P3 = way === Glory.Easy ? add(chest, 1.5 + swing, side * 7.6, -13)
+      : way === Glory.Hold ? [9.4, side * 4.6, 24.4]
+        : way === Glory.Lift ? add(chest, 2.4 - Math.sin(bend) * 2, side * 4.7, 12.4) : add(chest, 1.6, side * 10.4, 11.4);
+    arm(s, shoulder(side), hand, way === Glory.Easy ? [-1, side * 0.6, 0] : way === Glory.Hold ? [-0.4, side, -0.8] : [0.2, side, -0.1]);
+  }
+  collar(s, chest, 0);
+  neck(s, chest, head, 1.75);
+  noggin(s, head, true, way === Glory.Lift || way === Glory.Joy ? [-0.12, 0, 1] : [0, 0, 1], HEAD);
+}
+
+/** The cup, about as tall as a player's leg: a lidded silver bowl with two gold handles, on a dark wooden foot. */
+export function drawCup(s: Mold): void {
+  const ring = (r: number, up: number, size: number, m: M) => {
+    const n = Math.ceil((r * 6.3) / (size * 0.6));
+    for (let i = 0; i < n; i++) s.ball([Math.cos((i / n) * Math.PI * 2) * r, Math.sin((i / n) * Math.PI * 2) * r, up], size, m);
+  };
+  for (const up of [0.6, 1.3, 2, 2.6]) ring(3.5, up, 0.62, up === 1.3 ? M.Gold : M.Tape);
+  for (const r of [0.6, 1.6, 2.6]) ring(r, 2.7, 0.75, M.Tape);
+  ring(2.3, 3.5, 0.5, M.Gold);
+  s.limb([0, 0, 3.4], [0, 0, 4.6], 2, 0.95, M.Silver);
+  s.limb([0, 0, 4.6], [0, 0, 7.6], 0.85, 0.95, M.Silver);
+  ring(0.8, 5.9, 0.62, M.Gold);
+  s.limb([0, 0, 8.6], [0, 0, 11.5], 2.1, 4.1, M.Silver);
+  // A rim, then the lid with a knob on top.
+  ring(4.1, 12.3, 0.45, M.Gold);
+  s.limb([0, 0, 12.6], [0, 0, 13.9], 3.7, 2.3, M.Silver);
+  s.limb([0, 0, 16], [0, 0, 16.9], 0.8, 0.5, M.Silver);
+  s.ball([0, 0, 17.8], 1.05, M.Gold);
+  for (const side of [-1, 1]) {
+    const line: P3[] = [[0, side * 3.9, 11.9], [0, side * 5.6, 13.2], [0, side * 7.2, 12.4], [0, side * 7.1, 10.4], [0, side * 5.4, 8.8], [0, side * 3.2, 9]];
+    for (let i = 1; i < line.length; i++) s.limb(line[i - 1]!, line[i]!, 0.5, 0.5, M.Gold);
+  }
+}
+
+/** A small round table with a pleated cloth down to the ice. */
+export function drawTable(s: Mold): void {
+  for (let i = 0; i < 26; i++) {
+    const a = (i / 26) * Math.PI * 2;
+    const r = i % 2 ? 8.3 : 7.7;
+    s.limb([Math.cos(a) * r * 1.12, Math.sin(a) * r * 1.12, 1], [Math.cos(a) * r, Math.sin(a) * r, 15.4], 1.15, 1, M.White, [0, 0.08, M.Gold]);
+  }
+  for (const r of [0, 2, 4, 6, 7.4]) for (let i = 0; i < Math.max(1, r * 5); i++) s.ball([Math.cos(i / r / 0.8) * r || 0, Math.sin(i / r / 0.8) * r || 0, 15.4], 1.4, M.White);
+}
+
+/** A stick that has been thrown in the air, at one of four angles. */
+export function drawThrown(s: Mold, step: number): void {
+  const a = step * 0.7;
+  const way: P3 = [Math.cos(a), 0, Math.sin(a)];
+  drawStick(s, stickAt(along([0, 0, step ? 0 : 1], [way, -14]), way, [0, 1, 0]));
 }
 
 /** Knocked backwards, flat out, then up on one knee. */

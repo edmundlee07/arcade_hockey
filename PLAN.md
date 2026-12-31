@@ -20,7 +20,7 @@ hidden behind an option.
 | Camera | Automatic: a television view from high behind the net, looking straight up the ice; moves in for fights, and shows goals and face-offs in a small framed picture |
 | Contact | Big hits and fights, no penalties |
 | Match | Three 1-minute periods, sudden-death overtime |
-| Modes | Quick match only |
+| Modes | Cup Final (one game for the cup, with a ceremony) and quick match. More are planned below |
 | Teams | 6 invented teams in the Original Six cities |
 | Fight result | Loser sits out 10 seconds, winner plays 3 on 2 |
 | Goalie | Automatic |
@@ -328,7 +328,7 @@ right.
 | Thumbs on glass are less precise than keys | Passes and shots aim themselves a little on phones; tune in stage 6 |
 | Too close to NHL '94 legally | Borrow the style of play only; all names, art and music are our own |
 
-## Next: ways to play *(Planned)*
+## Next: ways to play *(In progress)*
 
 Pick a game, then a place to play it. Teams, jerseys, controls and difficulty
 work the same everywhere.
@@ -350,29 +350,36 @@ computer players need no changes, and there is only one game to balance.
 
 **Build order.** Each step ends with something to play.
 
-1. **Menu.** Cup Final, Quick match and Shootout, and a card for each place.
-   *Done when each can be reached in a few presses.*
-2. **Cup Final.** An introduction for both teams, cup markings on the ice and
+1. **Menu** *(Built)*. Cup Final is first, then Quick match. Shootout and the
+   cards for each place join the menu when they can be played, so nothing on it
+   is a dead end.
+2. **Cup Final** *(Built)*. An introduction for both teams, cup markings on the ice and
    banners, and a louder crowd. A tie goes to sudden-death overtime. Then the
    ceremony: gloves and sticks in the air, the cup carried out, the captain lifts
    it and skates it round, confetti, and a banner naming the team and the season,
    such as 2026-27. The season comes from today's date. If the computer wins, a
-   short scene of them with the cup, then a rematch. *Done when winning feels
-   clearly bigger than any other game.*
+   short scene of them with the cup, then a rematch. Enter or a tap skips any of
+   it.
 3. **Shootout.** Three shots each, then sudden death. You skate in on your
    shots and steer the goalie on theirs. *Done when it takes about a minute and
    a newcomer scores in their first one.*
 4. **Pond.** *Done when it is clearly outdoors at a glance and still runs smoothly on
    a phone.*
 5. **Backyard.** The same test.
-6. **Opening reel.** Add the cup, the shootout and both new places to it.
+6. **Game controllers.** Plug in or pair an Xbox, PlayStation or Switch style
+   controller and play: stick or D-pad to skate, one button to shoot and hit, one
+   to pass and switch, Start to pause, and the menus work from it too. The how-to-play
+   screen shows the controller's buttons, and hits and goals rumble where the
+   browser allows it. *Done when someone can go from the opening screen to the end
+   of a match without touching the keyboard.*
+7. **Opening reel.** Add the cup, the shootout and both new places to it.
 
 The cup is our own design with our own name. The Stanley Cup's name and shape
 belong to the NHL, and this will be public.
 
 ## Not in the first version
 
-Online play, game controllers, 5 on 5, steering the goalie outside shootouts, real
+Online play, 5 on 5, steering the goalie outside shootouts, real
 teams or players, saved stats. A cup run of several games gave way to a single Cup
 Final, which gets to the good part in one sitting.
 

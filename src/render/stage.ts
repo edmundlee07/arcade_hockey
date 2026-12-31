@@ -335,6 +335,13 @@ void main() {
     // The far row of roof lights catches the tops of shoulders and helmets.
     if (uClose && uFancy && h < 0.42 && n.z > 0.5) c = mix(c, vec3(0.75, 0.85, 1.0), 0.35);
   }
+  if (vMat == ${M.Silver} || vMat == ${M.Gold}) {
+    // Polished metal is turned on a lathe, so it shines in upright bands.
+    if (vMat == ${M.Silver} && abs(n.z) < 0.85) n = normalize(vec3(normalize(vBall.xy + n.xy * vBall.w), n.z * 0.5));
+    float m = dot(n, uBack * vec3(${LIGHT.join(', ')})) + soft;
+    c = vColor * (m > 0.5 ? vec3(1.0) : m > 0.28 ? vec3(0.72, 0.76, 0.86) : m > 0.05 ? vec3(0.45, 0.5, 0.64) : m > -0.2 ? vec3(0.66, 0.7, 0.82) : vec3(0.4, 0.44, 0.56));
+    if (m > 0.86) c = mix(c, vec3(1.0), 0.8);
+  }
   if (vMat == ${M.Helmet} || vMat == ${M.Skate} || vMat == ${M.Steel} || (vMat == ${M.Face} && uCells.z >= 192.0 && uCells.z < 256.0 && uCells.w < ${STAFF_ROW * CELL}.0)) {
     // Polished things shine.
     float shine = dot(n, uBack * normalize(vec3(${LIGHT[0]}, ${LIGHT[1]}, ${LIGHT[2]} + 1.0)));
@@ -546,6 +553,7 @@ export class Stage {
   /** What the arena is painted in, and whether that has to be done again. */
   private colours: readonly [Kit, Kit] | null = null;
   private lost = false;
+  private season = '';
   private alive = false;
 
   constructor(canvas: HTMLCanvasElement) {
@@ -745,12 +753,18 @@ export class Stage {
   private chores: Generator<void, void> | null = null;
 
   /** Puts sweaters on the players at once, and both teams' usual colours on the arena over the next few frames. */
-  dress(kits: readonly [Kit, Kit], colours: readonly [Kit, Kit]): void {
+  /** `season` is set for a Cup Final, and puts it on the ice. */
+  dress(kits: readonly [Kit, Kit], colours: readonly [Kit, Kit], season = ''): void {
     const first = !this.kits;
     // New sweaters on the same teams leave the arena as it is.
-    const same = !!this.colours && !this.lost && colours.every((kit, i) => kit.name === this.colours![i]!.name);
+    if (season && this.figures.honour() && this.works) {
+      this.gl.bindBuffer(this.gl.ARRAY_BUFFER, this.ballData);
+      this.gl.bufferData(this.gl.ARRAY_BUFFER, this.figures.data, this.gl.STATIC_DRAW);
+    }
+    const same = !!this.colours && !this.lost && season === this.season && colours.every((kit, i) => kit.name === this.colours![i]!.name);
     this.kits = kits;
     this.colours = colours;
+    this.season = season;
     if (!this.works) return;
     this.palettes = palettesOf(kits);
     this.picture(paintOutfits(kits), this.pictures.outfits);
@@ -769,11 +783,11 @@ export class Stage {
   private *decorate(kits: readonly [Kit, Kit]): Generator<void, void> {
     // Someone flicking through the teams shouldn't have to wait for each crowd.
     for (let i = 0; i < 8; i++) yield;
-    this.picture(paintHome((this.bareIce ??= paintIce()), kits[0]), this.pictures.ice, true);
+    this.picture(paintHome((this.bareIce ??= paintIce()), kits[0], this.season), this.pictures.ice, true);
     yield;
     this.picture(paintBoards(kits[0]), this.pictures.boards, true);
     yield;
-    this.picture(paintRibbon(kits), this.pictures.ribbon);
+    this.picture(paintRibbon(kits, this.season), this.pictures.ribbon);
     this.picture(paintPennants(kits[0]), this.pictures.pennants, true);
     yield;
     this.picture(yield* paintCrowd(kits), this.pictures.fans);
