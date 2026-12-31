@@ -3,8 +3,8 @@
  * sums for placing them.
  */
 
-/** `Sweater` and `Face` are painted from a picture, and `Visor` is see-through. The rest are plain colours. */
-export enum M { None, Jersey, Trim, Pants, Helmet, Skin, Glove, Wood, Skate, Steel, Pad, Tape, Hair, Sweater, Face, Third, White, Visor, Silver, Gold }
+/** `Sweater`, `Sleeve` and `Face` are painted from a picture. The rest are plain colours. */
+export enum M { None, Jersey, Trim, Pants, Helmet, Skin, Glove, Wood, Skate, Steel, Pad, Tape, Hair, Sweater, Face, Third, White, Sleeve, Silver, Gold }
 export const MATERIALS = 20;
 
 export type P3 = readonly [f: number, r: number, up: number];
@@ -17,6 +17,9 @@ export const frame = (at: P3, up: P3 = [0, 0, 1], size = 1, turn = 0): Frame => 
   return { at, up: [up[0] / n, up[2] / n], size, turn };
 };
 
+export type Patch = readonly [at: P3, up: P3, out: P3];
+export const NOWHERE: Patch = [[0, 0, -99], [0, 0, 1], [0, 1, 0]];
+
 /** Collects the balls of one pose: forward, right, up, radius and material. */
 export class Mold {
   readonly balls: number[] = [];
@@ -26,6 +29,8 @@ export class Mold {
   fine = false;
   chest: Frame = frame([0, 0, 25]);
   head: Frame = frame([0, 0, 34]);
+  /** The number on each sleeve: its middle, which way is up for it, and which way it faces. */
+  arms: [left: Patch, right: Patch] = [NOWHERE, NOWHERE];
 
   ball(at: P3, size: number, m: M): void {
     this.balls.push(at[0], at[1], at[2], size, m);

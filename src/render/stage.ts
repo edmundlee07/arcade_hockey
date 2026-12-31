@@ -11,7 +11,7 @@ import { ONLOOKERS } from './onlookers';
 import { BULBS, FIRE, HANG, LIGHTING, makeScenery } from './outdoors';
 import type { Outdoors } from './outdoors';
 import type { Camera } from './camera';
-import { CLOTH_TOP, FACE_TOP, Figures, M, MATERIALS, palettesOf, SEAT } from './figure';
+import { CLOTH_TOP, DIGITS, FACE_TOP, Figures, M, MATERIALS, NUMBER, palettesOf, SEAT } from './figure';
 import type { Frame, Shape } from './figure';
 import { ATLAS, CELL, CLOTH, FACE, Mood, paintOutfits, paintRelief, rowOf, STAFF_ROW } from './outfit';
 
@@ -257,6 +257,8 @@ uniform mat3 uBack;
 /** Where the chest and head are, and their size, and which way is up for them. */
 uniform vec4 uChest, uHead;
 uniform vec2 uChestUp, uHeadUp;
+/** The number on each sleeve: its middle, which way is up for it, and which way it faces. */
+uniform vec3 uArmAt[2], uArmUp[2], uArmOut[2];
 /** How far the shoulders are turned, as cosine and sine. */
 uniform vec2 uTwist;
 /** Which squares of the big picture hold the sweater and the face, in dots. */
@@ -295,7 +297,6 @@ void main() {
   float z = vDeep.x - h * vDeep.y;
   gl_FragDepth = ((${F} + ${N}) / (${F} - ${N}) - 2.0 * ${F} * ${N} / ((${F} - ${N}) * z)) * 0.5 + 0.5;
   if (uPass == ${Pass.Mirror}) {
-    if (vMat == ${M.Visor}) discard;
     // Fainter the higher up it is.
     if (dither > 0.44 - vBall.z * 0.009) discard;
     color = vec4(mix(vColor * 0.8, vec3(0.72, 0.8, 0.95), 0.45), 0.0);
@@ -304,7 +305,7 @@ void main() {
   vec3 n = uBack * vec3(vAt, h);
   vec3 c = vColor;
   bool skin = vMat == ${M.Skin} || vMat == ${M.Face};
-  if (vMat == ${M.Sweater} || vMat == ${M.Face} || vMat == ${M.Visor}) {
+  if (vMat == ${M.Sweater} || vMat == ${M.Face}) {
     // Where this dot is on the figure, and so on its picture.
     vec3 q = vBall.xyz + vec3(n.xy, n.z / uTall) * vBall.w;
     float who = 0.0;
@@ -312,16 +313,6 @@ void main() {
       float seat = clamp(floor(q.y / uSeat + 0.5), -3.0, 3.0);
       q.y -= seat * uSeat;
       who = mod(seat + 6.0, 3.0) * ${CELL}.0;
-    }
-    if (vMat == ${M.Visor}) {
-      // Clear plastic from the helmet down to the nose: just its edge, and a streak of light.
-      vec3 b = within(q, uHead, uHeadUp);
-      if (b.y > 1.2 || b.y < -1.6 || b.z < 0.7) discard;
-      float streak = abs(b.x + b.y * 0.7 - 1.5);
-      bool edge = b.y < -1.36 || b.z < 0.95;
-      if (!edge && !(streak < 0.3 && dither > 0.5)) discard;
-      color = vec4(edge ? mix(c, vec3(0.45, 0.55, 0.7), 0.45) : c, 1.0);
-      return;
     }
     if (vMat == ${M.Face}) {
       vec3 b = within(q, uHead, uHeadUp);
@@ -336,6 +327,15 @@ void main() {
       vec3 hang = normalize(without(vec3(b.x / 64.0, 0.02, b.z / 17.0), uChestUp));
       hang.xy = vec2(hang.x * uTwist.x + hang.y * uTwist.y, hang.y * uTwist.x - hang.x * uTwist.y);
       n = normalize(mix(n, hang, 0.75));
+    }
+  } else if (vMat == ${M.Sleeve} && uSeat == 0.0) {
+    // The same number as on the back, sewn on small.
+    for (int i = 0; i < 2; i++) {
+      if (dot(n, uArmOut[i]) <= 0.0) continue;
+      vec3 q = vBall.xyz + vec3(n.xy, n.z / uTall) * vBall.w - uArmAt[i];
+      vec2 at = vec2(0.5 + dot(q, normalize(cross(uArmOut[i], uArmUp[i]))) / ${DIGITS.wide.toFixed(2)}, 0.5 - dot(q, uArmUp[i]) / ${DIGITS.tall.toFixed(2)});
+      if (at.x > 0.0 && at.x < 1.0 && at.y > 0.0 && at.y < 1.0)
+        c = look(uCells.xy + vec2(${CELL * 4}.0, 0.0), (vec2(${NUMBER[0]}.0, ${NUMBER[1]}.0) + at * vec2(${NUMBER[2]}.0, ${NUMBER[3]}.0)) / ${CELL}.0, ${CELL}.0, ${((DIGITS.wide * 64) / NUMBER[2]).toFixed(2)});
     }
   } else if (vMat == ${M.Helmet} && uSeat == 0.0) {
     // One smooth shell, not a bunch of balls.
@@ -1165,6 +1165,9 @@ export class Stage {
         const twist = shape.chest.turn * f.hand;
         gl.uniform2f(p.at('uTwist'), Math.cos(twist), Math.sin(twist));
         place('Head', shape.head, f.hand);
+        for (const [k, name] of (['uArmAt', 'uArmUp', 'uArmOut'] as const).entries()) {
+          gl.uniform3fv(p.at(name), shape.arms.flatMap((arm) => [arm[k]![0], arm[k]![1] * f.hand, arm[k]![2]]));
+        }
         gl.uniform1f(p.at('uSeat'), f.shape === this.figures.bench ? SEAT : 0);
         const far = flat ? 1 : 0;
         const [sweater, face] = f.kit === 2 || f.kit === 3 ? [STAFF_ROW + 1, STAFF_ROW] : [rowOf(f.kit) + far, rowOf(f.kit) + 2];

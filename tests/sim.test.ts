@@ -607,6 +607,36 @@ describe('skating stance', () => {
     }
   });
 
+  it('leaves the face open: no visor, cage or strap in front of it', () => {
+    for (const pose of [Pose.Stand, Pose.Glide, Pose.Draw]) {
+      const mold = new Mold();
+      mold.fine = true;
+      drawSkater(mold, pose);
+      const { at, up: [uf, uu], size } = mold.head;
+      const over = [];
+      for (let i = 0; i < mold.balls.length; i += 5) {
+        const [x, y, z, , m] = mold.balls.slice(i, i + 5) as [number, number, number, number, number];
+        const [dx, dz] = [x - at[0], z - at[2]];
+        const [ahead, high] = [(dx * uu - dz * uf) / size, (dx * uf + dz * uu) / size];
+        if (m !== M.Face && ahead > 1.6 && ahead < 5 && high > -4 && high < 0.7 && Math.abs(y - at[1]) / size < 2.2) over.push(m);
+      }
+      expect(over).toEqual([]);
+    }
+  });
+
+  it('puts a number on the outside of each sleeve, the right way up', () => {
+    for (const pose of [Pose.Stand, Pose.Glide]) {
+      const mold = new Mold();
+      mold.fine = true;
+      drawSkater(mold, pose);
+      for (const [i, [at, up, out]] of mold.arms.entries()) {
+        expect(at[2]).toBeGreaterThan(10);
+        expect(up[2]).toBeGreaterThan(0.5);
+        expect(out[1] * (i ? 1 : -1)).toBeGreaterThan(0.5);
+      }
+    }
+  });
+
   it('stands up straight on the team cards', () => {
     expect(Math.abs(measure(Pose.Stand).lean)).toBeLessThan(5);
   });

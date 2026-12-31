@@ -1,6 +1,8 @@
 import type { Kit } from '../data/teams';
 import { BODY, drawBench, drawChampion, drawCup, drawDog, drawFighter, drawFolk, drawGoalie, drawPuck, drawSkater, drawStaff, drawTable, drawThrown, Gait, Glory, M, MATERIALS, Mold, Pose, Save, SEAT } from './body';
 import type { Frame, P3 } from './body';
+import { cross, NOWHERE, unit } from './mold';
+import type { Patch } from './mold';
 import { ATLAS, CELL, CLOTH, FACE, lookOf, paintOutfits, STAFF } from './outfit';
 import { withoutHidden } from './hidden';
 import { rgb } from './palette';
@@ -25,7 +27,7 @@ const STRIDES = 12;
 /** And in a crossover, or going backwards. */
 const TURNS = 8;
 /** Which part of the ball list a pose is, and where its sweater and face go. */
-export interface Shape { first: number; count: number; chest: Frame; head: Frame; fine: Shape | null }
+export interface Shape { first: number; count: number; chest: Frame; head: Frame; arms: readonly Patch[]; fine: Shape | null }
 
 /** Every pose in one list, five numbers per ball, ready for the graphics card. */
 export class Figures {
@@ -75,12 +77,13 @@ export class Figures {
   private press(s: Mold, all: number[], from: number) {
     return (draw: () => void, fine: boolean, step: number, trim = false): Shape => {
       s.balls.length = 0;
+      s.arms = [NOWHERE, NOWHERE];
       s.fine = fine;
       s.step = step;
       draw();
       const first = all.length / 5;
       for (const v of s.balls) all.push(v);
-      const shape = { first: from + first, count: all.length / 5 - first, chest: s.chest, head: s.head, fine: null };
+      const shape = { first: from + first, count: all.length / 5 - first, chest: s.chest, head: s.head, arms: s.arms, fine: null };
       if (trim) this.untidy.push(shape);
       return shape;
     };
@@ -161,7 +164,7 @@ const BLUSH = [96, 32, 28];
 
 type Colors = Record<number, string>;
 const SHARED: Colors = {
-  [M.Wood]: '#c89448', [M.Skate]: '#20222c', [M.Steel]: '#b9c6d2', [M.Pad]: '#f0f0ec', [M.Tape]: '#181820', [M.White]: '#f4f4f0', [M.Visor]: '#d8ecff',
+  [M.Wood]: '#30343f', [M.Skate]: '#20222c', [M.Steel]: '#b9c6d2', [M.Pad]: '#f0f0ec', [M.Tape]: '#181820', [M.White]: '#f4f4f0',
   [M.Silver]: '#d4dce8', [M.Gold]: '#f0b428',
 };
 
@@ -170,7 +173,7 @@ function colorsOf(kit: Kit, who: number): Colors {
   return {
     ...SHARED,
     [M.Jersey]: kit.jersey, [M.Trim]: kit.trim, [M.Pants]: kit.pants, [M.Helmet]: kit.helmet, [M.Third]: kit.third,
-    [M.Skin]: skin, [M.Glove]: kit.gloves, [M.Hair]: hair, [M.Sweater]: kit.jersey, [M.Face]: skin,
+    [M.Skin]: skin, [M.Glove]: kit.gloves, [M.Hair]: hair, [M.Sweater]: kit.jersey, [M.Sleeve]: kit.jersey, [M.Face]: skin,
   };
 }
 
@@ -221,10 +224,28 @@ function within(f: Frame, q: P3): P3 {
   return [r / f.size, (a * f.up[0] + u * f.up[1]) / f.size, (a * f.up[1] - u * f.up[0]) / f.size];
 }
 
+/** The number on a sleeve is the one from the back, this wide and tall in rink units. */
+export const DIGITS = { wide: 3.6, tall: 2.95 } as const;
+/** Which part of the picture of the back that is: left, top, width and height. */
+export const NUMBER = [14, 20, 36, 24] as const;
+
+/** Where a point on an arm falls on the picture of the back, if it is on the number. `n` points out of the arm. */
+function onSleeve(arms: readonly Patch[], q: P3, n: P3): readonly [number, number] | null {
+  for (const [at, up, out] of arms) {
+    if (n[0] * out[0] + n[1] * out[1] + n[2] * out[2] <= 0) continue;
+    const d: P3 = [q[0] - at[0], q[1] - at[1], q[2] - at[2]];
+    const across = unit(cross(out, up));
+    const x = 0.5 + (d[0] * across[0] + d[1] * across[1] + d[2] * across[2]) / DIGITS.wide;
+    const y = 0.5 - (d[0] * up[0] + d[1] * up[1] + d[2] * up[2]) / DIGITS.tall;
+    if (x > 0 && x < 1 && y > 0 && y < 1) return [Math.floor(NUMBER[0] + x * NUMBER[2]), Math.floor(NUMBER[1] + y * NUMBER[3])];
+  }
+  return null;
+}
+
 const wardrobes = new Map<string, ImageData>();
 
 /** Each pose is only built once. */
-interface Cast { balls: Float32Array; chest: Frame; head: Frame }
+interface Cast { balls: Float32Array; chest: Frame; head: Frame; arms: readonly Patch[] }
 const molds = new Map<number, Cast>();
 
 /** Any figure at all, with the hidden parts taken out. */
@@ -233,7 +254,7 @@ export function castOf(draw: (s: Mold) => void): Cast {
   mold.fine = true;
   mold.step = 0.3;
   draw(mold);
-  return { balls: new Float32Array(withoutHidden(mold.balls)), chest: mold.chest, head: mold.head };
+  return { balls: new Float32Array(withoutHidden(mold.balls)), chest: mold.chest, head: mold.head, arms: mold.arms };
 }
 
 function moldOf(pose: number): Cast {
@@ -245,7 +266,7 @@ function moldOf(pose: number): Cast {
 /** A skater on a team card, drawn without the graphics card. `fine` is how many dots there are to each rink unit. */
 export const portrait = (kit: Kit, pose: number, angle: number, fine = 2): HTMLCanvasElement => picture(kit, moldOf(pose), angle, fine);
 
-export function picture(kit: Kit, { balls, chest, head }: Cast, angle: number, fine: number): HTMLCanvasElement {
+export function picture(kit: Kit, { balls, chest, head, arms }: Cast, angle: number, fine: number): HTMLCanvasElement {
   const key = kit.name + kit.jersey;
   let wardrobe = wardrobes.get(key);
   if (!wardrobe) wardrobes.set(key, (wardrobe = paintOutfits([kit, kit]).getContext('2d')!.getImageData(0, 0, ATLAS, CELL * 3)));
@@ -262,8 +283,6 @@ export function picture(kit: Kit, { balls, chest, head }: Cast, angle: number, f
   const S = fine;
   for (let b = 0; b < balls.length; b += 5) {
     const [f, r, up, radius, m] = [balls[b]!, balls[b + 1]!, balls[b + 2]!, balls[b + 3]!, balls[b + 4]!];
-    // Too small to see on a small card.
-    if (m === M.Visor && fine < 3) continue;
     const y = f * sin + r * cos;
     const sx = side / 2 + (f * cos - r * sin) * S;
     const sy = foot + (y * SIN - up * COS) * S;
@@ -276,14 +295,18 @@ export function picture(kit: Kit, { balls, chest, head }: Cast, angle: number, f
         const h = Math.sqrt(Math.max(0, radius * radius - dx * dx - dy * dy));
         const i = py * side + px;
         if (h === 0 || near + h <= depth[i]!) continue;
-        const painted = m === M.Sweater || m === M.Face;
-        if (painted || m === M.Visor) {
+        let painted = m === M.Sweater || m === M.Face;
+        if (painted || m === M.Sleeve) {
           // The same place on the figure itself, and so on its picture.
           const [wx, wy, wz] = [dx, dy * SIN + h * COS, h * SIN - dy * COS];
-          const [right, high, ahead] = within(m === M.Sweater ? chest : head, [f + wx * cos + wy * sin, r - wx * sin + wy * cos, up + wz]);
-          // Only the lower edge of a visor shows from here.
-          if (m === M.Visor && (high > -1.25 || high < -1.6 || ahead < 0.7)) continue;
-          if (painted) {
+          const spot: P3 = [f + wx * cos + wy * sin, r - wx * sin + wy * cos, up + wz];
+          const [right, high, ahead] = within(m === M.Sweater ? chest : head, spot);
+          if (m === M.Sleeve) {
+            const at = onSleeve(arms, spot, [wx * cos + wy * sin, -wx * sin + wy * cos, wz]);
+            if (at) for (let c = 0; c < 3; c++) ink[i * 4 + c] = cloth[(at[1] * ATLAS + at[0] + CELL * 4) * 4 + c]!;
+            painted = !!at;
+          }
+          if (painted && m !== M.Sleeve) {
             const face = m === M.Face;
             const behind = !face && ahead < 0;
             const wide = face ? FACE : CLOTH;

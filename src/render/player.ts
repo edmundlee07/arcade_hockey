@@ -115,9 +115,9 @@ export function drawStick(s: Mold, k: Stick): void {
     s.limb(curve(0, 0), curve(1, 0), 0.95, 0.95, M.Tape);
     return;
   }
-  // White tape with a knob, a maker's band, and black tape on most of the blade.
+  // A black composite shaft: white tape with a knob at the top, the maker's name lower down, and black tape on the blade.
   s.ball(k.butt, 1, M.White);
-  s.limb(k.butt, k.heel, 0.62, 0.62, M.Wood, [0, 0.26, M.White], [0.5, 0.515, M.Tape], [0.515, 0.66, M.Trim], [0.66, 0.675, M.Tape]);
+  s.limb(k.butt, k.heel, 0.62, 0.62, M.Wood, [0, 0.2, M.White], [0.56, 0.6, M.White], [0.62, 0.72, M.Trim], [0.74, 0.76, M.White]);
   for (let t = 0; t <= 1.001; t += 0.055) {
     // Rounded off at the toe.
     const high = t > 0.93 ? 0.35 : 0.75;
@@ -130,7 +130,7 @@ export function fist(s: Mold, hand: P3, elbow: P3, size: number, m: M): void {
   const out = unit(sub(hand, elbow));
   const side = unit(cross(out, [0.2, 0, 1]));
   const over = cross(side, out);
-  s.ball(hand, size * 0.9, m);
+  s.ball(hand, size * 0.86, m);
   for (let i = 0; i < 4; i++) {
     const across = (i - 1.5) * size * 0.43;
     s.ball(along(hand, [out, size * 0.55], [side, across], [over, size * 0.3]), size * 0.42, m);
@@ -139,21 +139,28 @@ export function fist(s: Mold, hand: P3, elbow: P3, size: number, m: M): void {
   s.ball(along(hand, [side, -Math.sign(hand[1] || 1) * size * 0.75], [over, size * 0.35]), size * 0.42, m);
 }
 
-/** A glove wrapped round a shaft: padded back, four rolled fingers side by side along it, and a thumb. */
+/**
+ * A glove wrapped round a shaft: a square padded back, four fingers side by side
+ * along the shaft, each in two rolls with a seam between them, and a thumb.
+ */
 function grip(s: Mold, hand: P3, elbow: P3, shaft: P3): void {
   const back = sub(elbow, hand);
   const off = back[0] * shaft[0] + back[1] * shaft[1] + back[2] * shaft[2];
   const wrist = unit(along(back, [shaft, -off]));
   const side = cross(shaft, wrist);
-  s.ball(along(hand, [wrist, 0.9]), 1.9, M.Glove);
+  for (const x of [-0.75, 0.75]) s.limb(along(hand, [wrist, 1.7], [shaft, x * 0.8], [side, 0.2]), along(hand, [wrist, 0.7], [shaft, x], [side, 0.35]), 1.15, 1.2, M.Glove);
   for (let i = 0; i < 4; i++) {
-    const at = along(hand, [shaft, (i - 1.5) * 1.05]);
+    const at = along(hand, [shaft, (i - 1.5) * 0.88]);
     // Over the knuckles, down the front of the shaft and round underneath.
-    const [knuckle, middle, tip] = [along(at, [wrist, 1], [side, 1]), along(at, [wrist, -0.5], [side, 1.2]), along(at, [wrist, -1.35], [side, 0.2])];
-    s.limb(knuckle, middle, 0.95, 0.9, M.Glove);
-    s.limb(middle, tip, 0.9, 0.8, M.Glove);
+    const [knuckle, middle, tip] = [along(at, [wrist, 0.7], [side, 1]), along(at, [wrist, -0.55], [side, 1.05]), along(at, [wrist, -1.15], [side, 0.1])];
+    s.limb(knuckle, mix(knuckle, middle, 0.45), 0.8, 0.78, M.Glove);
+    s.limb(mix(knuckle, middle, 0.9), middle, 0.76, 0.74, M.Glove);
+    s.limb(middle, tip, 0.74, 0.64, M.Glove);
   }
-  s.limb(along(hand, [wrist, 0.6], [side, -1.4], [shaft, -0.4]), along(hand, [wrist, -0.9], [side, -1.05], [shaft, 1]), 0.85, 0.75, M.Glove);
+  // The seam across the knuckles.
+  const seam = along(hand, [wrist, 0.05], [side, 1.8]);
+  for (let x = -1.6; x <= 1.6; x += 0.2) s.ball(along(seam, [shaft, x]), 0.17, M.Tape);
+  s.limb(along(hand, [wrist, 0.6], [side, -1.05], [shaft, -0.3]), along(hand, [wrist, -0.8], [side, -0.85], [shaft, 0.85]), 0.74, 0.64, M.Glove);
 }
 
 /** Radius of a sleeve at the shoulder, the elbow and the wrist. Elbow pads fill it out. */
@@ -162,19 +169,31 @@ export const SLEEVE = [2.3, 1.95, 1.55] as const;
 /** Shoulder to hand, with the elbow bending towards `pole`. Holds a stick if `shaft` says which way it runs. */
 export function arm(s: Mold, shoulder: P3, hand: P3, pole: P3, shaft?: P3): void {
   const elbow = joint(shoulder, hand, SKATER.upper, SKATER.fore, pole);
-  s.limb(shoulder, elbow, SLEEVE[0], SLEEVE[1], M.Jersey);
+  sleeve(s, shoulder, elbow, SLEEVE[0], SLEEVE[1]);
   s.ball(add(elbow, 0, 0, -0.15), SLEEVE[1] + 0.12, M.Jersey);
-  s.limb(elbow, mix(elbow, hand, 0.64), SLEEVE[1], SLEEVE[2], M.Jersey, ...stripes(s, 0.12, 0.62));
+  s.limb(elbow, mix(elbow, hand, 0.62), SLEEVE[1], SLEEVE[2], M.Jersey, ...stripes(s, 0.16, 0.66));
   if (!s.fine) {
-    s.ball(mix(elbow, hand, 0.96), 2.05, M.Glove);
+    s.ball(mix(elbow, hand, 0.96), 1.9, M.Glove);
     return;
   }
-  // The cuff of the glove, in two padded rolls with an edge.
-  s.limb(mix(elbow, hand, 0.58), mix(elbow, hand, 0.61), 1.9, 1.9, M.Third);
-  s.limb(mix(elbow, hand, 0.64), mix(elbow, hand, 0.76), 1.95, 1.75, M.Glove);
-  s.limb(mix(elbow, hand, 0.8), mix(elbow, hand, 0.92), 1.55, 1.65, M.Glove);
+  // The cuff of the glove, wide open at the end, with a band in the team's second colour.
+  const cuff = (from: number, to: number, wide: number, narrow: number, m: M) => s.limb(mix(elbow, hand, from), mix(elbow, hand, to), wide, narrow, m);
+  cuff(0.57, 0.59, 2, 2, M.Glove);
+  cuff(0.62, 0.7, 1.96, 1.84, M.Trim);
+  cuff(0.73, 0.74, 1.84, 1.82, M.Third);
+  cuff(0.77, 0.9, 1.68, 1.45, M.Glove);
   if (shaft) grip(s, hand, elbow, shaft);
-  else fist(s, hand, elbow, 1.95, M.Glove);
+  else fist(s, hand, elbow, 1.75, M.Glove);
+}
+
+/** The upper half of a sleeve, with the player's number on the outside of it. */
+export function sleeve(s: Mold, shoulder: P3, elbow: P3, ra: number, rb: number): void {
+  s.limb(shoulder, elbow, ra, rb, s.fine ? M.Sleeve : M.Jersey);
+  const right = shoulder[1] > s.chest.at[1];
+  const up = unit(sub(shoulder, elbow));
+  const out: P3 = [0, right ? 1 : -1, 0.3];
+  const off = out[0] * up[0] + out[1] * up[1] + out[2] * up[2];
+  s.arms[right ? 1 : 0] = [mix(shoulder, elbow, 0.56), up, unit(along(out, [up, -off]))];
 }
 
 /** A boot, holder and blade. `foot` is the middle of the boot, `toe` the way it points, and `up` towards the shin. */
@@ -186,11 +205,14 @@ export function boot(s: Mold, foot: P3, toe: P3, up: P3): void {
     s.limb(at(-3.1, -2.2), at(3.7, -2.2), 0.6, 0.6, M.Steel);
     return;
   }
-  // A hard toe cap, a guard up the back of the ankle, and a felt tongue.
+  // A hard toe cap, a guard up the back of the ankle, and a padded tongue.
   s.ball(at(2.75, -0.35), 1.2, M.Skate);
   s.limb(at(-2.5, 1.4), at(-2.65, 3.9), 0.72, 0.55, M.Skate);
-  s.limb(at(0.15, 1.3), at(-0.1, 3.5), 0.85, 0.75, M.White);
-  for (let i = 0; i < 5; i++) s.limb(at(1.85 - i * 0.42, 0.95 + i * 0.48, -0.75), at(1.85 - i * 0.42, 0.95 + i * 0.48, 0.75), 0.25, 0.25, M.White);
+  s.limb(at(0.15, 1.3), at(-0.1, 3.5), 0.85, 0.75, M.Tape);
+  for (let i = 0; i < 5; i++) {
+    // Laces criss-cross, with the dark tongue showing between them.
+    for (const x of [-1, 1]) for (let t = 0; t <= 4; t++) s.ball(at(2.02 - (i + t / 4) * 0.44, 0.92 + (i + t / 4) * 0.56, x * (t / 2 - 1) * 0.72), 0.17, M.White);
+  }
   // The white holder stands on two posts, with the steel set into it.
   for (const t of [-1.9, 2.2]) s.limb(at(t, -1.1), at(t * 1.1, -1.8), 0.85, 0.65, M.White);
   s.limb(at(-3, -2), at(3.3, -2), 0.45, 0.45, M.White);
@@ -202,7 +224,7 @@ export function boot(s: Mold, foot: P3, toe: P3, up: P3): void {
 export interface Foot { at: P3; turn?: number; tip?: number }
 
 /** Radius of the padded shorts at the hip and the hem, and of the leg at the knee, calf and ankle. */
-export const SHORTS = [2.95, 2.7] as const;
+export const SHORTS = [2.9, 2.85] as const;
 const LEG = [1.95, 1.62, 1] as const;
 
 /** Both legs, from the hips to where each skate is. */
@@ -223,13 +245,22 @@ export function leg(s: Mold, socket: P3, { at: foot, turn = 0, tip = 0 }: Foot, 
   boot(s, foot, toe, up);
 }
 
-/** Padded shorts that stop just above the knee, with a stripe down the outside. */
+/** Padded shorts, square at the hem and wider there than the leg, with a stripe down the outside. */
 export function shorts(s: Mold, socket: P3, knee: P3, side: number): void {
-  const hem = mix(socket, knee, 0.72);
+  const hem = mix(socket, knee, s.fine ? 0.6 : 0.72);
   s.limb(socket, hem, SHORTS[0], SHORTS[1], M.Pants);
   if (s.fine) {
-    s.limb(add(socket, 0, side * 2.15, 0), add(hem, 0, side * 1.8, 0), 0.95, 0.95, M.Trim);
-    s.limb(mix(socket, knee, 0.74), mix(socket, knee, 0.77), 2.5, 2.45, M.Third);
+    // A square, open end that stands out from the leg, with shadow inside it.
+    const down = unit(sub(knee, socket));
+    const across = unit(cross(down, [1, 0, 0.3]));
+    const front = cross(across, down);
+    const [mouth, inside] = [mix(socket, knee, 0.82), mix(socket, knee, 0.86)];
+    for (let i = 0; i < 10; i++) {
+      const [c, n] = [Math.cos((i * Math.PI) / 5), Math.sin((i * Math.PI) / 5)];
+      s.limb(along(hem, [across, c * 1.75], [front, n * 1.75]), along(mouth, [across, c * 1.95], [front, n * 1.95]), 1.25, 1.12, M.Pants);
+    }
+    s.limb(inside, mix(socket, knee, 0.88), 2.62, 2.5, M.Tape);
+    s.limb(add(socket, 0, side * 2.05, 0), add(mouth, 0, side * 2.42, 0), 0.95, 0.8, M.Trim);
   }
   s.limb(hem, knee, LEG[0], LEG[0], M.Jersey);
 }
@@ -243,7 +274,7 @@ export function shin(s: Mold, knee: P3, ankle: P3, toe: P3): void {
   const down = unit(sub(ankle, knee));
   const off = toe[0] * down[0] + toe[1] * down[1] + toe[2] * down[2];
   const front = unit(along(toe, [down, -off]));
-  const bands = stripes(s, 0.32, 0.68);
+  const bands = stripes(s, 0.34, 0.72);
   s.limb(knee, ankle, LEG[0] - 0.1, 1.3, M.Jersey, ...bands);
   if (!s.fine) {
     s.ball(along(knee, [front, 0.6]), LEG[0], M.Jersey);
@@ -257,8 +288,6 @@ export function shin(s: Mold, knee: P3, ankle: P3, toe: P3): void {
     s.limb(along(knee, [front, 0.55], [across, r * 0.9]), calf, LEG[1] - 0.05, LEG[1], M.Jersey, ...halves(bands, 0, 0.4));
     s.limb(calf, along(ankle, [front, 0.35], [across, r * 0.55], [down, -0.7]), LEG[1], LEG[2], M.Jersey, ...halves(bands, 0.4, 1));
   }
-  // Tape round the top of the pad, to keep it in place.
-  s.limb(along(mix(knee, ankle, 0.2), [front, 0.35]), along(mix(knee, ankle, 0.23), [front, 0.35]), 2, 1.98, M.White);
 }
 
 /**
@@ -353,23 +382,31 @@ export function noggin(s: Mold, head: P3, helmet: boolean, up: P3 = [0, 0, 1], k
   }
   // Hair at the back of the neck, below the shell.
   ball(-1.5, 0, -1.9, 1.95, M.Hair);
-  // The shell: longer than it is wide, flat on top, and deeper at the back.
-  ball(-0.35, 0, 2, 3.4, M.Helmet);
-  ball(-1.25, 0, 1.5, 3.4, M.Helmet);
-  ball(-1.6, 0, 0.1, 2.95, M.Helmet);
+  // The shell: longer than it is wide, smooth on top, and deeper at the back.
+  const [mid, round]: [P3, number] = [[-0.4, 0, 1.95], 3.4];
+  ball(...mid, round, M.Helmet);
+  ball(-1.3, 0, 1.55, 3.4, M.Helmet);
+  ball(-1.65, 0, 0.1, 2.95, M.Helmet);
+  /** A point on the front of the shell, round to one side and up from the brow. */
+  const on = (turn: number, high: number, deep = 0): P3 => at(mid[0] + Math.cos(high) * Math.cos(turn) * (round - deep), Math.cos(high) * Math.sin(turn) * (round - deep), mid[2] + Math.sin(high) * (round - deep));
+  const line = (a: P3, b: P3, size: number, m: M) => {
+    const n = Math.ceil(Math.hypot(...sub(a, b)) / (size * k * 1.1));
+    for (let i = 0; i <= n; i++) s.ball(mix(a, b, i / n), size * k, m);
+  };
   for (const side of [-1, 1]) {
     // Sides that come down over the temples and round behind the ears.
     ball(-0.4, side * 1.5, 1.5, 2.15, M.Helmet);
-    s.limb(at(0.75, side * 2.65, 1.1), at(0.35, side * 2.85, -0.35), 0.72 * k, 0.5 * k, M.Helmet);
-    s.limb(at(0.35, side * 2.85, -0.35), at(-1.5, side * 2.5, -0.9), 0.42 * k, 0.6 * k, M.Helmet);
-    // A raised rib along the top, and two long air holes beside it.
-    s.limb(at(1.6, side * 0.95, 4.35), at(-2.6, side * 1.05, 4.2), 0.55 * k, 0.6 * k, M.Helmet);
-    for (const [f, u] of [[1.7, 3.75], [1.35, 3.98], [1, 4.15], [-0.9, 4.42], [-1.25, 4.4], [-1.6, 4.32]] as const) ball(f, side * 1.85, u - 0.18, 0.34, M.Tape);
-    // One strap in front of the ear, to a cup under the chin.
-    s.limb(at(0.35, side * 2.8, -0.5), at(0.95, side * 1.75, -3.6), 0.22 * k, 0.22 * k, M.Tape);
-    s.limb(at(0.95, side * 1.75, -3.6), at(1.7, 0, -4.85), 0.24 * k, 0.24 * k, M.Tape);
+    line(at(1.1, side * 2.55, 1.1), at(0.3, side * 2.85, -0.45), 0.62, M.Helmet);
+    line(at(0.3, side * 2.85, -0.45), at(-1.5, side * 2.5, -1), 0.5, M.Helmet);
+    // Air holes: one each side of the forehead, one above it, and one over the ear.
+    line(on(side * 0.42, 0.42, 0.1), on(side * 0.74, 0.36, 0.1), 0.3, M.Tape);
+    line(on(side * 0.4, 0.86, 0.1), on(side * 0.85, 0.8, 0.1), 0.3, M.Tape);
+    line(on(side * 1.35, 0.5, 0.05), on(side * 1.75, 0.5, 0.05), 0.3, M.Tape);
+    // The number on the front, and a thin strap that stays behind the jaw.
+    line(on(side * 0.09, 0.5), on(side * 0.09, 0.68), 0.16, M.Trim);
+    line(at(0, side * 2.8, -1.2), at(0.35, side * 1.95, -3.7), 0.2, M.Tape);
+    line(at(0.35, side * 1.95, -3.7), at(1.2, 0, -4.95), 0.2, M.Tape);
   }
-  // A firm edge across the forehead, and a clear visor hanging from it.
-  for (let a = -1.3; a <= 1.3; a += 0.12) ball(-0.25 + Math.cos(a) * 3.22, Math.sin(a) * 3.2, 1.35, 0.4, M.Helmet);
-  ball(0.25, 0, -0.1, 3.95, M.Visor);
+  // A brim across the forehead. Nothing hangs from it: at this size even a clear visor looks like a cage.
+  for (let a = -1.25; a <= 1.25; a += 0.12) ball(-0.2 + Math.cos(a) * 3.3, Math.sin(a) * 3.1, 1.3 - Math.abs(a) * 0.12, 0.42, M.Helmet);
 }

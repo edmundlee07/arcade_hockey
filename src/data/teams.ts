@@ -36,7 +36,7 @@ export interface Kit {
 export const TEAMS = {
   privateers: {
     city: 'BOSTON', name: 'PRIVATEERS', short: 'BOS', rink: 'HARBOR ICE HALL', speed: 2, shot: 3, hits: 5, goalie: 2,
-    jersey: '#24242c', trim: '#f8b818', third: '#f4f4f0', cut: 'yoke', pants: '#101014', helmet: '#24242c', gloves: '#f8b818', plate: '#a87404',
+    jersey: '#24242c', trim: '#f8b818', third: '#f4f4f0', cut: 'yoke', pants: '#101014', helmet: '#24242c', gloves: '#18181e', plate: '#a87404',
     tone: 'black', second: '#34343c', players: ['DOYLE', 'HARLOW', 'QUINBY', 'FENN'], spare: 'GRADY',
   },
   hounds: {
@@ -46,7 +46,7 @@ export const TEAMS = {
   },
   motors: {
     city: 'DETROIT', name: 'MOTORS', short: 'DET', rink: 'FOUNDRY ARENA', speed: 4, shot: 2, hits: 4, goalie: 2,
-    jersey: '#e01828', trim: '#ffffff', third: '#20222c', cut: 'racing', pants: '#c01020', helmet: '#e01828', gloves: '#ffffff',
+    jersey: '#e01828', trim: '#ffffff', third: '#20222c', cut: 'racing', pants: '#c01020', helmet: '#e01828', gloves: '#e01828',
     tone: 'red', second: '#6c7484', players: ['MERCER', 'STROUD', 'KOWAL', 'VANCE'], spare: 'KEANE',
   },
   owls: {
@@ -56,12 +56,12 @@ export const TEAMS = {
   },
   pigeons: {
     city: 'NEW YORK', name: 'PIGEONS', short: 'NYC', rink: 'UNION STREET ICE', speed: 4, shot: 4, hits: 2, goalie: 2,
-    jersey: '#1c4cc8', trim: '#e02838', third: '#f4f4f0', cut: 'sash', pants: '#b81c2c', helmet: '#1c4cc8', gloves: '#e02838',
+    jersey: '#1c4cc8', trim: '#e02838', third: '#f4f4f0', cut: 'sash', pants: '#b81c2c', helmet: '#1c4cc8', gloves: '#1c4cc8',
     tone: 'blue', second: '#c02838', players: ['RIZZO', 'CALLAN', 'PARKS', 'STEIN'], spare: 'NAGY',
   },
   beavers: {
     city: 'TORONTO', name: 'BEAVERS', short: 'TOR', rink: 'SKYLINE GARDEN', speed: 3, shot: 3, hits: 3, goalie: 3,
-    jersey: '#14389c', trim: '#ffffff', third: '#90b0e0', cut: 'hoops', pants: '#14389c', helmet: '#14389c', gloves: '#ffffff',
+    jersey: '#14389c', trim: '#ffffff', third: '#90b0e0', cut: 'hoops', pants: '#14389c', helmet: '#14389c', gloves: '#14389c',
     tone: 'blue', second: '#7890a8', players: ['MACRAE', 'HOLLIS', 'SINGH', 'YORKE'], spare: 'PETRIE',
   },
 } satisfies Record<string, Kit>;

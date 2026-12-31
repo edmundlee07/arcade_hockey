@@ -1,4 +1,3 @@
-import { M } from './body';
 
 /** Directions to look out from a ball, evenly spread. */
 const LOOKS = 60;
@@ -51,7 +50,7 @@ export function withoutHidden(balls: ArrayLike<number>): number[] {
       if (dz >= widest + r) break;
       const dx = xs[j]! - x;
       const dy = ys[j]! - y;
-      if (dx * dx + dy * dy + dz * dz < far * far && j !== i && !gone[j] && ms[j] !== M.Visor) near[count++] = j;
+      if (dx * dx + dy * dy + dz * dz < far * far && j !== i && !gone[j]) near[count++] = j;
     }
     let seen = false;
     for (let k = 0; k < LOOKS * 3 && !seen; k += 3) {
@@ -74,7 +73,7 @@ export function withoutHidden(balls: ArrayLike<number>): number[] {
         break;
       }
     }
-    if (!seen && ms[i] !== M.Visor) gone[i] = 1;
+    if (!seen) gone[i] = 1;
     else for (let v = order[i]! * 5, k = 0; k < 5; k++) out.push(balls[v + k]!);
   }
   return out;

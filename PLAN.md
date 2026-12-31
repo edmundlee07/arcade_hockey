@@ -160,8 +160,11 @@ suggestions and easy to change.
 | Toronto Beavers | 3 | 3 | 3 | 3 | Balanced |
 
 Everybody on the ice is one player model (`src/render/player.ts`) with the bones of a real one, half of the height in the legs. Players are a little over six heads tall, with sloping
-shoulders, a loose sweater, thick shin pads and narrow ankles, and a clear visor over a face
-with its eyes halfway down. On the team and jersey cards they are drawn up to twice as big
+shoulders, a loose sweater, thick shin pads and narrow ankles, and an open helmet over a
+face with its eyes halfway down. Nothing hangs in front of the face: at this size even a clear visor
+looks like a cage. Only goalies wear one. The gear follows photos of the real thing: air holes and a
+thin strap on the helmet, jointed gloves with a wide cuff, a number on each sleeve, square shorts that
+stop above the knee, laced skates, and a black stick with a white grip. On the team and jersey cards they are drawn up to twice as big
 where the screen has room. Both screens have the same two cards side by side, and the
 jersey ones show the front and the back.
 

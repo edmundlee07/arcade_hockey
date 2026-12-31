@@ -1,7 +1,7 @@
 import { bulk, STICK } from '../data/tuning';
 import { add, along, cross, frame, joint, M, mix, Mold, sub, unit } from './mold';
 import type { Band, P3 } from './mold';
-import { arm, BODY, boot, CARRY, drawStick, fist, GOALIE, leg, legs, noggin, shin, SHAFT, shorts, SHIN, skeleton, SKATER, stickAt, stickOnIce, stripes, sweater, THIGH, top } from './player';
+import { arm, BODY, boot, CARRY, drawStick, fist, GOALIE, leg, legs, noggin, shin, SHAFT, shorts, SHIN, skeleton, SKATER, sleeve, stickAt, stickOnIce, stripes, sweater, THIGH, top } from './player';
 import type { Foot, Hold } from './player';
 
 export { joint, M, MATERIALS, Mold } from './mold';
@@ -322,7 +322,7 @@ export function drawFighter(s: Mold, pose: number): void {
     const side = i === 0 ? -1 : 1;
     const [shoulder, hand] = [k.shoulders[i], fists[i]];
     const elbow = joint(shoulder, hand, SKATER.upper, SKATER.fore, [-0.3, side, pose === Brawl.Win ? 0 : -1]);
-    s.limb(shoulder, elbow, 2.35, 2.05, M.Jersey);
+    sleeve(s, shoulder, elbow, 2.35, 2.05);
     s.limb(elbow, mix(elbow, hand, 0.42), 2.05, 1.85, M.Jersey, ...stripes(s, 0.2, 1));
     // A forearm that narrows to the wrist.
     s.limb(mix(elbow, hand, 0.38), mix(elbow, hand, 0.9), 1.35, 0.95, M.Skin);
@@ -453,7 +453,7 @@ export function drawGoalie(s: Mold, pose: number): void {
   const catching = joint(left, mitt, ...ARM, [-0.4, -1, -0.5]);
   const blocking = joint(right, block, ...ARM, [-0.6, 1, -0.4]);
   for (const [shoulder, elbow, hand] of [[left, catching, mitt], [right, blocking, block]] as const) {
-    s.limb(shoulder, elbow, 2.8, 2.55, M.Jersey);
+    sleeve(s, shoulder, elbow, 2.8, 2.55);
     s.limb(elbow, mix(elbow, hand, 0.6), 2.55, 2.25, M.Jersey, ...stripes(s, 0.25, 0.85));
   }
   trapper(s, mitt, catching);
@@ -485,15 +485,15 @@ function goalieStick(s: Mold, butt: P3, hand: P3, heel: P3, dir: P3): void {
   const wide = unit(cross(cross(dir, flat), dir));
   const toe = along(heel, [flat, 7.4]);
   const top = mix(hand, heel, 0.22);
-  s.limb(butt, top, 0.7, 0.7, M.Wood, [0, 0.3, M.White]);
+  s.limb(butt, top, 0.7, 0.7, M.White, [0, 0.3, M.Tape]);
   if (!s.fine) {
-    s.limb(top, heel, 1.2, 1.2, M.Wood);
+    s.limb(top, heel, 1.2, 1.2, M.White);
     s.limb(heel, toe, 1.35, 1.25, M.Tape);
     return;
   }
   s.ball(butt, 1.1, M.White);
-  for (const w of [-0.9, -0.3, 0.3, 0.9]) s.limb(along(top, [wide, w]), along(heel, [wide, w]), 0.55, 0.55, M.Wood, [0.3, 0.6, M.Trim]);
-  for (const up of [-0.4, 0.25, 0.9, 1.45]) s.limb(add(heel, 0, 0, up), add(toe, 0, 0, up - (up > 1 ? 0.3 : 0)), 0.5, 0.45, M.Wood, [0.12, 0.92, M.Tape]);
+  for (const w of [-0.9, -0.3, 0.3, 0.9]) s.limb(along(top, [wide, w]), along(heel, [wide, w]), 0.55, 0.55, M.White, [0.3, 0.6, M.Trim]);
+  for (const up of [-0.4, 0.25, 0.9, 1.45]) s.limb(add(heel, 0, 0, up), add(toe, 0, 0, up - (up > 1 ? 0.3 : 0)), 0.5, 0.45, M.White, [0.12, 0.92, M.Tape]);
 }
 
 /** How far apart players sit on the bench. */
