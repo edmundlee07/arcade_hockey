@@ -63,6 +63,8 @@ layout(location=1) in vec2 aUv;
 layout(location=2) in vec4 aColor;
 uniform float uHop, uTime, uWave;
 uniform vec2 uShift;
+/** Where a puck has gone into the netting, and which way it is pushing. */
+uniform vec3 uHit, uPush;
 out vec3 vAt;
 out vec2 vUv;
 out vec4 vColor;
@@ -80,6 +82,9 @@ void main() {
   p.z += floor(uHop * abs(sin(uTime * 8.0 + floor(aAt.x * 0.05) * 1.7 + floor(aAt.y * 0.05) * 2.3)));
   // Cloth ripples in the draught.
   p.y += uWave * sin(uTime * 2.6 + aAt.x * 0.075 + aAt.z * 0.05);
+  // Netting gives where the puck is, and swings back.
+  vec3 from = p - uHit;
+  p += uPush * exp(-dot(from, from) / 130.0);
   vAt = aAt;
   vUv = aUv + uShift;
   vColor = aColor;
@@ -87,7 +92,7 @@ void main() {
 }`;
 
 /** What a mesh is, for the shader below. */
-const Kind = { Solid: 0, Picture: 1, Ice: 2, Screen: 3, Boards: 4, Lights: 5 } as const;
+const Kind = { Solid: 0, Picture: 1, Ice: 2, Screen: 3, Boards: 4, Lights: 5, Net: 6 } as const;
 
 const MESH_FS = `#version 300 es
 precision highp float;
@@ -117,6 +122,25 @@ void main() {
     float shine = uFancy && uPlace == 0 && !clear && abs(vAt.x - ${(RINK.width / 2).toFixed(1)}) + abs(vAt.y - ${CENTER_Y.toFixed(1)}) * 0.6 > 300.0 ? glint(0.09) : 0.0;
     if (dither > (clear ? 0.2 : shine > 0.5 ? 0.7 : 0.5)) discard;
     color = vec4(shine > 0.5 ? mix(vColor.rgb, vec3(0.94, 0.97, 1.0), 0.6) : vColor.rgb, 0.0);
+    return;
+  }
+  if (uKind == ${Kind.Net}) {
+    bool clear = distance(gl_FragCoord.xy, uPuck) < 12.0;
+    vec2 q = vColor.a > 1.5 ? vUv / 2.5 : vec2(vUv.x + vUv.y, vUv.x - vUv.y) / 2.9;
+    // How much of a mesh one dot covers. Up close there are strands and knots, each at least a dot wide.
+    vec2 wide = fwidth(q);
+    vec2 off = 0.5 - abs(fract(q) - 0.5);
+    vec2 strand = max(vec2(0.055), wide * 0.5);
+    float light = 1.0;
+    if (max(wide.x, wide.y) > 0.38) {
+      if (dither > (clear ? 0.2 : 0.5)) discard;
+    } else {
+      bool knot = max(off.x, off.y) < 0.15 && max(wide.x, wide.y) < 0.12;
+      if (off.x > strand.x && off.y > strand.y && !knot) discard;
+      if (clear && dither > 0.5) discard;
+      light = knot ? 1.0 : 0.93;
+    }
+    color = vec4(vColor.rgb * light, 0.0);
     return;
   }
   vec4 c = vec4(1.0);
@@ -684,6 +708,7 @@ interface Set3D { meshes: Record<keyof ArenaMeshes, Shapes>; ice: WebGLTexture; 
 /** A body mesh on the graphics card, and where its heads go. */
 interface Dressed extends Shapes { heads: readonly Spot[]; buffers: readonly WebGLBuffer[] }
 
+const STILL = [0, 0, 0];
 const OUTDOORS: readonly Outdoors[] = ['pond', 'backyard'];
 
 export class Stage {
@@ -714,6 +739,8 @@ export class Stage {
   /** New cuts in the ice: x, y and depth for each end. */
   private readonly cuts = new Float32Array(CUTS * 3);
   private cutCount = 0;
+  /** Where the puck is pushing on a net, and how far and which way. */
+  readonly bulge: { at: [number, number, number]; push: [number, number, number] } = { at: [0, 0, 0], push: [0, 0, 0] };
   /** The lit goal lamp: where, and how bright. */
   readonly lamp: [number, number, number, number] = [0, 0, 0, 0];
   private target!: WebGLFramebuffer;
@@ -1205,6 +1232,7 @@ export class Stage {
     this.drawBalls(cam, Pass.Solid);
     this.drawBodies(cam);
     this.drawHeads(cam);
+    this.drawMesh(cam, meshes.nets, Kind.Net);
     this.drawMesh(cam, meshes.screens, Kind.Screen);
     this.drawQuads(cam, this.bits);
 
@@ -1254,6 +1282,8 @@ export class Stage {
     gl.uniform2f(p.at('uPuck'), this.puck[0], this.puck[1]);
     gl.uniform1f(p.at('uWave'), o.wave ?? 0);
     gl.uniform2f(p.at('uShift'), o.slide ?? 0, o.shift ?? 0);
+    gl.uniform3fv(p.at('uHit'), this.bulge.at);
+    gl.uniform3fv(p.at('uPush'), kind === Kind.Net ? this.bulge.push : STILL);
     // Each kind of sampler needs its own place, used or not.
     gl.uniform1i(p.at('uImage'), 0);
     gl.uniform1i(p.at('uWear'), 1);

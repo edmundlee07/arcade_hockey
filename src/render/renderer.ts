@@ -1038,6 +1038,7 @@ export class Renderer {
     });
     if (f && at) this.addFight(f, at);
     else if (w.puck.z < 60) stage.add(figures.puck, 0, 0, puck.x, puck.y, w.puck.z, 0, { size: BODY * bulk });
+    this.billow(puck, w.puck.z, dt);
     const lamp = stage.lamp;
     lamp[3] = 0;
     if (dt > 0 && this.place === 'arena' && !this.calm.matches && Math.random() < (this.cheer > 0 ? 0.5 : w.phase === 'lineup' || w.phase === 'drop' ? 0.2 : 0.02)) {
@@ -1059,6 +1060,21 @@ export class Renderer {
       bits.dot(CENTER_X, y, LAMP, 4, RED, 1);
     }
   }
+
+  /** The netting stretches when a puck goes in, and swings a little before it settles. */
+  private billow(puck: Spot, z: number, dt: number): void {
+    const side: Side = puck.y > CENTER_Y ? 0 : 1;
+    const back = (goalLineY(side) - puck.y) * outward(side);
+    const { at, push } = this.stage.bulge;
+    const inside = back > 1 && back < NET.depth + 6 && Math.abs(puck.x - CENTER_X) < NET.halfWidth;
+    this.netted = inside ? this.netted + dt : 0;
+    const swing = inside ? Math.exp(-this.netted * 3.2) * Math.cos(this.netted * 13) * 5 * bulk : 0;
+    Object.assign(at, [puck.x, goalLineY(side) - outward(side) * NET.depth, Math.max(5, z + 4)]);
+    push[0] = 0;
+    push[1] = -outward(side) * swing;
+    push[2] = Math.abs(swing) * 0.25;
+  }
+  private netted = 0;
 
   /** The two fighters, and whatever is flying off them. */
   private addFight(f: Fight, at: Spot): void {

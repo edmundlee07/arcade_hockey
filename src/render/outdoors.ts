@@ -1,9 +1,10 @@
 import { RINK } from '../data/tuning';
 import type { Place } from '../data/places';
 import { CENTER_X, CENTER_Y, clamp, goalLineY, outward } from '../sim/rink';
-import { BOARD_FINE, BOARD_WIDE, buildNet, creaseSize, edge, ICE_ROWS, LEAN, Mesh, RISE, scatter, Stuff, tint } from './arena';
+import { blankMeshes, BOARD_FINE, BOARD_WIDE, bumps, creaseSize, edge, ICE_ROWS, LEAN, Mesh, RISE, scatter, Stuff, tint } from './arena';
 import type { ArenaMeshes, Color, Step, V } from './arena';
 import { rgb } from './figure';
+import { buildNet } from './net';
 import { drawText, makeCanvas, textWidth } from './text';
 
 /**
@@ -20,21 +21,6 @@ const TOP = RINK.height;
 const SIDE = RINK.width;
 
 // ------------------------------------------------------------------ pictures
-
-/** Smooth bumps between 0 and 1, `size` units across. The same every time. */
-function bumps(seed: number, size: number): (x: number, y: number) => number {
-  const at = (i: number, j: number) => {
-    const n = Math.sin(i * 127.1 + j * 311.7 + seed * 74.7) * 43758.5453;
-    return n - Math.floor(n);
-  };
-  const ease = (t: number) => t * t * (3 - 2 * t);
-  return (x, y) => {
-    const [u, v] = [x / size, y / size];
-    const [i, j] = [Math.floor(u), Math.floor(v)];
-    const [a, b] = [ease(u - i), ease(v - j)];
-    return (at(i, j) * (1 - a) + at(i + 1, j) * a) * (1 - b) + (at(i, j + 1) * (1 - a) + at(i + 1, j + 1) * a) * b;
-  };
-}
 
 /** Coloured dots on a sheet of ice, in rink units. */
 class Sheet {
@@ -287,10 +273,6 @@ function paintPlanks(): HTMLCanvasElement {
 
 // -------------------------------------------------------------------- shapes
 
-const blankMeshes = (): ArenaMeshes => ({
-  ice: new Mesh(), solid: new Mesh(), boards: new Mesh(), fans: new Mesh(), screens: new Mesh(), flags: new Mesh(), ribbon: new Mesh(), roof: new Mesh(), pennants: new Mesh(), nearSteps: new Mesh(), nearFans: new Mesh(),
-});
-
 const out = (s: Step, d: number) => [s.x + s.nx * d, s.y + s.ny * d] as const;
 
 /** The ice, cut to its rounded shape as a fan from the middle. */
@@ -364,12 +346,6 @@ const ridge = (seed: number, base: number, rough: number) => {
   return (a: number) => base + (big(Math.cos(a) * 3 + 9, Math.sin(a) * 3 + 9) - 0.3) * base * 1.3 + small(Math.cos(a) * 3 + 9, Math.sin(a) * 3 + 9) * rough;
 };
 
-/** Nets that have been left out all winter are the same nets. */
-const nets = (all: ArenaMeshes): void => {
-  buildNet(all, 0);
-  buildNet(all, 1);
-};
-
 /** A sign on two posts. `row` is which one, from the picture they are painted on. */
 function sign(all: ArenaMeshes, x: number, y: number, z: number, w: number, h: number, row: number): void {
   for (const dx of [-w * 0.36, w * 0.36]) all.solid.box(x + dx - 1.2, y - 2.4, 0, x + dx + 1.2, y - 0.6, z + h + 2, '#6c5040');
@@ -415,7 +391,7 @@ function buildPond(): ArenaMeshes {
     solid.quad([...out(a, la), ha], [...out(b, lb), hb], [...out(b, lb + 13), hb + 2], [...out(a, la + 13), ha + 2], NONE, snow);
     solid.quad([...out(a, la + 13), ha + 2], [...out(b, lb + 13), hb + 2], [...out(b, lb + 42), -0.4], [...out(a, la + 42), -0.4], NONE, tint('#dce8f6', 1, Stuff.Snow), tint('#e8f2fc', 1, Stuff.Snow));
   });
-  nets(all);
+  for (const side of [0, 1] as const) buildNet(all, side, 'old');
 
   // Pines all round, thinning out by the ice. Those in front are low, to see over.
   const [green, snowy] = [['#2c5c4c', '#34685a', '#28544c'], '#f0f8ff'] as const;
@@ -541,7 +517,7 @@ function buildYard(): ArenaMeshes {
     const [x, y] = out(a, LEAN + 5);
     solid.box(x - 1.6, y - 1.6, 0, x + 1.6, y + 1.6, ra + 2, '#7c5840');
   });
-  nets(all);
+  for (const side of [0, 1] as const) buildNet(all, side, 'garage');
 
   // A tall fence with snow along the top.
   const fence = (m: Mesh, x0: number, y0: number, x1: number, y1: number) => {

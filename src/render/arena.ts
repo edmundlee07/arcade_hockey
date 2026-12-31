@@ -1,4 +1,4 @@
-import { bulk, NET, RINK } from '../data/tuning';
+import { bulk, RINK } from '../data/tuning';
 import { CENTER_X, CENTER_Y, goalLineY, outward } from '../sim/rink';
 import type { Side } from '../sim/types';
 import type { Kit } from '../data/teams';
@@ -6,12 +6,12 @@ import { plate } from '../data/teams';
 import { rgb } from './figure';
 import { CROWD } from './palette';
 import { logo } from './logo';
+import { buildNet } from './net';
 import { blend } from './outfit';
 import { drawText, makeCanvas, textWidth } from './text';
 
 /** Heights above the ice. */
 const BOARD = 24;
-const NET_HEIGHT = 25;
 /** How far the crease reaches from the middle of the net. */
 export const creaseSize = (): number => 37 * bulk;
 /** How far the boards lean out, so all of them show their faces from above. */
@@ -36,6 +36,21 @@ export const seatsAt = (past: number): number =>
 export function scatter(seed: number) {
   let n = seed;
   return () => (n = (n * 48271) % 2147483647) / 2147483647;
+}
+
+/** Smooth bumps between 0 and 1, `size` units across. The same every time. */
+export function bumps(seed: number, size: number): (x: number, y: number) => number {
+  const at = (i: number, j: number) => {
+    const n = Math.sin(i * 127.1 + j * 311.7 + seed * 74.7) * 43758.5453;
+    return n - Math.floor(n);
+  };
+  const ease = (t: number) => t * t * (3 - 2 * t);
+  return (x, y) => {
+    const [u, v] = [x / size, y / size];
+    const [i, j] = [Math.floor(u), Math.floor(v)];
+    const [a, b] = [ease(u - i), ease(v - j)];
+    return (at(i, j) * (1 - a) + at(i + 1, j) * a) * (1 - b) + (at(i, j + 1) * (1 - a) + at(i + 1, j + 1) * a) * b;
+  };
 }
 
 // ------------------------------------------------------------------ pictures
@@ -713,6 +728,8 @@ export interface ArenaMeshes {
   fans: Mesh;
   /** Drawn as a checkered pattern, so it can be seen through. */
   screens: Mesh;
+  /** Netting, drawn strand by strand. Told where each corner is on the sheet, in rink units. */
+  nets: Mesh;
   /** Banners hung over the seats. */
   flags: Mesh;
   /** A ring of moving lights along the front of the upper deck. */
@@ -725,10 +742,12 @@ export interface ArenaMeshes {
   nearFans: Mesh;
 }
 
+export const blankMeshes = (): ArenaMeshes => ({
+  ice: new Mesh(), solid: new Mesh(), boards: new Mesh(), fans: new Mesh(), screens: new Mesh(), nets: new Mesh(), flags: new Mesh(), ribbon: new Mesh(), roof: new Mesh(), pennants: new Mesh(), nearSteps: new Mesh(), nearFans: new Mesh(),
+});
+
 export function buildArena(): ArenaMeshes {
-  const all: ArenaMeshes = {
-    ice: new Mesh(), solid: new Mesh(), boards: new Mesh(), fans: new Mesh(), screens: new Mesh(), flags: new Mesh(), ribbon: new Mesh(), roof: new Mesh(), pennants: new Mesh(), nearSteps: new Mesh(), nearFans: new Mesh(),
-  };
+  const all = blankMeshes();
   const none = [0, 0, 0, 0] as const;
   const white: Color = [1, 1, 1, 1];
   /** A ring of flat floor between two distances from the outside of the boards. */
@@ -1094,39 +1113,3 @@ export function anySeat(): [x: number, y: number, z: number] {
 
 export const LAMP = 40;
 export const lampY = (side: Side): number => (side === 0 ? RINK.height + 15 : -15);
-
-export function buildNet(all: ArenaMeshes, side: Side): void {
-  const line = goalLineY(side);
-  const out = outward(side);
-  const back = line - out * (NET.depth + 3 * bulk);
-  const shelf = line - out * 8 * bulk;
-  const [l, r] = [CENTER_X - NET.halfWidth, CENTER_X + NET.halfWidth];
-  const top = NET_HEIGHT * bulk;
-  const t = 1.2 * bulk;
-  const red = '#d04048';
-  const grey = '#8890a0';
-  const lo = (a: number, b: number) => [Math.min(a, b), Math.max(a, b)] as const;
-  for (const x of [l, r]) all.solid.box(x - t, line - t, 0, x + t, line + t, top + t, red);
-  all.solid.box(l - t, line - t, top - t, r + t, line + t, top + t, red);
-  // The post down the middle of the back, and the top shelf.
-  all.solid.box(CENTER_X - 0.7, shelf - 0.5, top - 1, CENTER_X + 0.7, shelf + 0.5, top, red);
-  all.solid.quad([CENTER_X - 0.7, back, 0.5], [CENTER_X + 0.7, back, 0.5], [CENTER_X + 0.7, shelf, top], [CENTER_X - 0.7, shelf, top], [0, 0, 0, 0], tint(red, 0.95));
-  // A thick grey base with cut-off corners.
-  const [b0, b1] = lo(back, back + out * 2);
-  all.solid.box(l + 4, b0, 0, r - 4, b1, 2.4, grey);
-  for (const [x, dir] of [[l, 1], [r, -1]] as const) {
-    const [s0, s1] = lo(line, back + out * 5);
-    all.solid.box(x - 1, s0, 0, x + 1, s1, 2.4, grey);
-    const [c0, c1] = lo(back + out * 1, back + out * 6);
-    all.solid.box(Math.min(x, x + dir * 5), c0, 0, Math.max(x, x + dir * 5), c1, 2, grey);
-  }
-  // A water bottle on top.
-  all.solid.box(CENTER_X + 6, shelf - 1.2, top, CENTER_X + 8.4, shelf + 1.2, top + 5, '#38a060');
-  all.solid.box(CENTER_X + 6.6, shelf - 0.6, top + 5, CENTER_X + 7.8, shelf + 0.6, top + 6.4, '#ffffff');
-  const w: Color = [0.94, 0.97, 1, 1];
-  const none = [0, 0, 0, 0] as const;
-  const m = all.screens;
-  m.quad([l, line, top], [r, line, top], [r, shelf, top], [l, shelf, top], none, w);
-  m.quad([l, back, 0], [r, back, 0], [r, shelf, top], [l, shelf, top], none, w);
-  for (const x of [l, r]) m.quad([x, line, 0], [x, back, 0], [x, shelf, top], [x, line, top], none, w);
-}
