@@ -380,6 +380,9 @@ computer players need no changes, and there is only one game to balance.
    three kinds of player (`src/data/styles.ts`), and computer players who make mistakes, read the score, hold
    grudges and get annoyed. Wins for a stand-in player came out where they were before: about 96, 84 and 46 in 100
    on easy, normal and hard.
+9. **Logo and menus** *(Built)*. A drawn logo (`src/render/wordmark.ts`) in place of the game's plain font, and menus
+   on a coach's whiteboard, written in marker on strips of stick tape with a puck beside your pick
+   (`src/render/coach.ts`). Pausing is a timeout.
 
 The cup is our own design with our own name. The Stanley Cup's name and shape
 belong to the NHL, and this will be public.

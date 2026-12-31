@@ -95,6 +95,7 @@ npm run dev
   the other files are for home-screen install and playing offline.
 - `npm run newcomer` plays as a beginner and as an average player at each level.
 - `npm run teams` plays every team against every other.
+- The app's icons are drawn from the logo. With `npm run dev` going, `/tools/icons.html` shows them.
 - `npm run season` plays computer matches and prints average scores.
 - `npm run chart` prints how often shots score from around the net.
 - Every number that affects the feel is in `src/data/tuning.ts`.

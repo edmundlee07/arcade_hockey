@@ -34,12 +34,14 @@ import { handOf, Mood } from './outfit';
 import { BODY, Brawl, cardFoot, cardSize, CARRY, Gait, Glory, Pose, portrait, rgb, Save } from './figure';
 import { layoutFor, TOP_BAR } from './layout';
 import type { Insets, Layout, Rect } from './layout';
+import { doodle, handWidth, MARKER, puckAt, route, strip, whiteboard, write } from './coach';
 import { logo } from './logo';
 import { C } from './palette';
 import { BOARDS, CLASSIC, goalBar, lineup } from './scoreboard';
 import { Show } from './show';
 import { Stage } from './stage';
 import { drawLabel, drawText, textWidth } from './text';
+import { wordmark } from './wordmark';
 
 export interface Menu {
   /** Team cards are the first two items on the team screen and have no text. */
@@ -193,6 +195,10 @@ export class Renderer {
   private phaseAge = 0;
   private screen = '';
   private screenAge = 0;
+  /** Seconds since the last picture. */
+  private frame = 0;
+  /** Which row of which menu the puck is by, on its way to the one picked. */
+  private puckRow = { menu: '', at: 0 };
   /** When each team card last changed. */
   private readonly picked: { id: string; at: number }[] = [];
   /** Where the replay camera is looking, and how much it takes in. */
@@ -537,6 +543,7 @@ export class Renderer {
     // The crowd stays lively behind the first screens.
     this.clock += o.screen === 'start' || o.screen === 'loading' || o.scene ? real : dt;
     this.menuClock += real;
+    this.frame = real;
     const scene = o.scene ?? o.shot?.scene ?? null;
     const over = o.screen === 'over' || !!scene;
     this.show.calm = this.calm.matches;
@@ -1935,39 +1942,59 @@ export class Renderer {
   }
 
   /** Draws the lines from `first` on, and returns where the next thing can go. */
-  private drawMenu(menu: Menu, top: number, first = 0, mid = Math.round(this.layout.width / 2)): number {
+  private drawMenu(menu: Menu, top: number, first = 0, mid = Math.round(this.layout.width / 2), plays = false): number {
     const { g, layout, row } = this;
-    const size = layout.width > 330 ? 2 : 1;
-    const wide = Math.min(layout.width - 24, 268);
-    const tall = (menu.items.length - first) * (row + 3) - 3;
-    this.plaque({ x: mid - wide / 2 - 4, y: top - 4, w: wide + 8, h: tall + 8 });
-    let y = top;
+    const wide = Math.min(layout.width - 28, 268);
+    const count = menu.items.length - first;
+    const tall = count * (row + 3) - 3;
+    this.coach({ x: mid - wide / 2, y: top - 4, w: wide, h: tall + 8 });
+    if (plays) this.play(mid, top, wide, tall);
+    // Tape, with room on the left for the puck.
+    const h = Math.min(row - 1, 35);
+    const long = wide - (plays ? 70 : 60);
+    const letters = Math.min(17, Math.round(h * 0.55));
+    if (this.puckRow.menu !== this.screen || first > menu.index) this.puckRow = { menu: this.screen, at: menu.index };
+    const { puckRow } = this;
+    puckRow.at += (menu.index - puckRow.at) * (this.calm.matches ? 1 : 1 - Math.exp(-this.frame * 26));
     for (let i = first; i < menu.items.length; i++) {
+      const y = top + (i - first) * (row + 3);
       const text = menu.items[i]!;
-      // One line after another slides up into place.
-      const late = this.calm.matches ? 0 : clamp(1 - (this.screenAge - (i - first) * 0.035) / 0.18, 0, 1) ** 3;
-      g.save();
-      g.translate(0, Math.round(late * 26));
-      g.globalAlpha = 1 - late;
-      const r = { x: mid - wide / 2, y, w: wide, h: row };
       const on = i === menu.index;
-      g.fillStyle = on ? C.one : C.item;
-      g.fillRect(r.x, r.y, r.w, r.h);
-      if (on) {
-        // Lit edges that breathe, so it is easy to see what is picked.
-        const reach = this.calm.matches ? 4 : 3 + Math.round(Math.sin(this.menuClock * 7) + 1);
-        g.fillStyle = C.gold;
-        g.fillRect(r.x, r.y, reach, r.h);
-        g.fillRect(r.x + r.w - reach, r.y, reach, r.h);
-        g.fillStyle = 'rgba(255, 255, 255, 0.16)';
-        g.fillRect(r.x, r.y, r.w, Math.round(r.h / 2));
-      }
-      drawText(g, text, mid, r.y + Math.round((row - size * 7) / 2), C.white, { size, align: 0.5, shadow: C.ink });
+      // One strip after another is slapped on.
+      const late = this.calm.matches ? 0 : clamp(1 - (this.screenAge - (i - first) * 0.03) / 0.14, 0, 1) ** 3;
+      const picture = strip(text, long, h, on ? 'black' : 'white', letters);
+      const [w, k] = [picture.width, 1 + late * 0.25];
+      g.save();
+      g.globalAlpha = 1 - late;
+      g.translate(mid + (on ? 3 : 0), y + row / 2);
+      g.scale(k, k);
+      g.drawImage(picture, Math.round(-w / 2 + 2), Math.round(-picture.height / 2));
       g.restore();
-      this.tappable(r, i, text.includes('<'));
-      y += row + 3;
+      this.tappable({ x: mid - wide / 2, y, w: wide, h: row }, i, text.includes('<'));
     }
-    return y;
+    if (menu.index >= first) puckAt(g, mid - long / 2 - 13, top + (puckRow.at - first) * (row + 3) + row / 2);
+    return top + count * (row + 3) + 5;
+  }
+
+  /** The coach's board, with `r` as the part that gets written on. */
+  private coach(r: Rect): void {
+    this.g.drawImage(whiteboard(r.w, r.h), Math.round(r.x) - 5, Math.round(r.y) - 5);
+  }
+
+  /** Something the coach drew up earlier, in the margins. */
+  private play(mid: number, top: number, wide: number, tall: number): void {
+    const { g } = this;
+    const [right, foot] = [mid + wide / 2, top + tall];
+    doodle(g, 'x', right - 14, top + tall * 0.2, 4);
+    doodle(g, 'o', right - 12, top + tall * 0.62, 5);
+    route(g, [right - 13, foot - tall * 0.27, right - 19, top + tall * 0.5, right - 14, top + tall * 0.32], MARKER.ink, true);
+    doodle(g, 'x', right - 15, foot - 12, 4);
+  }
+
+  /** The heading of a screen, on a strip of its own. */
+  private heading(text: string, mid: number, y: number, tall = 16): void {
+    const picture = strip(text, handWidth(text, tall) + 34, tall + 10, 'white', tall);
+    this.g.drawImage(picture, Math.round(mid - picture.width / 2 + 2), Math.round(y) - 2);
   }
 
   private tappable(r: Rect, item: number, arrows: boolean): void {
@@ -1996,31 +2023,28 @@ export class Renderer {
     }
     if (!opening) {
       // Out of the way at the top, on one line.
-      const size = clamp(Math.floor(width / 150), 2, 4);
-      const y = inset.top + 10;
-      const left = Math.round(mid - textWidth('ARCADE HOCKEY', size) / 2);
-      this.edged('ARCADE', left, y, C.white, size, 0);
-      this.edged('HOCKEY', left + 42 * size, y, C.gold, size, 0);
+      const small = wordmark(clamp(Math.round(width / 40), 13, 24), true);
+      g.drawImage(small, Math.round(mid - small.width / 2), inset.top + 6);
       this.caption(shot);
       return;
     }
-    const size = clamp(Math.floor(Math.min(width / 42, height / 44)), 4, 14);
-    const mark = logo(null, 56, C.white);
-    const big = height > width * 1.4;
-    let y = inset.top + Math.round(height * (big ? 0.07 : 0.045));
-    if (big) {
-      g.drawImage(mark, mid - mark.width, y, mark.width * 2, mark.width * 2);
-      y += mark.width * 2 + 14;
-    }
-    // Each word drops in, unless movement is unwelcome.
+    // Drops in from above, unless movement is unwelcome.
     const age = shot ? shot.age : this.menuClock;
-    const word = (text: string, color: string, delay: number) => {
-      const fall = this.calm.matches ? 0 : Math.round(-height * 0.5 * Math.max(0, 1 - (age - delay) * 3.2) ** 2);
-      this.edged(text, mid, y + fall, color, size, 0.5);
-      y += size * 8 + 4;
-    };
-    word('ARCADE', C.white, 0.1);
-    word('HOCKEY', C.gold, 0.35);
+    const fall = this.calm.matches ? 0 : Math.max(0, 1 - age * 2.8) ** 2;
+    const big = height > width * 1.4;
+    this.name(mid, inset.top + Math.round(height * (big ? 0.09 : 0.035) - fall * height * 0.6), Math.min(width * 0.9, height * (big ? 1 : 0.95)));
+  }
+
+  /** The name of the game, in dots twice the usual size, as near to `wide` as they go. Returns how tall it is. */
+  private name(mid: number, y: number, wide: number, dot = 2): number {
+    const mark = wordmark(this.nameFor(wide / dot));
+    this.g.drawImage(mark, Math.round(mid - (mark.width * dot) / 2), Math.round(y), mark.width * dot, mark.height * dot);
+    return mark.height * dot;
+  }
+
+  /** How tall the letters can be for the name to be no wider than this. */
+  private nameFor(wide: number): number {
+    return clamp(Math.floor(wide / 7.1), 10, 44);
   }
 
   /** What the highlight shows, slammed onto the corner of it. */
@@ -2032,15 +2056,22 @@ export class Renderer {
     const { width } = layout;
     const flat = shot.by < 0;
     const wide = !layout.upright && !flat;
-    const size = clamp(Math.floor((width - 40) / (text.length * 6)), 3, wide ? 6 : flat ? 5 : 7);
+    const tall = clamp(Math.floor(((width - 80) * 30) / handWidth(text, 30)), 16, flat ? 26 : 34);
     const x = wide ? 26 + layout.inset.left : Math.round(width / 2);
     const align = wide ? 0 : 0.5;
     // A save belongs to the other side's goalie.
     const save = shot.kind === 'save';
     const kit = this.kits[save ? (shot.side ? 0 : 1) : shot.side];
     const foot = this.barTop - (wide ? 26 : flat ? 56 : 58);
-    const y = foot - size * 7 - (flat ? 0 : 16);
-    this.slammed(text, x, y, C.white, size, align, age);
+    // Slapped on, a bit too big at first.
+    const picture = strip(text, handWidth(text, tall) + 34, tall + 12, 'white', tall);
+    const near = this.calm.matches ? 1 : 1 + Math.max(0, 1 - age / 0.13) * 0.9;
+    const { g } = this;
+    g.save();
+    g.translate(Math.round(x + picture.width * (0.5 - align)), foot - (flat ? 0 : 12) - Math.round(picture.height / 2));
+    g.scale(near, near);
+    g.drawImage(picture, -Math.round(picture.width / 2), -Math.round(picture.height / 2));
+    g.restore();
     if (flat || age < 0.16) return;
     // Who it was, on a slip in their colours.
     const slot = save ? 3 : shot.by % 3;
@@ -2204,12 +2235,11 @@ export class Renderer {
     });
     if (this.calm.matches || this.menuClock % 1.1 < 0.75) {
       const text = o.touch ? 'TAP TO START' : o.pad ? 'PRESS ANY BUTTON' : 'PRESS ANY KEY';
-      const wide = textWidth(text, 2) + 24;
+      const picture = strip(text, handWidth(text, 14) + 34, 26, 'black');
+      const wide = picture.width;
       // In the corner, clear of the highlights, where there is one to spare.
       const x = layout.upright || !o.shot || o.shot.kind === 'open' || o.shot.by < 0 ? mid - wide / 2 : width - wide - 26 - layout.inset.right;
-      const at = { x: Math.round(x), y: foot - 42, w: wide, h: 24 };
-      this.plaque(at, C.dark);
-      drawText(g, text, at.x + wide / 2, foot - 37, C.white, { size: 2, align: 0.5, shadow: C.ink });
+      g.drawImage(picture, Math.round(x), foot - 44);
     }
   }
 
@@ -2401,8 +2431,8 @@ export class Renderer {
     drawText(g, `${o.cup ? `${o.cup} CUP FINAL AT` : m.duel ? 'SHOOTOUT AT' : 'AT'} ${this.rinkName}`, mid, y + 4, C.white, { align: 0.5 });
     y += 26 + scout;
 
-    this.plaque({ x: left, y, w: wide, h: panel }, C.dark);
-    drawText(g, 'HOW TO PLAY', mid, y + 9, C.white, { size: 2, align: 0.5, shadow: C.red });
+    this.coach({ x: left + 5, y, w: wide - 10, h: panel });
+    write(g, 'HOW TO PLAY', mid, y + 8, 15, MARKER.ink, { align: 0.5 });
     const top = y + 34;
     if (two) {
       const across = beside ? wide / 2 : 0;
@@ -2411,21 +2441,21 @@ export class Renderer {
     } else this.howTo(left, top, wide, m.people[0] ? o.soloSet : 1, '', o);
     const keys = PLAYER_KEYS[two ? 0 : o.soloSet];
     const foot = y + panel - 48;
-    g.fillStyle = C.grey;
-    g.fillRect(left + 10, foot - 5, wide - 20, 1);
+    g.fillStyle = MARKER.faint;
+    g.fillRect(left + 14, foot - 5, wide - 28, 1);
     const [pass, shoot] = o.touch ? ['PASS', 'PUNCH'] : two ? ['PASS', 'SHOOT'] : o.pad ? [PADS[o.pad].b1, PADS[o.pad].b2] : [label(keys.b1), label(keys.b2)];
     const [first, second] = m.duel
       ? [['RULES', 'THREE SHOTS EACH, THEN SUDDEN DEATH'], ['IN GOAL', 'SLIDE ACROSS THE NET AND DIVE LATE']] as const
       : [['FACE-OFF', `PRESS ${pass} AS THE PUCK DROPS`], ['FIGHT', `MASH ${shoot} UNTIL ONE OF YOU FALLS`]] as const;
     [first, second].forEach(([name, text], i) => {
-      drawText(g, name, left + 14, foot + 2 + i * 13, C.gold);
-      drawText(g, text, left + 74, foot + 2 + i * 13, C.white);
+      drawText(g, name, left + 16, foot + 2 + i * 13, MARKER.red);
+      drawText(g, text, left + 74, foot + 2 + i * 13, MARKER.ink);
     });
     const spare = PLAYER_KEYS[o.soloSet === 0 ? 1 : 0];
     const arrows = spare.up === 'ArrowUp' ? 'THE ARROWS' : [spare.up, spare.left, spare.down, spare.right].map((c) => label(c, true)).join('');
-    drawText(g, o.touch || o.pad ? 'PAUSE' : two ? 'ALSO' : 'OR USE', left + 14, foot + 28, C.gold);
+    drawText(g, o.touch || o.pad ? 'PAUSE' : two ? 'ALSO' : 'OR USE', left + 16, foot + 28, MARKER.red);
     drawText(g, o.pad ? PADS[o.pad].pause : o.touch ? 'THE BUTTON IN THE TOP CORNER' : two ? 'P PAUSE   B SCOREBOARD   M SOUND' : `${arrows}, ${label(spare.b2)} AND ${label(spare.b1)}      P PAUSES`,
-      left + 74, foot + 28, C.white);
+      left + 74, foot + 28, MARKER.ink);
     y += panel + 14;
     this.resurfacer(left, y, wide, o.loaded);
     drawText(g, this.calm.matches ? waiting[0]! : pick(waiting, this.screenAge / (LOADING / 3)), left, y + 28, C.white, { shadow: C.ink });
@@ -2461,12 +2491,12 @@ export class Renderer {
       cap(k.down, 18, 27);
       cap(k.right, 36, 27);
     }
-    drawText(g, 'SKATE', x + 26, y + 58, C.white, { align: 0.5 });
+    drawText(g, 'SKATE', x + 26, y + 58, MARKER.ink, { align: 0.5 });
     const table = x + 74;
     const cap = o.touch || o.pad ? 15 : Math.max(capWidth(k.b1), capWidth(k.b2));
     const [one, both] = [table + 11 + cap, table + 138 + (cap > 15 ? 10 : 0)];
-    drawText(g, this.solo ? 'YOUR SHOTS' : 'WITH THE PUCK', one, y, C.gold);
-    drawText(g, this.solo ? 'THEIR SHOTS' : 'WITHOUT IT', both, y, C.gold);
+    drawText(g, this.solo ? 'YOUR SHOTS' : 'WITH THE PUCK', one, y, MARKER.blue);
+    drawText(g, this.solo ? 'THEIR SHOTS' : 'WITHOUT IT', both, y, MARKER.blue);
     const row = (at: number, code: string, color: string, a: readonly [string, string], b: readonly [string, string]) => {
       if (o.touch) {
         disc(table + 8, at + 9, 10, C.ink);
@@ -2474,8 +2504,8 @@ export class Renderer {
       } else if (o.pad) this.padButton(o.pad, code === k.b2 ? 'b2' : 'b1', table + 8, at + 8, code === k.b2 ? o.buttons.b2 : o.buttons.b1);
       else this.keycap(code, table, at, o.held.has(code));
       for (const [at2, [first, second]] of [[one, a], [both, b]] as const) {
-        drawText(g, first, at2, at + 1, C.white);
-        drawText(g, second, at2, at + 11, '#c0c8dc');
+        drawText(g, first, at2, at + 1, MARKER.ink);
+        drawText(g, second, at2, at + 11, MARKER.faint);
       }
     };
     if (this.solo) {
@@ -2521,21 +2551,23 @@ export class Renderer {
 
   private drawTitle(o: Overlay): void {
     const { g, layout } = this;
-    this.dim(0.5);
+    this.dim(0.45);
     const { width, height, inset } = layout;
-    const size = Math.max(3, Math.min(8, Math.floor(width / 60)));
-    const menu = (o.menu?.items.length ?? 0) * (this.row + 3);
+    const menu = (o.menu?.items.length ?? 0) * (this.row + 3) + 8;
+    const tip = o.touch ? 0 : 16;
+    const free = height - inset.top - inset.bottom - menu - tip;
     // A phone on its side has no room for the name above the menu, so it goes beside it.
-    const beside = !layout.upright && size * 16 + 24 + menu + 16 > height - inset.top - inset.bottom;
+    const beside = !layout.upright && free < 150;
     const mid = Math.round(width * (beside ? 0.7 : 0.5));
-    const name = Math.round(width * (beside ? 0.27 : 0.5));
-    let y = beside ? Math.round(height / 2 - size * 8 - 2) : Math.max(inset.top + 10, Math.round((height - size * 16 - 24 - menu - 16) / 2));
-    drawText(g, 'ARCADE', name, y, C.white, { size, align: 0.5, shadow: C.red });
-    y += size * 8 + 4;
-    drawText(g, 'HOCKEY', name, y, C.gold, { size, align: 0.5, shadow: C.red });
-    y = beside ? Math.max(inset.top + 6, Math.round((height - menu) / 2)) : y + size * 8 + 20;
-    if (o.menu) y = this.drawMenu(o.menu, y, 0, mid);
-    if (!o.touch) drawText(g, o.pad ? `STICK TO CHOOSE   ${PADS[o.pad].pick} TO PICK` : 'ARROWS TO CHOOSE   ENTER TO PICK', mid, y + 7, C.white, { align: 0.5, shadow: C.ink });
+    const wide = beside ? width * 0.42 : Math.min(width * 0.88, (free - 24) * 2);
+    const dot = wide > 200 ? 2 : 1;
+    const tall = wordmark(this.nameFor(wide / dot)).height * dot;
+    const spare = Math.max(0, free - tall - 10);
+    const top = beside ? Math.round((height - tall) / 2) : inset.top + Math.round(spare * 0.45);
+    this.name(Math.round(width * (beside ? 0.25 : 0.5)), top, wide, dot);
+    let y = beside ? Math.max(inset.top + 9, Math.round((height - menu) / 2) + 4) : top + tall + 14;
+    if (o.menu) y = this.drawMenu(o.menu, y, 0, mid, true);
+    if (!o.touch) drawText(g, o.pad ? `STICK TO CHOOSE   ${PADS[o.pad].pick} TO PICK` : 'ARROWS TO CHOOSE   ENTER TO PICK', mid, y + 5, C.white, { align: 0.5, shadow: C.ink });
   }
 
   /**
@@ -2552,11 +2584,11 @@ export class Renderer {
     const h = 208 + (fine - 2) * TALLER;
     const total = 28 + h + 10 + rows + (o.touch ? 0 : 16);
     let y = Math.max(layout.inset.top + 4, Math.round((layout.height - total) / 2));
-    drawText(g, title, mid, y, C.white, { size: 2, align: 0.5, shadow: C.red });
+    this.heading(title, mid, y - 6);
     y += 28;
     const w = Math.min(190 + (fine - 2) * 36, Math.floor((layout.width - 24) / 2));
     for (const side of [0, 1] as const) draw({ x: side ? mid + 4 : mid - w - 4, y, w, h }, side, fine);
-    y = this.drawMenu({ items: o.menu.items.slice(0, MENU_END[o.screen] ?? 99), index: o.menu.index }, y + h + 10, 2);
+    y = this.drawMenu({ items: o.menu.items.slice(0, MENU_END[o.screen] ?? 99), index: o.menu.index }, y + h + 14, 2);
     if (!o.touch) drawText(g, tip, mid, y + 7, C.muted, { align: 0.5 });
   }
 
@@ -2573,7 +2605,7 @@ export class Renderer {
     const h = upright ? ph + 4 : ph + 50;
     const total = 28 + (upright ? n * (h + 10) : h + 10) + this.row + 3 + (o.touch ? 0 : 16);
     let y = Math.max(layout.inset.top + 4, Math.round((layout.height - total) / 2));
-    drawText(g, 'PICK YOUR ICE', mid, y, C.white, { size: 2, align: 0.5, shadow: C.red });
+    this.heading('PICK YOUR ICE', mid, y - 6);
     y += 30;
     PLACE_IDS.forEach((id, i) => {
       const on = o.menu!.index === i || (o.menu!.index === n && o.place === id);
@@ -2588,11 +2620,15 @@ export class Renderer {
         g.translate(0, Math.round(late * 60) + (this.picking === id ? this.nod(this.pickedAt) : 0));
         g.globalAlpha = 1 - late;
       }
+      // A snapshot, taped up by the top edge.
+      g.fillStyle = 'rgba(4, 6, 16, 0.5)';
+      g.fillRect(r.x + 3, r.y + 4, r.w, r.h);
       if (on) {
         g.fillStyle = C.gold;
         g.fillRect(r.x - 4, r.y - 4, r.w + 8, r.h + 8);
       }
-      this.panel(r);
+      g.fillStyle = on ? '#fcf8ec' : '#b8b8b4';
+      g.fillRect(r.x, r.y, r.w, r.h);
       const picture = VIEWS[id];
       if (picture.complete && picture.naturalWidth) g.drawImage(picture, r.x + 2, r.y + 2, pw, ph);
       if (!on) {
@@ -2601,8 +2637,10 @@ export class Renderer {
       }
       const { name, about } = PLACES[id];
       const [tx, ty, align] = upright ? [r.x + pw + 14, r.y + 24, 0] as const : [r.x + r.w / 2, r.y + ph + 9, 0.5] as const;
-      drawText(g, name, tx, ty, on ? C.gold : C.white, { size: 2, align, shadow: C.ink });
-      about.forEach((line, k) => drawText(g, line, tx, ty + 20 + k * 10, on ? C.white : C.muted, { align }));
+      write(g, name, tx, ty - 1, 14, on ? MARKER.red : MARKER.ink, { align });
+      about.forEach((line, k) => drawText(g, line, tx, ty + 21 + k * 10, MARKER.ink, { align }));
+      const tape = strip('', 38, 11);
+      g.drawImage(tape, Math.round(r.x + (upright ? pw / 2 : r.w / 2) - 19), r.y - 8);
       g.restore();
       this.tappable(r, i, false);
     });
@@ -2792,10 +2830,11 @@ export class Renderer {
   }
 
   private drawPaused(o: Overlay): void {
+    this.dim(0.3);
     const menu = (o.menu?.items.length ?? 0) * (this.row + 3);
-    const y = Math.round((this.layout.height - 56 - menu) / 2);
-    drawText(this.g, 'PAUSED', this.layout.width / 2, y, C.white, { size: 5, align: 0.5, shadow: C.red });
-    if (o.menu) this.drawMenu(o.menu, y + 56);
+    const y = Math.max(this.layout.inset.top + 6, Math.round((this.layout.height - 52 - menu) / 2));
+    this.heading('TIMEOUT', this.layout.width / 2, y, 24);
+    if (o.menu) this.drawMenu(o.menu, y + 52, 0, undefined, true);
   }
 
   /** Thumb controls. The buttons say what they will do right now. */
@@ -2858,7 +2897,7 @@ export class Renderer {
   }
 
   private drawFinal(m: Match, o: Overlay): void {
-    const { g, layout } = this;
+    const { layout } = this;
     const { score } = m.world;
     const { beside } = this;
     this.dim(0.3);
@@ -2871,10 +2910,12 @@ export class Renderer {
     const menu = (o.menu?.items.length ?? 0) * (this.row + 3);
     const spare = layout.height - 156 - menu;
     let y = Math.max(layout.inset.top + 8, Math.round(beside ? spare / 2 : spare * 0.94));
-    const size = o.cup ? Math.min(beside ? 5 : 6, Math.floor((beside ? layout.width * 0.64 : layout.width - 20) / 60)) : solo ? clamp(Math.floor((beside ? layout.width * 0.52 : layout.width - 20) / (title.length * 6)), 2, 6) : 4;
+    // As big as fits, without crowding whoever is beside it.
+    const room = (beside ? layout.width * 0.52 : layout.width - 16) - 40;
+    const tall = clamp(Math.floor((room * 30) / handWidth(title, 30)), 14, 32);
     if (o.cup) this.slip(`${o.cup} ${CUP}`, mid, y - 21, 0.5, this.kits[winner], 1);
     else if (mine) this.slip(pick(WINS[m.teams[winner]], m.world.time), mid, y - 21, 0.5, this.kits[winner], 1);
-    drawText(g, title, mid, y, C.white, { size, align: 0.5, shadow: plate(this.kits[winner]) });
+    this.heading(title, mid, y + 2, tall);
     y += 62;
     this.boxScore(m, y, mid);
     if (o.menu) this.drawMenu(o.menu, y + 94, 0, mid);
@@ -2892,17 +2933,17 @@ export class Renderer {
     const cell = Math.floor((wide - names - 20) / 2);
     const step = 23;
     const y = Math.max(8, Math.round((layout.height - 272) / 2));
-    this.plaque({ x: left, y, w: wide, h: 272 }, C.dark);
-    drawText(g, 'CONTROLS', mid, y + 11, C.white, { size: 2, align: 0.5, shadow: C.red });
+    this.coach({ x: left, y, w: wide, h: 272 });
+    write(g, 'CONTROLS', mid, y + 10, 16, MARKER.ink, { align: 0.5 });
     const top = y + 54;
     const square = (r: Rect, i: number) => {
-      g.fillStyle = o.asking === i ? C.gold : o.menu!.index === i ? C.one : C.item;
+      g.fillStyle = o.asking === i ? C.gold : o.menu!.index === i ? '#20222c' : '#c4ccd8';
       g.fillRect(r.x, r.y, r.w, r.h);
       this.tappable(r, i, false);
     };
     for (const who of [0, 1] as const) {
       const x = left + 10 + names + who * (cell + 4);
-      drawText(g, KEY_SETS[who]!, x + cell / 2, top - 15, C.gold, { align: 0.5 });
+      drawText(g, KEY_SETS[who]!, x + cell / 2, top - 15, MARKER.blue, { align: 0.5 });
       ACTIONS.forEach((action, row) => {
         const code = PLAYER_KEYS[who][action];
         const r = { x, y: top + row * step, w: cell, h: step - 3 };
@@ -2913,18 +2954,18 @@ export class Renderer {
         else drawText(g, 'PRESS A KEY', x + cell / 2, r.y + 7, C.ink, { align: 0.5 });
       });
     }
-    ACTIONS.forEach((action, row) => drawText(g, ACTION_NAMES[action], left + 12, top + row * step + 7, C.white));
+    ACTIONS.forEach((action, row) => drawText(g, ACTION_NAMES[action], left + 12, top + row * step + 7, MARKER.ink));
     const foot = top + ACTIONS.length * step + 7;
     const half = Math.floor((wide - 24) / 2);
     for (const k of [0, 1]) {
       const r = { x: left + 10 + k * (half + 4), y: foot, w: half, h: 20 };
       const i = ACTIONS.length * 2 + k;
-      square(r, i);
-      drawText(g, o.menu.items[i]!, r.x + half / 2, foot + 7, C.white, { align: 0.5, shadow: C.ink });
+      g.drawImage(strip(o.menu.items[i]!, half - 8, 21, o.menu.index === i ? 'black' : 'white', 11), r.x + 4, r.y - 3);
+      this.tappable(r, i, false);
     }
     drawText(g, o.note || (o.asking === null ? 'PICK A KEY TO CHANGE IT' : `NEW KEY FOR ${ACTION_NAMES[ACTIONS[o.asking >> 1]!]}`),
-      mid, foot + 29, C.gold, { align: 0.5 });
-    drawText(g, o.asking === null ? TWO_PLAYERS ? 'PLAYING ALONE, EITHER SET WORKS' : 'BOTH SETS WORK' : 'ESC CANCELS', mid, foot + 43, C.white, { align: 0.5 });
+      mid, foot + 29, MARKER.red, { align: 0.5 });
+    drawText(g, o.asking === null ? TWO_PLAYERS ? 'PLAYING ALONE, EITHER SET WORKS' : 'BOTH SETS WORK' : 'ESC CANCELS', mid, foot + 43, MARKER.ink, { align: 0.5 });
   }
 }
 
