@@ -390,7 +390,7 @@ function start(next: Mode, stay = false, quick = false): void {
   world = match ? match.world : createWorld([0], seed());
   venue = sound.venue = next === 'one' || next === 'two' || next === 'shootout' ? place : 'arena';
   world.boards = PLACES[venue].boards;
-  if (venue === 'arena') sound.still();
+  if (PLACES[venue].full) sound.still();
   learned = [{ puck: false, chase: false }, { puck: false, chase: false }];
   // Everyone sees the controls before a match. Practice has them beside the rink.
   const showKeys = match !== null && !demo && !quick;
@@ -414,9 +414,9 @@ function start(next: Mode, stay = false, quick = false): void {
   if (!stay) go(demo ? 'title' : showKeys ? 'loading' : 'play');
 }
 
-/** Nobody has an organ outside. */
+/** Nobody brings an organ to a pond. */
 function organ(...tune: Parameters<Sound['music']>): void {
-  if (venue === 'arena') sound.music(...tune);
+  if (PLACES[venue].full) sound.music(...tune);
 }
 
 /** Counts down the loading screen, then swipes to the face-off. */

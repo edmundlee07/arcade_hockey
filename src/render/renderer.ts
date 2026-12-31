@@ -2,7 +2,7 @@ import { ROLES, STYLES } from '../data/styles';
 import { coloursFor, dressed, kitOf, kitsFor, nameOf, numberOf, plate, shirtOf, slotOf, TEAM_IDS, WEARS, wearsFor } from '../data/teams';
 import type { Kit, TeamId, Wear } from '../data/teams';
 import { BLURBS, EMPTY, GOALS, lossLine, NEWS, pick, RESULTS, SOFT, SPECS, WAITING, WINS } from '../data/words';
-import { bulk, DUEL, FIGHT, GOAL_PAUSE, LOADING, MATCH, NET, SHOT, SKATER, STEP, TWO_PLAYERS } from '../data/tuning';
+import { bulk, DUEL, FIGHT, GOAL_PAUSE, LOADING, MATCH, NET, RINK, SHOT, SKATER, STEP, TWO_PLAYERS } from '../data/tuning';
 import { ACTIONS, keyLabel as label, PLAYER_KEYS } from '../input/keyboard';
 import type { Action } from '../input/keyboard';
 import type { Touch } from '../input/touch';
@@ -19,12 +19,14 @@ import type { Brand } from '../input/gamepad';
 import { PLACE_IDS, PLACES } from '../data/places';
 import arena from './places/arena.png?inline';
 import backyard from './places/backyard.png?inline';
+import classic from './places/classic.png?inline';
 import pond from './places/pond.png?inline';
 import type { Place } from '../data/places';
 import { active, angleBetween, benchY } from '../sim/world';
 import type { GameEvent, Goalie, Input, Side, Skater, World } from '../sim/types';
 import { CUP } from '../data/cup';
 import { anySeat, lampY, LAMP } from './arena';
+import { classicSeat } from './classic';
 import { banner } from './banner';
 import { Ceremony, LIFTED } from './ceremony';
 import type { Scene } from './ceremony';
@@ -113,7 +115,7 @@ const clockText = (s: number): string => {
 };
 
 /** Snapshots from the game, for picking a place. */
-const VIEWS = Object.fromEntries(Object.entries({ arena, pond, backyard }).map(([id, address]) => {
+const VIEWS = Object.fromEntries(Object.entries({ arena, classic, pond, backyard }).map(([id, address]) => {
   const picture = new Image();
   picture.src = address;
   return [id, picture];
@@ -246,7 +248,7 @@ export class Renderer {
 
   /** Whether that kind of highlight can be shown without a wait. */
   has(kind: Kind): boolean {
-    return kind === 'pond' || kind === 'backyard' || kind === 'cup' ? this.stage.has(kind) : true;
+    return kind === 'pond' || kind === 'classic' || kind === 'backyard' || kind === 'cup' ? this.stage.has(kind) : true;
   }
 
   /** What the building is called, or the place, if there isn't one. */
@@ -577,6 +579,14 @@ export class Renderer {
       this.front = (w.score[0] + w.score[1]) % 2 === 1;
       this.follow(w, film.side, film.scorer, puck, passed);
     } else this.direct(w, m, puck, spots, dt, o, real);
+    if (m) {
+      const { tally } = this.stage;
+      tally.score = w.score;
+      tally.period = m.duel ? 'SHOTS' : periodName(m.period);
+      tally.clock = clockText(m.clock);
+      // It takes turns with the score, slowly enough for anybody.
+      tally.goal = this.cheer > 0 && !scene && Math.floor(this.clock * 1.5) % 2 === 0;
+    }
     this.stage.begin(this.clock, this.cheer);
     this.stage.calm = this.calm.matches;
     this.stage.puckAt[0] = puck.x;
@@ -854,7 +864,7 @@ export class Renderer {
     const { cam, aimed } = this;
     if (shot.kind === 'teams' || shot.kind === 'jerseys') return;
     if (shot.kind === 'rush') return cam.track(puck.x, puck.y + clamp(w.puck.vy * 0.22, -50, 50), 4.5, dt, dx, dy);
-    if (shot.kind === 'pond' || shot.kind === 'backyard') {
+    if (shot.kind === 'pond' || shot.kind === 'classic' || shot.kind === 'backyard') {
       // Low and wide, looking up the ice, so there is plenty to see behind the play.
       this.front = true;
       const wide = clamp(1.4 / (cam.width / cam.height), 1, 1.9);
@@ -862,7 +872,9 @@ export class Renderer {
       if (!aimed.tall) Object.assign(aimed, to);
       const ease = 1 - Math.exp(-3 * dt);
       for (const k of ['x', 'y'] as const) aimed[k] += (to[k] - aimed[k]) * ease;
-      return cam.closeup({ x: aimed.x, y: aimed.y, z: 34, tall: aimed.tall - shot.age * 4, pitch: 0.2, yaw: (shot.count % 2 ? 1 : -1) * (0.3 - shot.age * 0.07) }, dx, dy);
+      // There is a skyline to fit in at the stadium.
+      const sky = shot.kind === 'classic';
+      return cam.closeup({ x: aimed.x, y: aimed.y, z: sky ? 46 : 34, tall: (sky ? 1.3 : 1) * aimed.tall - shot.age * 4, pitch: sky ? 0.12 : 0.2, yaw: (shot.count % 2 ? 1 : -1) * (0.3 - shot.age * 0.07) }, dx, dy);
     }
     if (shot.kind === 'shootout') {
       // Over the shooter's shoulder, all the way in.
@@ -1041,11 +1053,13 @@ export class Renderer {
     this.billow(puck, w.puck.z, dt);
     const lamp = stage.lamp;
     lamp[3] = 0;
-    if (dt > 0 && this.place === 'arena' && !this.calm.matches && Math.random() < (this.cheer > 0 ? 0.5 : w.phase === 'lineup' || w.phase === 'drop' ? 0.2 : 0.02)) {
+    const { full } = PLACES[this.place];
+    if (dt > 0 && full && !this.calm.matches && Math.random() < (this.cheer > 0 ? 0.5 : w.phase === 'lineup' || w.phase === 'drop' ? 0.2 : 0.02)) {
       // Camera flashes in the crowd.
-      this.effects.add(...anySeat(), 0, 0, 0, 0.09, 2.2, C.white);
+      this.effects.add(...(this.place === 'classic' ? classicSeat() : anySeat()), 0, 0, 0, 0.09, 2.2, C.white);
     }
-    if (this.cheer > 0 && this.place === 'arena' && o.screen !== 'paused') {
+    if (this.cheer > 0 && this.place === 'classic' && dt > 0 && !this.calm.matches) this.fireworks(dt);
+    if (this.cheer > 0 && full && o.screen !== 'paused') {
       // The goal lamp behind the net that was scored on.
       const y = lampY(this.scored === 0 ? 1 : 0);
       const lit = this.calm.matches || Math.floor(this.clock * 6) % 2 === 0;
@@ -1060,6 +1074,19 @@ export class Renderer {
       bits.dot(CENTER_X, y, LAMP, 4, RED, 1);
     }
   }
+
+  /** Over the open end of the stadium, and in fountains from the corners of the rink. */
+  private fireworks(dt: number): void {
+    const colours = [this.kits[this.scored]!.trim, C.white, C.gold];
+    if ((this.fuse -= dt) <= 0) {
+      this.fuse = 0.28 + Math.random() * 0.3;
+      this.effects.burst(CENTER_X + (Math.random() - 0.5) * 620, -380, 370 + Math.random() * 100, colours, 2.4);
+    }
+    for (const x of [-30, RINK.width + 30]) for (const y of [120, RINK.height - 120]) {
+      if (Math.random() < dt * 40) this.effects.add(x, y, 12, (Math.random() - 0.5) * 50, (Math.random() - 0.5) * 50, 150 + Math.random() * 90, 0.9, 1.5, colours[Math.floor(Math.random() * colours.length)]!, 230);
+    }
+  }
+  private fuse = 0;
 
   /** The netting stretches when a puck goes in, and swings a little before it settles. */
   private billow(puck: Spot, z: number, dt: number): void {
@@ -2970,18 +2997,20 @@ export class Renderer {
     dusk(g, width, height, height * 0.8, 'foot');
     const mid = Math.round(width / 2);
     const n = PLACE_IDS.length;
-    // Half as big again where there is room, which still falls on whole dots of the screen.
-    const [pw, ph] = !upright && width >= 830 ? [252, 129] : [168, 86];
+    const low = height - inset.bottom - this.row - 14;
+    const top = inset.top + 12;
+    // Half as big again where there is room, which still falls on whole dots of the screen. Trimmed where there isn't.
+    const room = Math.floor((width - inset.left - inset.right - 16 - (n - 1) * 10) / n) - 8;
+    const scale = !upright && room >= 252 ? 1.5 : 1;
+    const [pw, ph] = upright ? [168, Math.min(86, Math.floor((low - top - 40) / n) - 18)] : [Math.min(168 * scale, room), Math.round(86 * scale)];
     const w = upright ? Math.min(width - 24, 356) : pw + 8;
     const h = upright ? ph + 8 : ph + 86;
-    const low = height - inset.bottom - this.row - 14;
     const block = upright ? n * (h + 10) - 10 : h;
-    const top = inset.top + 12;
     this.heading('PICK YOUR ICE', mid, top, 16);
     const from = Math.round(top + 34 + Math.max(4, (low - top - 34 - block) * (upright ? 0.4 : 0.5)));
     PLACE_IDS.forEach((id, i) => {
       const on = o.menu!.index === i || (o.menu!.index === n && o.place === id);
-      const r = { x: Math.round(upright ? mid - w / 2 : mid + (i - 1) * (w + 12) - w / 2), y: upright ? from + i * (h + 10) : from, w, h };
+      const r = { x: Math.round(upright ? mid - w / 2 : mid + (i - (n - 1) / 2) * (w + 10) - w / 2), y: upright ? from + i * (h + 10) : from, w, h };
       g.save();
       if (!this.calm.matches) {
         const late = clamp(1 - (this.screenAge - i * 0.05) / 0.24, 0, 1) ** 3;
@@ -3003,7 +3032,7 @@ export class Renderer {
       g.fillStyle = B.ink;
       g.fillRect(px - 1, py - 1, pw + 2, ph + 2);
       const picture = VIEWS[id];
-      if (picture.complete && picture.naturalWidth) g.drawImage(picture, px, py, pw, ph);
+      if (picture.complete && picture.naturalWidth) g.drawImage(picture, (168 - pw / scale) / 2, (86 - ph / scale) / 2, pw / scale, ph / scale, px, py, pw, ph);
       if (!on) {
         g.fillStyle = 'rgba(6, 10, 28, 0.45)';
         g.fillRect(px, py, pw, ph);

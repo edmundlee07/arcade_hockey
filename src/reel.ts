@@ -12,10 +12,10 @@ import { CENTER_Y, clamp, goalLineY } from './sim/rink';
 import type { GameEvent, Input, Side } from './sim/types';
 
 /** The moments worth showing. `rush` is a goal from the playing camera, with more of what led up to it. */
-const MOMENTS = ['goal', 'rush', 'hit', 'save', 'fight', 'pond', 'shootout', 'backyard'] as const;
+const MOMENTS = ['goal', 'rush', 'hit', 'save', 'fight', 'pond', 'classic', 'shootout', 'backyard'] as const;
 type Moment = (typeof MOMENTS)[number];
 /** Which moments can turn up in the same match. */
-const HUNTS: readonly (readonly Moment[])[] = [['goal', 'rush', 'hit', 'save', 'fight'], ['pond'], ['shootout'], ['backyard']];
+const HUNTS: readonly (readonly Moment[])[] = [['goal', 'rush', 'hit', 'save', 'fight'], ['pond'], ['classic'], ['shootout'], ['backyard']];
 /** `teams` and `jerseys` are drawn flat, over everything. */
 export type Kind = 'open' | Moment | 'teams' | 'jerseys' | 'cup';
 
@@ -41,15 +41,15 @@ export interface Shot {
 /** A match put away a little before something happens in it. */
 export interface Clip { match: Match; at: number; side: Side; by: number; on: number; teams: readonly [TeamId, TeamId]; wears: readonly [Wear, Wear] }
 
-const ORDER: readonly Kind[] = ['open', 'goal', 'hit', 'pond', 'teams', 'save', 'shootout', 'fight', 'backyard', 'jerseys', 'rush', 'cup'];
+const ORDER: readonly Kind[] = ['open', 'goal', 'hit', 'pond', 'teams', 'save', 'classic', 'shootout', 'fight', 'backyard', 'jerseys', 'rush', 'cup'];
 /** Shots that show no play of their own, and how many seconds they last. */
 const FLAT: Partial<Record<Kind, number>> = { teams: 3.7, jerseys: 3.6 };
 /** How long the cup is on for, and how far into the ceremony that starts. */
 const CUP_FOR = 4.4;
 const CUP_FROM = 1.15;
 /** Steps of play shown before each moment, and after it. */
-const BEFORE: Record<Moment, number> = { goal: 110, rush: 180, hit: 66, save: 84, fight: 24, pond: 130, shootout: 120, backyard: 130 };
-const AFTER: Record<Kind, number> = { open: 0, goal: 56, hit: 46, save: 44, fight: 250, rush: 100, pond: 80, shootout: 56, backyard: 80, teams: 0, jerseys: 0, cup: 0 };
+const BEFORE: Record<Moment, number> = { goal: 110, rush: 180, hit: 66, save: 84, fight: 24, pond: 130, classic: 130, shootout: 120, backyard: 130 };
+const AFTER: Record<Kind, number> = { open: 0, goal: 56, hit: 46, save: 44, fight: 250, rush: 100, pond: 80, classic: 90, shootout: 56, backyard: 80, teams: 0, jerseys: 0, cup: 0 };
 /** How long the opening face-off waits for the title, and when it cuts away. */
 const OPENING = 3.4;
 const OPEN_FOR = 4.6;
@@ -60,7 +60,7 @@ const KEPT = 17;
 const SPARE = 2;
 const NOBODY: readonly [Input, Input] = [{ x: 0, y: 0, b1: false, b2: false }, { x: 0, y: 0, b1: false, b2: false }];
 
-const placeOf = (kind: Kind): Place => (kind === 'pond' || kind === 'backyard' ? kind : 'arena');
+const placeOf = (kind: Kind): Place => (kind === 'pond' || kind === 'classic' || kind === 'backyard' ? kind : 'arena');
 const pick = <T>(list: readonly T[]): T => list[Math.floor(Math.random() * list.length)]!;
 const seed = (): number => (Math.random() * 2 ** 32) >>> 0;
 
@@ -73,7 +73,7 @@ export class Reel {
   /** The match being shown. */
   match!: Match;
   shot!: Shot;
-  readonly finds: Record<Moment, Clip[]> = { goal: [], rush: [], hit: [], save: [], fight: [], pond: [], shootout: [], backyard: [] };
+  readonly finds: Record<Moment, Clip[]> = { goal: [], rush: [], hit: [], save: [], fight: [], pond: [], classic: [], shootout: [], backyard: [] };
   /** Something to show until a better one turns up. */
   private readonly rough: Partial<Record<Moment, Clip>> = {};
 
@@ -158,7 +158,7 @@ export class Reel {
       if (hunting === 'shootout') return { kind: hunting, side, by, on: -1, clean: true };
       // From close enough to have both the shooter and the net in the picture.
       if (!scorer || scorer.side !== side || Math.abs(scorer.y - goalLineY(side === 0 ? 1 : 0)) > 210) return null;
-      if (hunting === 'pond' || hunting === 'backyard') {
+      if (placeOf(hunting) !== 'arena') {
         // Up the ice, towards the scenery.
         return side === 0 ? { kind: hunting, side, by, on: -1, clean: clean(by, e.x, e.y) } : null;
       }

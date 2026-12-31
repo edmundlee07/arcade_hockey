@@ -10,6 +10,7 @@ import type { TeamId } from './teams';
 /** While the controls are up. Three of these take turns. */
 export const WAITING: Record<Place, readonly string[]> = {
   arena: ["RESURFACER'S OUT", 'TAPING STICKS', 'SOMEONE FORGOT THE PUCKS', 'SHARPENING ONE SKATE', 'LOOKING FOR THE GOALIE', 'REF IS FINISHING HIS HOT DOG'],
+  classic: ['SWEEPING THE SNOW OFF', 'FINDING THE FIFTY YARD LINE', 'SIXTY THOUSAND COCOAS', 'THAWING OUT THE TROMBONES'],
   pond: ['SHOVELING', 'CHECKING THE ICE. TWICE', 'BOOTS ARE THE GOALPOSTS. KIDDING', 'WAITING FOR THE KID WITH THE NET'],
   backyard: ['PLUGGING IN THE LIGHTS', 'DAD IS STILL FLOODING IT', 'ASKING THE NEIGHBORS NICELY', 'MOVING THE BARBECUE'],
 };
@@ -57,8 +58,8 @@ export const BLURBS: Record<string, string> = {
 /** The small print about each way to play, for screens with room for it. */
 export const SPECS: Record<string, readonly (readonly [string, string])[]> = {
   'CUP FINAL': [['FORMAT', '3 PERIODS, 1 MINUTE EACH'], ['ICE', "THE HOME TEAM'S RINK"], ['AT STAKE', 'EVERYTHING']],
-  'QUICK MATCH': [['FORMAT', '3 PERIODS, 1 MINUTE EACH'], ['ICE', 'ARENA, POND OR BACKYARD'], ['AT STAKE', 'BRAGGING RIGHTS']],
-  SHOOTOUT: [['FORMAT', '3 SHOTS EACH, THEN SUDDEN DEATH'], ['ICE', 'ARENA, POND OR BACKYARD'], ['AT STAKE', "SOMEBODY'S NERVES"]],
+  'QUICK MATCH': [['FORMAT', '3 PERIODS, 1 MINUTE EACH'], ['ICE', 'FOUR RINKS, ONE WITH A ROOF'], ['AT STAKE', 'BRAGGING RIGHTS']],
+  SHOOTOUT: [['FORMAT', '3 SHOTS EACH, THEN SUDDEN DEATH'], ['ICE', 'FOUR RINKS, ONE WITH A ROOF'], ['AT STAKE', "SOMEBODY'S NERVES"]],
   PRACTICE: [['FORMAT', 'NO CLOCK, NO HITTING'], ['ICE', 'YOURS UNTIL PUBLIC SKATE'], ['AT STAKE', 'NOTHING. RELAX']],
   CONTROLS: [['MOVE', 'ANY FOUR KEYS YOU LIKE'], ['SPARE SET', 'WORKS AT THE SAME TIME'], ['ALSO', 'PLUG IN A CONTROLLER']],
   SOUND: [['HORNS', 'SIX, ONE PER TEAM'], ['CROWD', 'FROM THE FAR SEATS'], ['ORGAN', 'CAN BE SENT HOME EARLY']],
@@ -69,6 +70,6 @@ export const RESULTS: readonly (readonly [TeamId, number, TeamId, number, string
   ['privateers', 3, 'beavers', 2, 'FINAL'], ['hounds', 5, 'motors', 4, 'OT'], ['owls', 1, 'pigeons', 0, 'FINAL'], ['motors', 2, 'privateers', 6, 'FINAL'], ['beavers', 3, 'owls', 2, 'S/O'],
 ];
 export const NEWS = [
-  'PARKING STILL $40', 'POND CLOSED TUESDAY. BIG CRACK', "STEIN: 'I SAW IT. I JUST DIDN'T STOP IT'", 'RESURFACER WINS THIRD STAR',
+  'PARKING STILL $40', 'OUTDOOR CLASSIC SOLD OUT. BRING A HAT', 'POND CLOSED TUESDAY. BIG CRACK', "STEIN: 'I SAW IT. I JUST DIDN'T STOP IT'", 'RESURFACER WINS THIRD STAR',
   'LOST: ONE GLOVE, LEFT, SECTION 12', "BACKYARD GAME MOVED TO 4 PM. IT'S A SCHOOL NIGHT",
 ] as const;

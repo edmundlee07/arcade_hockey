@@ -20,7 +20,7 @@ hidden behind an option.
 | Camera | Automatic: a television view from high behind the net, looking straight up the ice; moves in for fights, and shows goals and face-offs in a small framed picture |
 | Contact | Big hits and fights, no penalties |
 | Match | Three 1-minute periods, sudden-death overtime |
-| Modes | Cup Final (one game for the cup, with a ceremony), quick match and shootout, the last two in an arena, on a pond or in a backyard |
+| Modes | Cup Final (one game for the cup, with a ceremony), quick match and shootout, the last two in an arena, at an outdoor classic in a stadium, on a pond or in a backyard |
 | Teams | 6 invented teams in the Original Six cities |
 | Fight result | Loser sits out 10 seconds, winner plays 3 on 2 |
 | Goalie | Automatic |
@@ -63,7 +63,7 @@ fight, the jerseys and a goal from the playing camera, round and round. There is
 no video in it. Matches between computer players are played out of sight, a few
 thousandths of a second at a time, and the best moments are played again in slow
 motion for close-up cameras (`src/reel.ts`). So every visit has its own reel.
-It also shows a shootout, the pond, the backyard and the cup going up. Those join in
+It also shows a shootout, the outdoor classic, the pond, the backyard and the cup going up. Those join in
 once their scenery is ready, which is worked on a little at a time in the background.
 It carries on behind the menus. People who asked for less movement see a quiet
 face-off instead.
@@ -348,14 +348,15 @@ work the same everywhere.
 | Game | What it is |
 |---|---|
 | **Cup Final** | One game for the cup, always in the arena. First on the menu |
-| **Quick match** | The 3 on 3 there is now, in any of the three places |
-| **Shootout** | One skater against the goalie, taking turns, in any of the three places |
+| **Quick match** | The 3 on 3 there is now, in any of the four places |
+| **Shootout** | One skater against the goalie, taking turns, in any of the four places |
 
 | Place | Look | How it differs |
 |---|---|---|
-| **Arena** | As it is now | As it is now |
-| **Pond** | Frozen lake in daylight: snowbanks for boards, pines, hills, falling snow, a few people watching from the bank | Snowbanks deaden the puck. No glass, no organ, just wind, skates and voices |
-| **Backyard** | Night: low wooden boards, string lights, a fence, the back of a house with lit windows, family and a dog watching | Boards bounce the puck a little unevenly |
+| **Arena** | Two full decks, a big screen over center ice and one in each far corner with the live score, exits, catwalks, banners, home-made signs | True boards |
+| **Outdoor Classic** | A rink in the middle of a football field at dusk: a full stadium, floodlights, the city behind a giant live scoreboard, yard lines under the snow, a small rink for children, fireworks after goals | A little snow on the ice, so the boards are slightly slower. Crowd, organ and horns as in the arena, with a light wind |
+| **Pond** | Frozen lake as the sun goes down: snowbanks for boards, cracked blue ice, a forest and mountains, a log cabin, a fishing hut, a fire, a few people watching from the bank | Snowbanks deaden the puck. No glass, no organ, just wind, skates and voices |
+| **Backyard** | Night: low wooden boards, string lights and work lamps, a house with every window lit, a garage with a hoop, a tree house, neighbors down the street, family and a dog watching | Boards bounce the puck a little unevenly |
 
 Every place has the same rink size and shape, so skating, passing and the
 computer players need no changes, and there is only one game to balance.
@@ -385,6 +386,7 @@ computer players need no changes, and there is only one game to balance.
    browser allows it. *Done when someone can go from the opening screen to the end
    of a match without touching the keyboard.*
 7. **Opening reel** *(Built)*. Add the cup, the shootout and both new places to it.
+   The **Outdoor Classic** *(built)* came later, when the nets and the other three places were rebuilt in more detail.
 
 8. **More human** *(Built)*. Drier, more particular wording (all in `src/data/words.ts`), six playing styles and
    three kinds of player (`src/data/styles.ts`), and computer players who make mistakes, read the score, hold

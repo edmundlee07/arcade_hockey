@@ -59,14 +59,14 @@ export class Effects {
   }
 
   /** A firework, opening like a flower. */
-  burst(x: number, y: number, z: number, colors: readonly string[]): void {
-    this.add(x, y, z, 0, 0, 0, 0.1, 7, C.white);
+  burst(x: number, y: number, z: number, colors: readonly string[], big = 1): void {
+    this.add(x, y, z, 0, 0, 0, 0.1, 7 * big, C.white);
     for (let i = 0; i < 44; i++) {
       const a = i * 2.4;
       const up = 1 - (2 * (i + 0.5)) / 44;
-      const v = 150 + (i % 3) * 45;
+      const v = (150 + (i % 3) * 45) * Math.sqrt(big);
       const flat = Math.sqrt(1 - up * up) * v;
-      this.add(x, y, z, Math.cos(a) * flat, Math.sin(a) * flat, up * v, 0.6 + Math.random() * 0.45, 1.9, colors[i % colors.length]!, 60);
+      this.add(x, y, z, Math.cos(a) * flat, Math.sin(a) * flat, up * v, 0.6 + Math.random() * 0.45, 1.9 * big, colors[i % colors.length]!, 60);
     }
   }
 

@@ -6,7 +6,8 @@ import { plate } from '../data/teams';
 import { rgb } from './figure';
 import { CROWD } from './palette';
 import { logo } from './logo';
-import { buildNet } from './net';
+import { buildNet, pipe } from './net';
+import { SCREEN } from './bigscreen';
 import { blend } from './outfit';
 import { drawText, makeCanvas, textWidth } from './text';
 
@@ -144,6 +145,8 @@ export function paintIce(): HTMLCanvasElement {
     row(y, 3.2, blue);
   }
   ring(CENTER_X, CENTER_Y, RING, dotted);
+  // The referee's own patch, in front of the timekeeper.
+  fill(W - RINK.boards - 34, CENTER_Y - 34, W, CENTER_Y + 34, red, (x, y) => Math.abs(Math.hypot(x - (W - RINK.boards), y - CENTER_Y) - 30) < 1.2);
   for (const side of [0, 1] as Side[]) {
     const line = goalLineY(side);
     const out = outward(side);
@@ -151,10 +154,22 @@ export function paintIce(): HTMLCanvasElement {
     fill(CENTER_X - far, line - far, CENTER_X + far, line + far, crease, (x, y) => (y - line) * out > 0 && Math.hypot(x - CENTER_X, y - line) < size);
     fill(CENTER_X - far, line - far, CENTER_X + far, line + far, red, (x, y) => (y - line) * out > 0 && Math.abs(Math.hypot(x - CENTER_X, y - line) - size) < 1.3);
     row(line, 1.5, red);
+    // Marks inside the crease, and where a goalie may play the puck behind the net.
+    for (const dir of [-1, 1]) {
+      const at = CENTER_X + dir * size * 0.62;
+      fill(at - 1.2, Math.min(line, line + out * size * 0.79), at + 1.2, Math.max(line, line + out * size * 0.79), red, (_, y) => (y - line) * out > size * 0.68);
+      const back = line - out * 60;
+      fill(CENTER_X - 100, Math.min(line, back), CENTER_X + 100, Math.max(line, back), red, (x, y) => Math.abs(x - CENTER_X - dir * (38 * bulk + (Math.abs(y - line) / 60) * 34)) < 1.2);
+    }
     for (const x of [CENTER_X - SPOT_X, CENTER_X + SPOT_X]) {
       const y = line + out * SPOT_Y;
       ring(x, y, RING, red);
       spot(x, y);
+      // Two corners either side of the spot, for sticks and skates.
+      for (const dx of [-1, 1]) for (const dy of [-1, 1]) {
+        fill(x + Math.min(dx * 9, dx * 20), y + dy * 5 - 2, x + Math.max(dx * 9, dx * 20), y + dy * 5 + 2, red, (_, v) => Math.abs(v - y - dy * 5) < 1);
+        fill(x + dx * 9 - 2, y + Math.min(dy * 5, dy * 15), x + dx * 9 + 2, y + Math.max(dy * 5, dy * 15), red, (u) => Math.abs(u - x - dx * 9) < 1);
+      }
       spot(x, CENTER_Y + (side === 0 ? 1 : -1) * 92);
       // The short marks where wingers line up.
       for (const dir of [-1, 1]) {
@@ -170,7 +185,7 @@ export function paintIce(): HTMLCanvasElement {
 }
 
 /** The home team's badge and city, painted under the ice. */
-export function paintHome(ice: HTMLCanvasElement, home: Kit, season = ''): HTMLCanvasElement {
+export function paintHome(ice: HTMLCanvasElement, home: Kit, season = '', classic = false): HTMLCanvasElement {
   const [canvas, g] = makeCanvas(ice.width, ice.height);
   g.drawImage(ice, 0, 0);
   const stamp = (from: HTMLCanvasElement, y: number, strength: number) => {
@@ -184,13 +199,13 @@ export function paintHome(ice: HTMLCanvasElement, home: Kit, season = ''): HTMLC
     drawText(w, text, 0, 0, home.tone === 'black' ? '#a87404' : home.jersey, { size: 3 });
     stamp(word, y, 0.2);
   }
-  if (season) {
+  if (season || classic) {
     // The big game has its own markings at both ends.
     for (const y of [CENTER_Y - 205, CENTER_Y + 205]) {
-      stamp(logo('CUP', 64, ''), y, 0.6);
-      for (const [text, up] of [['CUP FINAL', 48], [season, 74]] as const) {
+      if (!classic) stamp(logo('CUP', 64, ''), y, 0.6);
+      for (const [text, up] of !classic ? [['CUP FINAL', 48], [season, 74]] as const : [['OUTDOOR', -14], ['CLASSIC', 12], [season, 38]] as const) {
         const [word, w] = makeCanvas(textWidth(text, 2), 14);
-        drawText(w, text, 0, 0, '#a87404', { size: 2 });
+        drawText(w, text, 0, 0, classic ? '#2c50b0' : '#a87404', { size: 2 });
         stamp(word, y + up, 0.42);
       }
     }
@@ -207,8 +222,13 @@ const ADS: readonly (readonly [text: string, ink: string, ground: string])[] = [
   ['HOME', '', ''], ['BIG AL\'S SKATES', '#20704c', ''], ['16 BIT BANK', '#ffffff', '#285898'], ['MITTENS & CO', '#803068', ''],
 ];
 
+const CLASSIC_ADS: typeof ADS = [
+  ['OUTDOOR CLASSIC', '#ffffff', '#1c3470'], ['HOT COCOA CO', '#6c3820', '#f4e4c8'], ['HOME', '', ''], ['WOOLLY SOCKS', '#ffffff', '#b83040'],
+  ['OUTDOOR CLASSIC', '#ffffff', '#1c3470'], ['NORTH FREIGHT', '#285898', ''], ['HOME', '', ''], ['FROST TIRES', '#f8c848', '#30343f'],
+];
+
 /** Thick boards: a red rail, a wide scuffed panel with signs, and a gold strip near the ice. */
-export function paintBoards(home: Kit): HTMLCanvasElement {
+export function paintBoards(home: Kit, classic = false): HTMLCanvasElement {
   const [canvas, g] = makeCanvas(BOARD_WIDE * BOARD_FINE, 32 * BOARD_FINE);
   g.scale(BOARD_FINE, BOARD_FINE);
   const rnd = scatter(31);
@@ -218,15 +238,16 @@ export function paintBoards(home: Kit): HTMLCanvasElement {
   };
   const W = BOARD_WIDE;
   const spot = () => Math.floor(rnd() * W * 2) / 2;
-  box(0, 0, W, 1, '#e06070');
-  box(0, 1, W, 2, '#c03848');
-  box(0, 1, W, 0.5, '#f0909c');
+  const rail = classic ? ['#6888d0', '#24448c', '#90b0f0'] as const : ['#e06070', '#c03848', '#f0909c'] as const;
+  box(0, 0, W, 1, rail[0]);
+  box(0, 1, W, 2, rail[1]);
+  box(0, 1, W, 0.5, rail[2]);
   box(0, 3, W, 2, '#f4f4f8');
   box(0, 5, W, 15, '#ccd0d8');
   box(0, 5, W, 2, '#dce0e8');
   box(0, 17, W, 3, '#a8acb8');
   // One sign to every other panel, between gates and bare boards.
-  ADS.forEach(([text, ink, ground], i) => {
+  (classic ? CLASSIC_ADS : ADS).forEach(([text, ink, ground], i) => {
     const mid = i * 128 + 32;
     const own = text === 'HOME';
     const words = own ? home.name : text;
@@ -594,6 +615,11 @@ function paintFan(g: CanvasRenderingContext2D, left: number, base: number, rnd: 
 }
 
 /** Dots of the picture to each rink unit, for faces and lettering up close. */
+const SIGN_WIDE = 53;
+const SIGNS: readonly (readonly [string, string, string, string])[] = [
+  ['HI MOM', 'IM ON TV', '#f8f4e8', '#c83040'], ['SHOOT', 'IT', '#f8e058', '#282c38'], ['MY FIRST', 'GAME', '#f8f8f8', '#2858b0'],
+  ['HONK', 'IF OFFSIDE', '#ffb0c0', '#582848'], ['FREE', 'PUCKS', '#a8e8b8', '#1c4830'], ['ROW 9', 'SAYS HI', '#f8f8f8', '#282c38'],
+];
 const CROWD_FINE = 2;
 /** Painting everybody takes a while, so this stops for breath several times and can be spread over a few frames. */
 export function* paintCrowd(kits: readonly [Kit, Kit]): Generator<void, HTMLCanvasElement> {
@@ -607,6 +633,16 @@ export function* paintCrowd(kits: readonly [Kit, Kit]): Generator<void, HTMLCanv
       if (row % 2) yield;
     }
   }
+  // Cardboard signs, in marker pen.
+  SIGNS.forEach(([a, b, ground, ink], i) => {
+    const x = FLAG_WIDE * 4 + 2 + i * SIGN_WIDE;
+    g.fillStyle = 'rgba(0, 0, 0, 0.35)';
+    g.fillRect(x + 1, CROWD_TALL - 26, SIGN_WIDE - 4, 24);
+    g.fillStyle = ground;
+    g.fillRect(x, CROWD_TALL - 27, SIGN_WIDE - 4, 24);
+    drawText(g, a, x + SIGN_WIDE / 2 - 2, CROWD_TALL - 24, ink, { align: 0.5 });
+    drawText(g, b, x + SIGN_WIDE / 2 - 2, CROWD_TALL - 14, ink, { align: 0.5 });
+  });
   // Bed-sheet banners.
   const top = CROWD_TALL - FLAG_TALL;
   [kits[0].name, `GO ${kits[0].short}!`, kits[1].name, `${kits[1].short}!`].forEach((text, i) => {
@@ -630,6 +666,27 @@ export function* paintCrowd(kits: readonly [Kit, Kit]): Generator<void, HTMLCanv
 }
 
 // -------------------------------------------------------------------- shapes
+
+/** Somebody different in every seat, and the same ones each time. */
+const rowSeat = (n: number): number => Math.abs(Math.sin(n * 12.9898) * 43758.5453) % 1;
+
+/** A row of fans along a line, facing whoever is in front of it, or seen from `behind`. `along` is how far round each end is. */
+export function seatFans(m: Mesh, a: V, b: V, tall: V, along: readonly [number, number], row: number, light: Color, behind = false): void {
+  const v = ((row % FAN_ROWS) * FAN_TALL) / CROWD_TALL + (behind ? CHEER_SHIFT * 2 : 0);
+  const slide = (row * 0.37) % 1;
+  if (Math.abs(b[1] - a[1]) > Math.abs(b[0] - a[0]) * 1.7) {
+    // Along the sides each one turns to face the camera.
+    const n = Math.max(1, Math.round(Math.abs(b[1] - a[1]) / 13));
+    for (let i = 0; i < n; i++) {
+      const t = (i + 0.5) / n;
+      const u = (Math.floor(rowSeat(row * 131 + along[0] + i * 7) * FANS)) / FANS;
+      const corner = (k: number) => m.data.push(a[0] + (b[0] - a[0]) * t, a[1] + (b[1] - a[1]) * t, a[2], u + (k % 2) / FANS, k > 1 ? v : v + FAN_TALL / CROWD_TALL, light[0], light[1], light[2], -1 - k);
+      for (const k of [0, 1, 3, 0, 3, 2]) corner(k);
+    }
+    return;
+  }
+  m.quad(a, b, [b[0] + tall[0], b[1] + tall[1], b[2] + tall[2]], [a[0] + tall[0], a[1] + tall[1], a[2] + tall[2]], [along[0] / CROWD_WIDE + slide, v, along[1] / CROWD_WIDE + slide, v + FAN_TALL / CROWD_TALL], light);
+}
 
 export type V = readonly [number, number, number];
 export type Color = readonly [number, number, number, number];
@@ -734,6 +791,8 @@ export interface ArenaMeshes {
   flags: Mesh;
   /** A ring of moving lights along the front of the upper deck. */
   ribbon: Mesh;
+  /** Big screens, showing the score. */
+  board: Mesh;
   /** Rafters, lights and pennants, only there for low cameras. */
   roof: Mesh;
   pennants: Mesh;
@@ -743,23 +802,13 @@ export interface ArenaMeshes {
 }
 
 export const blankMeshes = (): ArenaMeshes => ({
-  ice: new Mesh(), solid: new Mesh(), boards: new Mesh(), fans: new Mesh(), screens: new Mesh(), nets: new Mesh(), flags: new Mesh(), ribbon: new Mesh(), roof: new Mesh(), pennants: new Mesh(), nearSteps: new Mesh(), nearFans: new Mesh(),
+  ice: new Mesh(), solid: new Mesh(), boards: new Mesh(), fans: new Mesh(), screens: new Mesh(), nets: new Mesh(), flags: new Mesh(), ribbon: new Mesh(), board: new Mesh(), roof: new Mesh(), pennants: new Mesh(), nearSteps: new Mesh(), nearFans: new Mesh(),
 });
 
-export function buildArena(): ArenaMeshes {
-  const all = blankMeshes();
+/** The ice, thick boards with glass on them, and the lines between the panes. */
+export function layRink(all: ArenaMeshes, classic = false): void {
   const none = [0, 0, 0, 0] as const;
   const white: Color = [1, 1, 1, 1];
-  /** A ring of flat floor between two distances from the outside of the boards. */
-  const floor = (from: number, to: number, z: number, hex: string, stuff = 1) => {
-    const path = edge(from);
-    const far = (s: Step) => [s.x + s.nx * (from - to), s.y + s.ny * (from - to), z] as const;
-    path.slice(1).forEach((b, i) => {
-      const a = path[i]!;
-      all.solid.quad([a.x, a.y, z], [b.x, b.y, z], far(b), far(a), none, tint(hex, 1, stuff));
-    });
-  };
-
   // The ice, cut to its rounded shape as a fan from the middle.
   const rim = edge(RINK.boards - 1, 60);
   const uv = (s: { x: number; y: number }) => [s.x / RINK.width, (s.y * RISE) / ICE_ROWS] as const;
@@ -779,7 +828,7 @@ export function buildArena(): ArenaMeshes {
     const near = isNear(a) && isNear(b);
     const [ra, rb] = [railAt(a), railAt(b)];
     all.boards.quad([a.x, a.y, 0], [b.x, b.y, 0], [...out(b, LEAN), rb], [...out(a, LEAN), ra], [a.along / BOARD_WIDE, 0, b.along / BOARD_WIDE, 1], white);
-    all.solid.quad([...out(a, LEAN), ra], [...out(b, LEAN), rb], [...out(b, LEAN + 3), rb], [...out(a, LEAN + 3), ra], none, tint('#883040', 1));
+    all.solid.quad([...out(a, LEAN), ra], [...out(b, LEAN), rb], [...out(b, LEAN + 3), rb], [...out(a, LEAN + 3), ra], none, tint(classic ? '#1c3468' : '#883040', 1));
     // The back of the boards, down to the floor.
     all.solid.quad([...out(a, LEAN + 3), -8], [...out(b, LEAN + 3), -8], [...out(b, LEAN + 3), rb], [...out(a, LEAN + 3), ra], none, tint('#50505c', 1, Stuff.Panel));
     const [ga, gb] = [glassAt(a), glassAt(b)];
@@ -788,6 +837,92 @@ export function buildArena(): ArenaMeshes {
     all.solid.quad([...pa, ga], [...pb, gb], [...pb, gb + 1.8], [...pa, ga + 1.8], none, tint(near ? '#a0a4b4' : '#686c78', 1));
     if (i % 2 === 0) all.solid.box(pa[0] - 0.9, pa[1] - 0.9, ra, pa[0] + 0.9, pa[1] + 0.9, ga, near ? '#40444c' : '#787c88');
   });
+}
+
+/** Everything that stands right beside the boards. */
+export function buildBenches(all: ArenaMeshes): void {
+  // Team benches on the left, penalty boxes on the right.
+  const { solid } = all;
+  for (const team of [0, 1]) {
+    const y = team === 0 ? CENTER_Y + 8 : CENTER_Y - 126;
+    solid.box(-41, y, 0, -14, y + 118, 2, '#686874', Stuff.Rubber);
+    solid.box(-37, y + 2, 2, -27, y + 116, 7, '#b07040', Stuff.Wood);
+    // A low wall behind, spare sticks leaning on it, and bottles on the ledge.
+    solid.box(-43, y, 0, -41, y + 118, 13, '#7c8090', Stuff.Panel);
+    for (let i = 0; i < 6; i++) solid.box(-41, y + 6 + i * 3, 13, -40, y + 7 + i * 3, 22, i % 2 ? '#d8a018' : '#202028');
+    for (let i = 0; i < 9; i++) solid.box(-17, y + 12 + i * 11, 2, -15, y + 14 + i * 11, 6, i % 3 ? '#e8f0f0' : '#38a060');
+    solid.box(-22, y + 100, 2, -16, y + 110, 7, '#3860b0');
+    const box = team === 0 ? CENTER_Y + 14 : CENTER_Y - 72;
+    const R = RINK.width;
+    solid.box(R + 14, box, 0, R + 41, box + 58, 2, '#686874', Stuff.Rubber);
+    solid.box(R + 30, box + 2, 2, R + 38, box + 56, 7, '#b07040', Stuff.Wood);
+    solid.box(R + 41, box, 0, R + 43, box + 58, 13, '#7c8090', Stuff.Panel);
+    for (const end of [box, box + 57]) solid.box(R + 14, end, 0, R + 41, end + 1, 13, '#a83848');
+    solid.box(R + 18, box + 8, 2, R + 20, box + 10, 6, '#e8f0f0');
+  }
+  // The timekeeper's table sits between the penalty boxes.
+  solid.box(RINK.width + 16, CENTER_Y - 12, 0, RINK.width + 26, CENTER_Y + 12, 9, '#c08850', Stuff.Wood);
+  solid.box(RINK.width + 18, CENTER_Y - 8, 9, RINK.width + 22, CENTER_Y - 2, 13, '#202028');
+  solid.box(RINK.width + 18, CENTER_Y + 3, 9, RINK.width + 23, CENTER_Y + 8, 10, '#f0f0f0');
+  // Buckets of pucks, spare gloves, towels and a first-aid box by the benches.
+  for (const y of [CENTER_Y + 4, CENTER_Y - 4]) solid.box(-24, y - 2.5, 0, -18, y + 2.5, 6, '#e8e8f0');
+  for (const team of [0, 1]) {
+    const y = team === 0 ? CENTER_Y + 8 : CENTER_Y - 126;
+    solid.box(-26, y + 113, 2, -20, y + 118, 6, '#e8ecf4');
+    solid.box(-24.5, y + 115, 6, -21.5, y + 116, 6.3, '#d83040');
+    for (let i = 0; i < 5; i++) solid.box(-41.5, y + 40 + i * 14, 11, -39.8, y + 46 + i * 14, 13.6, i % 2 ? '#f0f0f4' : '#6890c8');
+  }
+  // Photographers and stewards sit against the glass at the far end.
+  for (const [i, dx] of [-150, -116, -40, 30, 62].entries()) {
+    const x = CENTER_X + dx;
+    const vest = i % 2 ? '#e8c020' : '#383c4c';
+    solid.box(x - 5, -40, 0, x + 5, -33, 11, vest);
+    if (i % 2) solid.box(x - 5, -32.8, 4, x + 5, -32.6, 6, '#f0f4f8');
+    solid.box(x - 2.8, -38, 11, x + 2.8, -33, 17, i === 2 ? '#8c5834' : '#e0a880');
+    solid.box(x - 3.2, -39, 15.5, x + 3.2, -34, 18.5, i % 2 ? '#202028' : '#58301c');
+    solid.box(x - 6, -33, 0, x + 6, -27, 5, '#282c38');
+    if (i % 2 === 0) {
+      solid.box(x - 2.5, -32, 11, x + 2.5, -28, 14.5, '#181820');
+      solid.box(x - 1.4, -28, 11.6, x + 1.4, -24.5, 14, '#404450');
+    }
+  }
+  // Television cameras in the corners.
+  for (const [x, y] of [[4, 34], [RINK.width - 4, 34]] as const) {
+    solid.box(x - 1, y - 1, 0, x + 1, y + 1, 18, '#30303a');
+    solid.box(x - 4, y - 6, 18, x + 4, y + 5, 26, '#484854');
+    solid.box(x - 2, y + 5, 20, x + 2, y + 9, 24, '#181820');
+    solid.box(x - 4, y - 6, 26, x - 2, y - 4, 27.5, '#f83030');
+  }
+
+  buildLamps(all);
+}
+
+/** The nets, and the lamps behind them. */
+function buildLamps(all: ArenaMeshes): void {
+  for (const side of [0, 1] as const) {
+    buildNet(all, side);
+    // The goal lamp.
+    const y = lampY(side);
+    all.solid.box(CENTER_X - 1.5, y - 1, 0, CENTER_X + 1.5, y + 1, LAMP - 5, '#34343c');
+    all.solid.box(CENTER_X - 7, y - 1.5, LAMP - 7, CENTER_X + 7, y + 1.5, LAMP - 5, '#50505c');
+    all.solid.box(CENTER_X - 5, y - 3, LAMP - 5, CENTER_X + 5, y + 3, LAMP + 5, '#903038');
+  }
+}
+
+export function buildArena(): ArenaMeshes {
+  const all = blankMeshes();
+  const none = [0, 0, 0, 0] as const;
+  /** A ring of flat floor between two distances from the outside of the boards. */
+  const floor = (from: number, to: number, z: number, hex: string, stuff = 1) => {
+    const path = edge(from);
+    const far = (s: Step) => [s.x + s.nx * (from - to), s.y + s.ny * (from - to), z] as const;
+    path.slice(1).forEach((b, i) => {
+      const a = path[i]!;
+      all.solid.quad([a.x, a.y, z], [b.x, b.y, z], far(b), far(a), none, tint(hex, 1, stuff));
+    });
+  };
+
+  layRink(all);
 
   // Outside: concrete, then the dark.
   floor(RINK.boards - 1, -36, -0.5, '#74747e', Stuff.Rubber);
@@ -892,70 +1027,18 @@ export function buildArena(): ArenaMeshes {
         [(n! * FLAG_WIDE + i * 14) / CROWD_WIDE, v, (n! * FLAG_WIDE + (i + 1) * 14) / CROWD_WIDE, 1], [light, light, light, 1]);
     }
   });
+  // Cardboard signs, here and there.
+  for (const [i, [dx, k]] of ([[-190, 2], [52, 3], [176, 4], [-84, 5], [-226, 6], [214, 1], [70, 11], [-40, 10], [160, 12]] as const).entries()) {
+    const [x, y, z] = [CENTER_X + dx, -rowDeep(k) - 3, rowHigh(k) + 7];
+    const u = (FLAG_WIDE * 4 + 2 + (i % SIGNS.length) * SIGN_WIDE) / CROWD_WIDE;
+    const light = 1.05 - k * 0.03;
+    const tip = (i % 3) - 1;
+    all.flags.quad([x - 21, y + 4, z - tip], [x + 21, y + 4, z + tip], [x + 21, y - 8, z + 19 + tip], [x - 21, y - 8, z + 19 - tip], [u, (CROWD_TALL - 27) / CROWD_TALL, u + (SIGN_WIDE - 4) / CROWD_WIDE, (CROWD_TALL - 3) / CROWD_TALL], [light, light, light, 1]);
+  }
   buildDeck(all);
   buildTunnel(all);
 
-  // Team benches on the left, penalty boxes on the right.
-  const { solid } = all;
-  for (const team of [0, 1]) {
-    const y = team === 0 ? CENTER_Y + 8 : CENTER_Y - 126;
-    solid.box(-41, y, 0, -14, y + 118, 2, '#686874', Stuff.Rubber);
-    solid.box(-37, y + 2, 2, -27, y + 116, 7, '#b07040', Stuff.Wood);
-    // A low wall behind, spare sticks leaning on it, and bottles on the ledge.
-    solid.box(-43, y, 0, -41, y + 118, 13, '#7c8090', Stuff.Panel);
-    for (let i = 0; i < 6; i++) solid.box(-41, y + 6 + i * 3, 13, -40, y + 7 + i * 3, 22, i % 2 ? '#d8a018' : '#202028');
-    for (let i = 0; i < 9; i++) solid.box(-17, y + 12 + i * 11, 2, -15, y + 14 + i * 11, 6, i % 3 ? '#e8f0f0' : '#38a060');
-    solid.box(-22, y + 100, 2, -16, y + 110, 7, '#3860b0');
-    const box = team === 0 ? CENTER_Y + 14 : CENTER_Y - 72;
-    const R = RINK.width;
-    solid.box(R + 14, box, 0, R + 41, box + 58, 2, '#686874', Stuff.Rubber);
-    solid.box(R + 30, box + 2, 2, R + 38, box + 56, 7, '#b07040', Stuff.Wood);
-    solid.box(R + 41, box, 0, R + 43, box + 58, 13, '#7c8090', Stuff.Panel);
-    for (const end of [box, box + 57]) solid.box(R + 14, end, 0, R + 41, end + 1, 13, '#a83848');
-    solid.box(R + 18, box + 8, 2, R + 20, box + 10, 6, '#e8f0f0');
-  }
-  // The timekeeper's table sits between the penalty boxes.
-  solid.box(RINK.width + 16, CENTER_Y - 12, 0, RINK.width + 26, CENTER_Y + 12, 9, '#c08850', Stuff.Wood);
-  solid.box(RINK.width + 18, CENTER_Y - 8, 9, RINK.width + 22, CENTER_Y - 2, 13, '#202028');
-  solid.box(RINK.width + 18, CENTER_Y + 3, 9, RINK.width + 23, CENTER_Y + 8, 10, '#f0f0f0');
-  // Buckets of pucks, spare gloves, towels and a first-aid box by the benches.
-  for (const y of [CENTER_Y + 4, CENTER_Y - 4]) solid.box(-24, y - 2.5, 0, -18, y + 2.5, 6, '#e8e8f0');
-  for (const team of [0, 1]) {
-    const y = team === 0 ? CENTER_Y + 8 : CENTER_Y - 126;
-    solid.box(-26, y + 113, 2, -20, y + 118, 6, '#e8ecf4');
-    solid.box(-24.5, y + 115, 6, -21.5, y + 116, 6.3, '#d83040');
-    for (let i = 0; i < 5; i++) solid.box(-41.5, y + 40 + i * 14, 11, -39.8, y + 46 + i * 14, 13.6, i % 2 ? '#f0f0f4' : '#6890c8');
-  }
-  // Photographers and stewards sit against the glass at the far end.
-  for (const [i, dx] of [-150, -116, -40, 30, 62].entries()) {
-    const x = CENTER_X + dx;
-    const vest = i % 2 ? '#e8c020' : '#383c4c';
-    solid.box(x - 5, -40, 0, x + 5, -33, 11, vest);
-    if (i % 2) solid.box(x - 5, -32.8, 4, x + 5, -32.6, 6, '#f0f4f8');
-    solid.box(x - 2.8, -38, 11, x + 2.8, -33, 17, i === 2 ? '#8c5834' : '#e0a880');
-    solid.box(x - 3.2, -39, 15.5, x + 3.2, -34, 18.5, i % 2 ? '#202028' : '#58301c');
-    solid.box(x - 6, -33, 0, x + 6, -27, 5, '#282c38');
-    if (i % 2 === 0) {
-      solid.box(x - 2.5, -32, 11, x + 2.5, -28, 14.5, '#181820');
-      solid.box(x - 1.4, -28, 11.6, x + 1.4, -24.5, 14, '#404450');
-    }
-  }
-  // Television cameras in the corners.
-  for (const [x, y] of [[4, 34], [RINK.width - 4, 34]] as const) {
-    solid.box(x - 1, y - 1, 0, x + 1, y + 1, 18, '#30303a');
-    solid.box(x - 4, y - 6, 18, x + 4, y + 5, 26, '#484854');
-    solid.box(x - 2, y + 5, 20, x + 2, y + 9, 24, '#181820');
-    solid.box(x - 4, y - 6, 26, x - 2, y - 4, 27.5, '#f83030');
-  }
-
-  for (const side of [0, 1] as const) {
-    buildNet(all, side);
-    // The goal lamp.
-    const y = lampY(side);
-    all.solid.box(CENTER_X - 1.5, y - 1, 0, CENTER_X + 1.5, y + 1, LAMP - 5, '#34343c');
-    all.solid.box(CENTER_X - 7, y - 1.5, LAMP - 7, CENTER_X + 7, y + 1.5, LAMP - 5, '#50505c');
-    all.solid.box(CENTER_X - 5, y - 3, LAMP - 5, CENTER_X + 5, y + 3, LAMP + 5, '#903038');
-  }
+  buildBenches(all);
   return all;
 }
 
@@ -1061,6 +1144,52 @@ function buildDeck(all: ArenaMeshes): void {
       all.roof.quad([x - 11, y + 3.2, roof - 8], [x + 11, y + 3.2, roof - 8], [x + 11, y + 3.2, roof - 2], [x - 11, y + 3.2, roof - 2], none, [1.2, 1.2, 1.1, 1]);
     }
   }
+  // The big screen over centre ice, and one in each far corner for the seats behind the net.
+  const panel = (a: V, b: V, z0: number, z1: number) => {
+    all.board.quad([a[0], a[1], z0], [b[0], b[1], z0], [b[0], b[1], z1], [a[0], a[1], z1], SCREEN.score, white);
+  };
+  const [bx, by, bz] = [CENTER_X, CENTER_Y - 30, 330];
+  all.roof.box(bx - 66, by - 50, bz - 8, bx + 66, by + 50, bz + 76, '#1c1e28', Stuff.Panel);
+  all.roof.box(bx - 72, by - 56, bz + 76, bx + 72, by + 56, bz + 84, '#585c6c', Stuff.Panel);
+  all.roof.box(bx - 50, by - 38, bz - 26, bx + 50, by + 38, bz - 8, '#30343f', Stuff.Panel);
+  panel([bx - 64, by + 50.6, 0], [bx + 64, by + 50.6, 0], bz, bz + 70);
+  panel([bx + 64, by - 50.6, 0], [bx - 64, by - 50.6, 0], bz, bz + 70);
+  panel([bx - 66.6, by - 48, 0], [bx - 66.6, by + 48, 0], bz, bz + 70);
+  panel([bx + 66.6, by + 48, 0], [bx + 66.6, by - 48, 0], bz, bz + 70);
+  for (const dx of [-48, 48]) for (const dy of [-34, 34]) pipe(all.roof, [[bx + dx, by + dy, bz + 84], [bx + dx, by + dy, roof]], 1, '#6c7080', 4);
+  for (const s of [-1, 1]) {
+    const [ax, ay, cx, cy] = [CENTER_X + s * 178, -232, CENTER_X + s * 282, -196];
+    const [l, r] = (s < 0 ? [[cx, cy], [ax, ay]] : [[ax, ay], [cx, cy]]) as [[number, number], [number, number]];
+    const [z0, z1] = [high + 34, high + 92];
+    all.roof.quad([l[0] - 3, l[1] - 1, z0 - 4], [r[0] + 3, r[1] - 1, z0 - 4], [r[0] + 3, r[1] - 1, z1 + 4], [l[0] - 3, l[1] - 1, z1 + 4], none, tint('#282a34', 1, Stuff.Panel));
+    panel([l[0], l[1], 0], [r[0], r[1], 0], z0, z1);
+    for (const q of [l, r]) pipe(all.roof, [[q[0], q[1], z1], [q[0], q[1], roof]], 0.8, '#6c7080', 4);
+  }
+  // Ways out, with a lit sign over each.
+  for (const [x, y, nx] of [[-1, CENTER_Y - 156, -1], [-1, CENTER_Y - 312, -1], [1, CENTER_Y - 156, 1], [1, CENTER_Y - 312, 1], [CENTER_X - 64, 0, 0], [CENTER_X + 64, 0, 0]] as const) {
+    const d = rowDeep(UPPER + 3);
+    const z = rowHigh(UPPER + 3);
+    const [px, py] = nx ? [nx < 0 ? -d : RINK.width + d, y] : [x, -d];
+    const [wx, wy] = nx ? [18, 13] : [13, 18];
+    all.solid.box(px - wx, py - wy, z - 12, px + wx, py + wy, z + 24, '#4c5060', Stuff.Concrete);
+    const f = nx ? [px - nx * 18.4, py] as const : [px, py + 18.4] as const;
+    const slab = (half: number, z0: number, z1: number, color: Color, out: number) => {
+      const [ox, oy] = nx ? [-nx * out, 0] : [0, out];
+      const [ux, uy] = nx ? [0, half] : [half, 0];
+      all.solid.quad([f[0] + ox - ux, f[1] + oy - uy, z0], [f[0] + ox + ux, f[1] + oy + uy, z0], [f[0] + ox + ux, f[1] + oy + uy, z1], [f[0] + ox - ux, f[1] + oy - uy, z1], none, color);
+    };
+    slab(9, z - 8, z + 14, tint('#e8b468', 0.7), 0);
+    slab(9, z - 8, z + 2, tint('#c08848', 0.6), 0.3);
+    slab(6, z + 16, z + 21, [0.35, 1.05, 0.55, 1], 0.4);
+  }
+  // Catwalks between the trusses, speakers hung in long curves, and hoods with a light in each.
+  for (const x of [-70, RINK.width + 70]) {
+    all.roof.box(x - 6, -140, roof + 4, x + 6, CENTER_Y + 60, roof + 6, '#30343f', Stuff.Panel);
+    for (const dx of [-6, 6]) pipe(all.roof, [[x + dx, -140, roof + 16], [x + dx, CENTER_Y + 60, roof + 16]], 0.7, '#787c8c', 4);
+  }
+  for (const [x, y] of [[CENTER_X - 130, 170], [CENTER_X + 130, 170], [CENTER_X - 150, -40], [CENTER_X + 150, -40]] as const) {
+    for (let i = 0; i < 6; i++) all.roof.box(x - 8, y - 5 + i * i * 0.5, roof - 22 - i * 9, x + 8, y + 5 + i * i * 0.5, roof - 14 - i * 9, i % 2 ? '#181a24' : '#282c38');
+  }
   // Pennants, hung in front of the far seats.
   for (let i = 0; i < 6; i++) {
     const x = CENTER_X + (i - 2.5) * 92;
@@ -1069,6 +1198,12 @@ function buildDeck(all: ArenaMeshes): void {
       const [a, b] = [x - 24 + k * 12, x - 12 + k * 12];
       all.pennants.quad([a, -230, top - 34], [b, -230, top - 34], [b, -230, top + 38], [a, -230, top + 38], [u + k / 16, 0, u + (k + 1) / 16, 1], white);
     }
+  }
+  // And a row down each side.
+  for (const s of [-1, 1]) for (let i = 0; i < 5; i++) {
+    const [x, y, u] = [CENTER_X + s * 330, -90 + i * 84, ((i + 1) % 4) / 4];
+    const [y0, y1] = s < 0 ? [y - 24, y + 24] : [y + 24, y - 24];
+    all.pennants.quad([x, y0, top - 20], [x, y1, top - 20], [x, y1, top + 52], [x, y0, top + 52], [u, 0, u + 0.25, 1], white);
   }
 }
 

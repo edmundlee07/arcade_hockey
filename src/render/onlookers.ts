@@ -1,7 +1,7 @@
 import { RINK } from '../data/tuning';
 import type { Place } from '../data/places';
 import { CENTER_X, CENTER_Y } from '../sim/rink';
-import { FIRE } from './outdoors';
+import { FIRE } from './pond';
 
 /** Somebody watching from the snow, or from the back step. `way` is one of `Folk`. */
 export interface Onlooker { x: number; y: number; z: number; angle: number; size: number; who: number; way: 'stand' | 'sit' | 'dog' }
@@ -19,6 +19,15 @@ export const ONLOOKERS: Record<Exclude<Place, 'arena'>, readonly Onlooker[]> = {
     at(-42, 240, 3), at(-46, 262, 4, 'stand', 0.7), at(-44, 470, 5), at(-46, 640, 6, 'stand', 0.74), at(-44, 660, 7),
     at(R + 44, 330, 6, 'stand', 0.7), at(R + 46, 590, 2), at(R + 44, 676, 1, 'stand', 1.02), at(R + 46, 696, 4, 'stand', 0.66),
     at(272, -48, 0, 'stand', 1, 0, 290, 300), at(108, -60, 5, 'stand', 1, 7, 140, 300), at(-44, 498, 8, 'dog'),
+  ],
+  classic: [
+    // Crews with their hands in their pockets, children waiting for their turn, and whoever sings at the break.
+    at(-62, 330, 7), at(R + 62, 540, 3), at(-66, 196, 2, 'stand', 1, 0, -86, 190), at(-104, 182, 5, 'stand', 1, 0, -86, 196),
+    at(R + 66, 706, 0), at(R + 104, 716, 1, 'stand', 1, 0, R + 86, 706), at(-60, 566, 6), at(R + 58, 322, 2), at(48, -56, 4),
+    at(-200, 400, 4, 'stand', 0.66, 0, -200, 470), at(-176, 440, 6, 'stand', 0.7, 0, -210, 500), at(-214, 486, 1, 'stand', 0.62, 0, -180, 440),
+    at(-190, 520, 3, 'stand', 0.72, 0, -200, 470), at(-170, 494, 0, 'stand', 0.64, 0, -200, 470),
+    at(R + 170, 430, 5, 'stand', 1, 14), at(R + 168, 462, 1, 'stand', 1, 14), at(R + 194, 392, 7, 'stand', 1, 14),
+    at(262, -140, 2, 'stand', 1, 0, 300, -100), at(-104, 92, 3), at(R + 104, 92, 6), at(-44, 860, 9, 'dog'),
   ],
   backyard: [
     // Mum, dad and a grandparent on the deck, the children right by the boards, and the dog.

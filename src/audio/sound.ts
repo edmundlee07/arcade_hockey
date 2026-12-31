@@ -1,3 +1,4 @@
+import { PLACES } from '../data/places';
 import type { Place } from '../data/places';
 import { RINK } from '../data/tuning';
 import { CENTER_X } from '../sim/rink';
@@ -46,6 +47,11 @@ export class Sound {
   house = 1;
   /** Outside there is no building to echo, no organ, and only a few people watching. */
   venue: Place = 'arena';
+  /** Whether there is a real crowd, with everything that comes with it. */
+  private get full(): boolean {
+    return !!PLACES[this.venue].full;
+  }
+
   private ctx: AudioContext | null = null;
   private master!: GainNode;
   private crowd!: GainNode;
@@ -324,16 +330,17 @@ export class Sound {
     // It breathes a little, even when nothing is happening.
     this.mood += (Math.random() * 2 - 1) * 0.6 * Math.sqrt(dt) - this.mood * 0.35 * dt;
     this.base *= Math.exp(Math.max(-0.4, Math.min(0.4, this.mood * 0.5)));
-    const inside = this.venue === 'arena';
-    if (!inside) this.base = 0;
-    this.walls.gain.setTargetAtTime(inside ? 1 : 0.12, t, 0.1);
+    const { full } = this;
+    if (!full) this.base = 0;
+    // A stadium has walls, but they are a long way off.
+    this.walls.gain.setTargetAtTime({ arena: 1, classic: 0.6, pond: 0.12, backyard: 0.12 }[this.venue], t, 0.1);
     // It comes and goes in gusts. The lake is more open than the yard.
-    this.wind.gain.setTargetAtTime(inside ? 0 : (this.venue === 'pond' ? 0.085 : 0.035) * (1 + Math.max(-0.7, Math.min(0.9, this.mood))), t, 0.7);
+    this.wind.gain.setTargetAtTime({ arena: 0, classic: 0.03, pond: 0.085, backyard: 0.035 }[this.venue] * (1 + Math.max(-0.7, Math.min(0.9, this.mood))), t, 0.7);
     if (t > this.swelling) this.crowd.gain.setTargetAtTime(this.base, t, 0.4);
     if ((this.lone -= dt) <= 0) {
       this.lone = 2.5 + Math.random() * 5;
       const what = Math.random();
-      if (!inside) {
+      if (!full) {
         this.lone *= 1.6;
         if (this.venue === 'backyard' && what < 0.35) this.bark(0.1);
         else this.sample('hey', 0.08, { side: Math.random() * 1.6 - 0.8, rate: 0.95 + Math.random() * 0.5 });
@@ -341,7 +348,7 @@ export class Sound {
     }
     if ((this.along -= dt) <= 0) {
       this.along = 16 + Math.random() * 14;
-      if (danger < 0.3 && inside) this.clapAlong();
+      if (danger < 0.3 && full) this.clapAlong();
     }
   }
 
@@ -408,7 +415,7 @@ export class Sound {
 
   /** The bench bangs its sticks on the boards for a good play. */
   private bench(count: number, volume: number, at: number): void {
-    if (this.venue !== 'arena') return;
+    if (!this.full) return;
     for (let i = 0; i < count; i++) this.sample('tap', volume * (0.5 + Math.random() * 0.5), { at: at + i * 0.075 + Math.random() * 0.09, wet: 0.5, rate: 0.72, side: 0.55 });
   }
 
@@ -474,7 +481,7 @@ export class Sound {
         break;
       case 'goal':
         this.side = 0;
-        if (this.venue !== 'arena') {
+        if (!this.full) {
           this.few(ours ? 'yeah' : 'groan', 1);
           break;
         }
@@ -505,7 +512,7 @@ export class Sound {
         this.sample('crunch', 0.4, { at: 0.34, wet: 0.2, rate: 1.15 });
         this.sample('slide', 0.5, { at: 0.36, wet: 0.1 });
         this.react('ooh', 0.75);
-        if (this.venue === 'arena') this.sample('cheer', 0.22, { at: 0.75, wet: 0.7, side: 0 });
+        if (this.full) this.sample('cheer', 0.22, { at: 0.75, wet: 0.7, side: 0 });
         this.sample('applause', 0.25, { at: 0.9, wet: 0.5, side: 0 });
         this.bench(8, 0.26, 0.6);
         break;
@@ -550,7 +557,7 @@ export class Sound {
         break;
       case 'horn':
         this.side = 0;
-        if (this.venue !== 'arena') {
+        if (!this.full) {
           // Nobody has a horn, but somebody has a whistle.
           this.whistle(1.1);
           this.few('yeah', 0.6);
@@ -591,7 +598,7 @@ export class Sound {
 
   /** Everybody in the building at once. */
   private react(how: 'ooh' | 'yeah' | 'groan', volume: number, seconds = 1): void {
-    if (this.venue !== 'arena') return this.few(how, volume);
+    if (!this.full) return this.few(how, volume);
     this.around(how, volume, 0.07);
     this.swell(0.3 + volume * 0.45, seconds, how === 'yeah' ? 0.45 : 0.12);
   }
@@ -699,7 +706,7 @@ export class Sound {
   }
 
   private swell(to: number, seconds: number, build = 0.12): void {
-    if (this.venue !== 'arena') return;
+    if (!this.full) return;
     const t = this.ctx!.currentTime;
     this.crowd.gain.cancelScheduledValues(t);
     this.crowd.gain.setTargetAtTime(Math.max(to, this.base), t, build);

@@ -1,6 +1,6 @@
 import { PUCK } from './tuning';
 
-export const PLACE_IDS = ['arena', 'pond', 'backyard'] as const;
+export const PLACE_IDS = ['arena', 'classic', 'pond', 'backyard'] as const;
 export type Place = (typeof PLACE_IDS)[number];
 
 export const PLACES: Record<Place, {
@@ -11,8 +11,11 @@ export const PLACES: Record<Place, {
   about: readonly [string, string];
   /** How lively the boards are, and how unevenly the puck comes off them, in radians. */
   boards: { bounce: number; rough: number };
+  /** Whether it is full of people, with an organ, horns and benches. */
+  full?: boolean;
 }> = {
-  arena: { name: 'ARENA', at: '', about: ['SOLD OUT.', 'PARKING WAS $40.'], boards: { bounce: PUCK.boardBounce, rough: 0 } },
+  arena: { name: 'ARENA', at: '', about: ['SOLD OUT.', 'PARKING WAS $40.'], boards: { bounce: PUCK.boardBounce, rough: 0 }, full: true },
+  classic: { name: 'CLASSIC', at: 'OUTDOOR CLASSIC', about: ['60,000 PEOPLE.', 'NOBODY BROUGHT A ROOF.'], boards: { bounce: PUCK.boardBounce * 0.94, rough: 0.12 }, full: true },
   pond: { name: 'POND', at: 'LOON LAKE', about: ['YOU LOSE IT IN THE SNOW,', 'YOU DIG IT OUT.'], boards: { bounce: 0.3, rough: 0.2 } },
   backyard: { name: 'BACKYARD', at: 'THE BACK YARD', about: ['DAD BUILT THE BOARDS.', "THEY'RE NOT STRAIGHT."], boards: { bounce: 0.7, rough: 0.6 } },
 };
