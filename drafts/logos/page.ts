@@ -1,11 +1,19 @@
 /** Shows every draft. With `npm run dev` going, open /drafts/logos/. */
 import { LOGOS } from './logos';
+import { MIXES } from './mixes';
 
-LOGOS.forEach((draw, i) => {
+const show = (canvas: HTMLCanvasElement, name: string): void => {
   const box = document.createElement('figure');
-  const { canvas } = draw();
-  const name = document.createElement('figcaption');
-  name.textContent = `${i + 1}. ${canvas.title}`;
-  box.append(canvas, name);
+  const label = document.createElement('figcaption');
+  label.textContent = name;
+  box.append(canvas, label);
   document.body.append(box);
+};
+for (const draw of MIXES) {
+  const { canvas } = draw();
+  show(canvas, canvas.title);
+}
+LOGOS.forEach((draw, i) => {
+  const { canvas } = draw();
+  show(canvas, `${i + 1}. ${canvas.title}`);
 });
