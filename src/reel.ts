@@ -88,11 +88,16 @@ export class Reel {
     this.next();
   }
 
+  /** The next few clips that have been found, soonest first. */
+  get coming(): Clip[] {
+    return ORDER.flatMap((_, i) => this.finds[ORDER[(this.place + 1 + i) % ORDER.length] as Moment]?.slice(0, 1) ?? []).slice(0, 2);
+  }
+
   /** Looks for highlights for so many milliseconds. True if there is nothing left to look for. */
   scout(ms: number, now: () => number = () => performance.now()): boolean {
     const until = now() + ms;
     while (MOMENTS.some((k) => this.finds[k].length < SPARE)) {
-      this.search(60);
+      this.search(10);
       if (now() >= until) return false;
     }
     return true;

@@ -284,7 +284,9 @@ view looks through a long lens from high behind the net, so the rink narrows gen
 into the distance. Small shaders add roof lights mirrored in the ice, glints on the
 boards and glass, red light from the goal lamp, and skate marks that build up until the
 ice is cleaned between periods. Players sit on whole pixels, so they don't flicker as they skate. The score, menus and thumb controls are a flat layer
-on top. The playing camera never turns, so up on the keys is always up the rink, and a
+on top. Confetti, streamers and sparks are the one exception to the square pixels: they are drawn at the
+screen's full sharpness. Slow preparation (faces, jerseys, arenas) is spread over many frames in
+small slices, so nothing on screen stops for it. The playing camera never turns, so up on the keys is always up the rink, and a
 test checks that it never loses the puck.
 
 ## Light, smooth and ready for phones

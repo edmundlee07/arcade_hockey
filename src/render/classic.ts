@@ -121,18 +121,21 @@ const ART = {
 };
 
 /** Fresh snow blown over a rink that was clean an hour ago. */
-export function dustIce(ice: HTMLCanvasElement): void {
+export function* dustIce(ice: HTMLCanvasElement): Generator<void, void> {
   const g = ice.getContext('2d')!;
   const rnd = scatter(1901);
   const [drift, fine] = [bumps(41, 58), bumps(42, 11)];
   g.fillStyle = 'rgba(250, 253, 255, 0.75)';
-  for (let y = 0; y < ice.height; y += 1) for (let x = (y % 2); x < ice.width; x += 2) {
-    const v = drift(x, y * 1.15) + fine(x, y) * 0.35;
-    if (v > 1.12 || (v > 0.98 && rnd() < 0.3)) g.fillRect(x, y, 1, 1);
+  for (let y = 0; y < ice.height; y += 1) {
+    if (y % 40 === 39) yield;
+    for (let x = (y % 2); x < ice.width; x += 2) {
+      const v = drift(x, y * 1.15) + fine(x, y) * 0.35;
+      if (v > 1.12 || (v > 0.98 && rnd() < 0.3)) g.fillRect(x, y, 1, 1);
+    }
   }
 }
 
-export function buildClassic(): ArenaMeshes {
+export function* buildClassic(): Generator<void, ArenaMeshes> {
   const all = blankMeshes();
   const { solid, roof, flags, pennants, ribbon, board } = all;
   const rnd = scatter(2027);
@@ -147,6 +150,7 @@ export function buildClassic(): ArenaMeshes {
       solid.quad([p.x, p.y, z], [q.x, q.y, z], [...out(q, to - from), z], [...out(p, to - from), z], NONE, tint(near, 1, stuff), tint(hex, 1, stuff));
     }
   };
+  yield;
   // Matting by the boards, a deck laid over the grass, then the field itself, white with old snow at the edges.
   ring(-RINK.boards + 1, 44, -0.5, '#6c7080', Stuff.Rubber);
   ring(44, 58, -0.45, '#c8d4e8', Stuff.Wood);
@@ -155,6 +159,7 @@ export function buildClassic(): ArenaMeshes {
   ring(176, FRONT, -0.5, '#dce8f8', Stuff.Snow, '#c4d8e4');
   ring(FRONT, 900, -0.6, '#28304c', Stuff.Concrete);
 
+  yield;
   // Yard lines, still there under the snow, with their numbers.
   const line = (x0: number, x1: number, y: number, half: number) => solid.quad([x0, y + half, -0.36], [x1, y + half, -0.36], [x1, y - half, -0.36], [x0, y - half, -0.36], NONE, tint('#e0f0e8', 1, Stuff.Snow));
   for (const s of [-1, 1]) {
@@ -169,6 +174,7 @@ export function buildClassic(): ArenaMeshes {
       flags.quad([cx - w, y + h / 2, -0.3], [cx + w, y + h / 2, -0.3], [cx + w, y - h / 2, -0.3], [cx - w, y - h / 2, -0.3], ART.number(Math.max(0, Math.min(4, Math.floor(n)))), WHITE);
     }
   }
+  yield;
   // Snow pushed into heaps, and patches the ploughs have missed.
   for (let i = 0; i < 70; i++) {
     const s = i % 2 ? 1 : -1;
@@ -177,6 +183,7 @@ export function buildClassic(): ArenaMeshes {
   }
   for (let i = 0; i < 34; i++) props.heap(-160 + rnd() * (SIDE + 320), -66 - rnd() * 110, 14 + rnd() * 24, 8 + rnd() * 14, 0.8 + rnd() * 3, '#e0ecfa');
 
+  yield;
   // Boards round the edge of the field, one for everybody who paid.
   const wall = edge(-FRONT + 6, 72);
   wall.slice(1).forEach((b, i) => {
@@ -186,8 +193,10 @@ export function buildClassic(): ArenaMeshes {
     if (Math.hypot(b.x - a.x, b.y - a.y) > 40 && Math.abs(mid) !== 0.5) flags.quad([a.x, a.y, 1], [b.x, b.y, 1], [b.x, b.y, 18], [a.x, a.y, 18], ART.board(i % 4), [0.92, 0.95, 1.05, 1]);
   });
 
+  yield;
   // The stands. The far end stops at the lower deck, and gives way to the city.
   const open = (s: Step) => s.ny < -0.35;
+  yield;
   // What is behind the cameras is kept apart, so that it never gets in their way.
   const steps = (s: Step): Mesh => (s.ny > 0.35 ? all.nearSteps : roof);
   for (let k = 0; k < ROWS + UPPER; k++) {
@@ -217,6 +226,7 @@ export function buildClassic(): ArenaMeshes {
       }
     }
   }
+  yield;
   // Between the decks: boxes with their lights on, a ring of moving lights, and the rail above it.
   const deck = edge(-(rowDeep(ROWS) - 4), 64);
   const [low, high] = [rowHigh(ROWS - 1) + 10, rowHigh(ROWS) - 15];
@@ -236,6 +246,7 @@ export function buildClassic(): ArenaMeshes {
     if (m === roof) ribbon.quad([...out(a, -1), high - 14], [...out(b, -1), high - 14], [...out(b, -1), high], [...out(a, -1), high], [a.along / RIBBON_WIDE, 0, b.along / RIBBON_WIDE, 13 / 32], WHITE);
     face(high, high + 3, tint('#c0cce4', 1), undefined, -1);
   });
+  yield;
   // The wall behind the last row, flags all along it, and snow on the top.
   const last = rowDeep(ROWS + UPPER - 1) + 20;
   const crest = rowHigh(ROWS + UPPER - 1);
@@ -258,6 +269,7 @@ export function buildClassic(): ArenaMeshes {
     if (Math.abs(a.x - CENTER_X) > 170) fly(roof, pennants, a.x, a.y, z + 26, 40, i % 4, 34);
   });
 
+  yield;
   // The big screen in the open end, on legs, with the name of the night above it.
   const [sy, sz] = [-FRONT - 306, 262];
   for (const x of [CENTER_X - 104, CENTER_X + 104]) {
@@ -275,6 +287,7 @@ export function buildClassic(): ArenaMeshes {
     flags.quad([x - 40, sy, sz + 12], [x + 40, sy, sz + 12], [x + 40, sy, sz + 76], [x - 40, sy, sz + 76], [(i * 80) / 320, 130 / 256, (i * 80 + 80) / 320, 190 / 256], [1.1, 1.1, 1.1, 1]);
   }
 
+  yield;
   // Lights, on towers taller than anything else for a mile.
   for (const [x, y, z] of TOWERS) {
     const [dx, dy] = [CENTER_X - x, CENTER_Y - y];
@@ -294,6 +307,7 @@ export function buildClassic(): ArenaMeshes {
     }
   }
 
+  yield;
   // The way in: a carpet from the stands, flags and small trees with lights beside it, and two sticks crossed over it.
   const gate = CENTER_X + 150;
   for (let k = 0; k < 4; k++) {
@@ -326,6 +340,7 @@ export function buildClassic(): ArenaMeshes {
   solid.box(gate - 13, -119.4, 60, gate + 13, -116.6, 77, '#14285c');
   flags.quad([gate - 12, -116, 61], [gate + 12, -116, 61], [gate + 12, -116, 76], [gate - 12, -116, 76], [160 / 320, 130 / 256, 240 / 320, 190 / 256], WHITE);
 
+  yield;
   // A small rink of their own, for the children who skated out with the teams.
   const [cx, cy] = [-196, 470];
   for (let i = 0; i < 24; i++) {
@@ -334,6 +349,7 @@ export function buildClassic(): ArenaMeshes {
     props.face(solid, at(i, 1, 0), at(i + 1, 1, 0), at(i + 1, 1.05, 8), at(i, 1.05, 8), '#f0f6ff', 1, true);
     props.face(solid, at(i, 1.05, 8), at(i + 1, 1.05, 8), at(i + 1, 1.16, 0), at(i, 1.16, 0), DAY.snow, Stuff.Snow, true);
   }
+  yield;
   // Tents in both corners, trucks behind them, and a stage for whoever sings at the intermission.
   const tent = (x: number, y: number, a: string, b: string) => {
     for (const dx of [-20, 20]) for (const dy of [-16, 16]) pipe(solid, [[x + dx, y + dy, 0], [x + dx, y + dy, 28]], 0.9, '#c8d0e4', 4);
@@ -359,6 +375,7 @@ export function buildClassic(): ArenaMeshes {
   props.cone(solid, px + 6, py, 14, 13, 30, 13, '#c83040', { sides: 10 });
   props.cone(solid, px + 6, py, 30, 13, 30.6, 0, '#f0f4ff', { sides: 10 });
 
+  yield;
   // Along the boards: heaters, fires, cables, cameras on cranes, and somebody always shovelling.
   for (const [x, y] of PITS) {
     props.cone(solid, x, y, 0, 8, 7, 9.5, '#6c7488', { sides: 9 });
@@ -387,6 +404,7 @@ export function buildClassic(): ArenaMeshes {
   for (const [x, y] of [[-70, 562], [SIDE + 68, 320], [40, -52]] as const) props.shovel(x, y, '#c83040');
   props.bag(-66, 250, '#24448c');
   props.bag(SIDE + 66, 730, '#c83040');
+  yield;
   // Two bottles of something at each end, twelve feet tall.
   for (const [x, y, c] of [[-150, -96, '#c83040'], [60, -120, '#24448c']] as const) {
     props.cone(solid, x, y, 0, 13, 44, 12.4, c, { sides: 12 });
@@ -396,6 +414,7 @@ export function buildClassic(): ArenaMeshes {
     props.heap(x, y, 6, 6, 3, DAY.snow, solid, 1, 66);
   }
 
+  yield;
   // Early evening, with snow in the air, and the city with its lamps on.
   const sky: readonly (readonly [number, string])[] = [[-20, '#f8c890'], [110, '#f0a890'], [230, '#b888a8'], [380, '#6c78b4'], [600, '#38509c'], [900, '#203478'], [1300, '#101c4c']];
   for (let i = 0; i + 1 < sky.length; i++) horizon(roof, 1460, 40, () => sky[i]![0], () => sky[i + 1]![0], tint(sky[i]![1], 1), tint(sky[i + 1]![1], 1));

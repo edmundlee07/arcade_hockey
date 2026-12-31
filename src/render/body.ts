@@ -2,7 +2,7 @@ import { bulk, STICK } from '../data/tuning';
 import { add, along, cross, frame, joint, M, mix, Mold, sub, unit } from './mold';
 import type { P3 } from './mold';
 import { arm, BODY, boot, CARRY, drawStick, fist, GOALIE, leg, legs, masked, noggin, shin, SHAFT, shorts, SHIN, skeleton, SKATER, sleeve, stickAt, stickOnIce, stripes, sweater, THIGH, top } from './player';
-import { weaveCollar, weaveNeck, weaveShoe, weaveShorts, weaveSleeve, weaveSock, weaveSweater } from './gear';
+import { weaveCollar, weaveCuff, weaveNeck, weaveShoe, weaveShorts, weaveSleeve, weaveSock, weaveSweater } from './gear';
 import { weaveBigStick, weaveBlocker, weaveMitt, weavePad } from './goalie';
 import type { Hoop } from './gear';
 import { bent, Gear, square, Weave } from './weave';
@@ -258,6 +258,15 @@ export function drawThrown(s: Mold, step: number): void {
   drawStick(s, stickAt(along([0, 0, step ? 0 : 1], [way, -14]), way, [0, 1, 0]));
 }
 
+/** A glove in the air after the final whistle, or lying on the ice for step 0. */
+export function drawThrownGlove(s: Mold, step: number): void {
+  const a = step * 1.57 + 0.12;
+  const hand: P3 = [0, 0, step ? 0 : 1.2];
+  const elbow = along(hand, [[Math.cos(a), 0, Math.sin(a)], -7.2]);
+  fist(s, hand, elbow, 1.75, M.Glove);
+  if (s.weave) weaveCuff(s.weave, elbow, hand, [0, 1, 0.4]);
+}
+
 /** A bare head is drawn a little larger, for the faces in a fight. */
 const BARE = 0.76;
 /** Knocked backwards, flat out, then up on one knee. */
@@ -454,7 +463,7 @@ export const SEAT = 16;
 /** Seven players waiting for a shift, facing forward along the bench. */
 export function drawBench(s: Mold): void {
   for (let i = 0; i < 7; i++) {
-    if (s.weave) Object.assign(s.weave, { seat: i % 3, coarse: 0.55 });
+    if (s.weave) Object.assign(s.weave, { seat: i % 3, coarse: s.weave.coarse * 0.7 });
     const r = (i - 3) * SEAT;
     const lean = [0, 1.5, 0.5, 2, 0, 1, 2][i]!;
     const k = skeleton({ hip: [0, r, 10.6], lean: lean * 0.1 });

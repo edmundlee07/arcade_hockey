@@ -21,11 +21,12 @@ export type Plain = Exclude<Outdoors, 'classic'>;
 /** Makes a place a piece at a time, so that it can be spread over a few frames. */
 export function* makeScenery(place: Plain): Generator<void, Scenery> {
   const pond = place === 'pond';
-  const meshes = pond ? buildPond() : buildYard();
+  const meshes = yield* pond ? buildPond() : buildYard();
   yield;
   const ice = yield* pond ? paintLake() : paintYardIce();
   yield;
   const boards = pond ? yield* paintBank() : paintPlanks();
+  yield;
   const signs = paintSigns(pond
     ? [['LOON LAKE', '#ffffff', '#40745c'], ['ICE IS THICK', '#b83040', '#e8e0c8']]
     : [['BEDTIME 9 PM', '#b83040', '#e8e0c8'], ['BEWARE OF DOG', '#30343f', '#f0d868']]);

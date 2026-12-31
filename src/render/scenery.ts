@@ -40,7 +40,7 @@ export class Sheet {
     const r = RINK.cornerRadius;
     for (let j = 0; j < ICE_ROWS; j++) {
       // A breath every so often, so that nothing on screen stops for it.
-      if (j % 48 === 47) yield;
+      if (j % 8 === 7) yield;
       const y = (j + 0.5) / RISE;
       const ey = Math.max(r + RINK.boards - y, y - (RINK.height - RINK.boards - r), 0);
       for (let x = 0; x < RINK.width; x++) {

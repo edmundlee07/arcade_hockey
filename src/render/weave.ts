@@ -57,8 +57,16 @@ const dot = (a: P3, b: P3): number => a[0] * b[0] + a[1] * b[1] + a[2] * b[2];
 /** `way`, made square to `up`. */
 export const square = (way: P3, up: P3): P3 => unit(along(way, [up, -dot(way, up)]));
 
-/** Angles that split an oval into equal lengths, starting and ending at the back. */
-function evenly(n: number, a: number, b: number, power: number): number[] {
+const ovals = new Map<string, readonly number[]>();
+/** Angles that split an oval into equal lengths, starting and ending at the back. Slow to work out, so near enough will do. */
+function evenly(n: number, a: number, b: number, power: number): readonly number[] {
+  const shape = Math.round((b / a) * 25) / 25;
+  const key = `${n}/${shape}/${power}`;
+  let made = ovals.get(key);
+  if (!made) ovals.set(key, (made = split(n, 1, shape, power)));
+  return made;
+}
+function split(n: number, a: number, b: number, power: number): number[] {
   const fine = 240;
   const long = [0];
   const at = (i: number): [number, number] => {
@@ -84,8 +92,14 @@ export class Weave {
   private readonly tris: number[] = [];
   /** Which player along a bench this is. */
   seat = 0;
-  /** Fewer corners, for people nobody looks at closely. */
-  coarse = 1;
+
+  /** `coarse` below 1 makes fewer corners: a player in the game is only about a hundred dots tall. */
+  constructor(public coarse = 1) {}
+
+  /** How many rows to use, out of what the finest mesh has. */
+  rows(finest: number): number {
+    return Math.max(3, Math.round(finest * this.coarse));
+  }
 
   done(heads: readonly Spot[]): Body {
     return { data: new Float32Array(this.out), corners: new Uint16Array(this.tris), heads };
@@ -203,7 +217,7 @@ export class Weave {
     const way = unit(sub(b, a));
     const up: P3 = [-way[0], -way[1], -way[2]];
     if (Math.abs(dot(front, up)) > 0.95) front = [1, 0, 0];
-    const caps = [0, 0.5, 0.85] as const;
+    const caps = this.coarse < 1 ? [0, 0.62] : [0, 0.5, 0.85];
     const ring = (at: P3, r: number, t: number, sign: number, v: number): Ring => ({
       at: along(at, [up, sign * r * Math.cos((t * Math.PI) / 2)]), front, up, power, a: Math.max(1e-6, r * Math.sin((t * Math.PI) / 2)), b: Math.max(1e-6, r * flat * Math.sin((t * Math.PI) / 2)), v,
     });

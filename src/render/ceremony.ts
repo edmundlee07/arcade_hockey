@@ -2,10 +2,10 @@ import type { Kit } from '../data/teams';
 import { CENTER_X, CENTER_Y, clamp } from '../sim/rink';
 import type { Side } from '../sim/types';
 import type { Camera } from './camera';
+import { paperFor } from './effects';
 import type { Effects } from './effects';
 import { BODY, Glory, Pose, Save } from './figure';
 import { handOf, Mood } from './outfit';
-import { rgb } from './palette';
 import type { Show } from './show';
 import type { Stage } from './stage';
 
@@ -67,7 +67,7 @@ export class Ceremony {
     const { age, winner, kind } = scene;
     const kit = kits[winner];
     const bounce = (i: number) => (calm ? 0 : Math.abs(Math.sin(age * 6.5 + i * 1.1)) * 4);
-    const paper = [kit.trim, kit.jersey, '#f8c030', '#ffffff'];
+    const paper = paperFor(kit);
     const rain = (x: number, y: number, rate: number) => {
       if (scene.mine && !calm && Math.random() < dt * rate) effects.shower(x, y, paper);
     };
@@ -103,7 +103,7 @@ export class Ceremony {
         const [x, y] = [CENTER_X + (a - 0.5) * (30 + Math.min(t, 1.8) * 65), CENTER_Y + (b - 0.55) * (20 + Math.min(t, 1.8) * 50)];
         // Three sticks and the gloves.
         if (i < 3) stage.add(figures.glory.sticks[up > 0 ? Math.floor(t * 9 + i) % 4 : 0]!, 2, 0, x, y, Math.max(0.6, up), i * 2 + (up > 0 ? t * 7 : 9), { size: BODY });
-        else for (const [dx, size] of [[0, 2.3], [2.6, 1.7]] as const) stage.bits.dot(x + dx, y, Math.max(1.6, up), size, rgb(kit.gloves).map((v) => v / 255), 1);
+        else stage.add(figures.glory.gloves[up > 0 ? Math.floor(t * 8 + i) % 4 : 0]!, winner, 0, x, y, Math.max(0.6, up), i * 2 + (up > 0 ? t * 6 : 4), { size: BODY });
       }
       for (const [i, x] of [[0, -92], [1, 104]] as const) stage.add(figures.skater(Pose.Slump), winner === 0 ? 1 : 0, i, CENTER_X + x, CENTER_Y - 96, 0, FRONT, { size: BODY, mood: Mood.Hurt });
       rain(CENTER_X, CENTER_Y, 40);
@@ -183,6 +183,6 @@ export class Ceremony {
   cheer(kit: Kit): void {
     this.show.fireworks(CENTER_Y - 70, kit, 9, 110);
     this.show.spotlights(9, [kit.trim, '#f8c030']);
-    if (!this.show.calm) this.effects.confetti(CENTER_X, CENTER_Y - 10, [kit.trim, kit.jersey, '#f8c030', '#ffffff']);
+    if (!this.show.calm) this.effects.confetti(CENTER_X, CENTER_Y - 10, paperFor(kit));
   }
 }

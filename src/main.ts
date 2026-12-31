@@ -152,9 +152,12 @@ function runReel(from: Reel, dt: number): void {
   else if (said === 'cut') {
     from.next(overlay.screen !== 'start');
     showShot(from);
-  } else if (from.scout(3)) renderer.prepare();
-  else if (from.shot.count % 2 === 0) renderer.prepare();
+  } else if ((turns = !turns) && !from.scout(SPARE)) return;
+  else renderer.prepare(performance.now() + SPARE, from.coming);
 }
+/** Finding highlights and getting the rest of the game ready take turns, for so many milliseconds of each frame. */
+const SPARE = 2.5;
+let turns = false;
 
 // ------------------------------------------------------------------- menus
 
@@ -944,8 +947,15 @@ function measure(now: number, ms: number): void {
   if (now - since < 1000) return;
   const fps = Math.round((frames * 1000) / (now - since));
   // Struggling for three seconds running: drop the extras, keep the speed.
-  slowSeconds = fps < 45 && renderer.settled && sound.ready && !document.hidden ? slowSeconds + 1 : 0;
-  if (slowSeconds >= 3) renderer.simplify();
+  // A steady 30 with little to do is a phone saving its battery, and nothing would make it faster.
+  const slow = fps < 45 && !(fps > 28 && fps < 32 && busy / frames < 8);
+  // The first screens never stop getting things ready, but in bits too small to matter after the first few seconds.
+  const fair = reel ? now > 6000 : renderer.settled && sound.ready;
+  slowSeconds = slow && fair && !document.hidden ? slowSeconds + 1 : 0;
+  if (slowSeconds >= 3) {
+    renderer.simplify();
+    slowSeconds = 0;
+  }
   if (overlay.stats) overlay.stats = { fps, ms: busy / frames };
   frames = busy = 0;
   since = now;

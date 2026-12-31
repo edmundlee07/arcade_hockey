@@ -129,7 +129,7 @@ export const BULBS: readonly Bulb[] = (() => {
 /** How high the lights over the ice are: out of the way of every camera. */
 export const HANG = 185;
 
-export function buildYard(): ArenaMeshes {
+export function* buildYard(): Generator<void, ArenaMeshes> {
   const all = blankMeshes();
   const { solid, roof, nearSteps } = all;
   const rnd = scatter(912);
@@ -137,6 +137,7 @@ export function buildYard(): ArenaMeshes {
   layIce(all.ice);
   props.ground('#5c6cac', '#343e74');
 
+  yield;
   // Low boards of odd planks, held up from behind with stakes and braces.
   const inner = edge(RINK.boards, 24);
   const low = (s: Step) => { const n = clamp(s.ny * 1.4, 0, 1); return n * n * (3 - 2 * n); };
@@ -155,8 +156,10 @@ export function buildYard(): ArenaMeshes {
     solid.box(x - 1.6, y - 1.6, 0, x + 1.6, y + 1.6, ra + 2, '#8c6444');
     if (ra > 8) pipe(solid, [[x, y, ra * 0.85], [fx, fy, 0]], 1.1, '#a07850', 4);
   });
+  yield;
   for (const side of [0, 1] as const) buildNet(all, side, 'garage');
 
+  yield;
   // A tall fence, board by board, with snow along the top.
   const fence = (m: Mesh, x0: number, y0: number, x1: number, y1: number) => {
     const [ax, ay] = x0 === x1 ? [1.5, 0] : [0, 1.5];
@@ -173,10 +176,14 @@ export function buildYard(): ArenaMeshes {
       props.heap(x, y, 4.4, 4.4, 4, DAY.snow, m, 1, 50);
     }
   };
-  for (const x of [-128, SIDE + 128]) fence(solid, x, -170, x, TOP + 70);
+  for (const x of [-128, SIDE + 128]) {
+    fence(solid, x, -170, x, TOP + 70);
+    yield;
+  }
   fence(solid, -128, -170, 20, -170);
   fence(nearSteps, -128, TOP + 74, SIDE + 128, TOP + 74);
 
+  yield;
   // The back of the house: siding, warm windows, a deck, and a roof full of snow.
   const [l, r, wall] = [36, SIDE - 86, -128];
   const face = (x0: number, x1: number, z0: number, z1: number, hex: string, d = 0, stuff = 1, y = wall) => solid.quad([x0, y + d, z0], [x1, y + d, z0], [x1, y + d, z1], [x0, y + d, z1], NONE, tint(hex, 1, stuff));
@@ -206,6 +213,7 @@ export function buildYard(): ArenaMeshes {
   glass(l + 22, 40, 56, 36, { who: '#3c70b0' });
   glass(r - 82, 40, 56, 36);
   for (const [x, who] of [[l + 28, ''], [CENTER_X - 47, '#c84868'], [r - 76, '']] as const) glass(x, 92, 44, 25, { who, curtain: '#7888c8' });
+  yield;
   // Shutters upstairs, and glass doors on to the deck.
   for (const x of [l + 28, CENTER_X - 47, r - 76]) for (const s of [-12, 47.4]) face(x + s, x + s + 8.6, 89, 120, '#3c5078', 0.8, Stuff.Siding);
   const door = CENTER_X - 57;
@@ -213,6 +221,7 @@ export function buildYard(): ArenaMeshes {
   face(door + 29, door + 31, 36, 44, '#30343f', 2);
   props.cone(solid, door + 15, wall + 3, 46, 6, 48, 6, '#2c7050', { sides: 10 });
   solid.box(door + 13.4, wall + 2, 39, door + 16.6, wall + 4, 42, '#d83848');
+  yield;
   // A porch light either side.
   for (const x of [door - 9, door + 73]) {
     solid.box(x - 1.6, wall, 52, x + 1.6, wall + 4, 60, '#282c3c');
@@ -229,6 +238,7 @@ export function buildYard(): ArenaMeshes {
     for (const x of [x0, x1]) solid.box(x - 1.8, deck - 2.8, 8, x + 1.8, deck + 0.8, 31, '#eef2ff');
   }
   for (let i = 0; i < 6; i++) for (const d of [0, 3.4]) solid.box(door + 78 + i * 8 + d, wall + 3, 10, door + 80.6 + i * 8 + d, wall + 9, 13 + (i % 2) * 3, ['#c83040', '#3060a8', '#e0a030', '#30343f', '#489068', '#8c5c9c'][i]!);
+  yield;
   // Something for the barbecue, left out under a cap of snow, and a table with a flask on it.
   const grill = l + 40;
   for (const dx of [-8, 8]) for (const dy of [-5, 5]) solid.box(grill + dx - 0.8, wall + 22 + dy - 0.8, 10, grill + dx + 0.8, wall + 22 + dy + 0.8, 22, '#282c38');
@@ -240,6 +250,7 @@ export function buildYard(): ArenaMeshes {
   for (let i = 0; i < 5; i++) props.cone(solid, r - 68 + i * 6, wall + 32 + (i % 2) * 5, 24, 1.8, 27.4, 1.8, i % 2 ? '#e8ecf8' : '#d85058', { sides: 6 });
   props.cone(solid, r - 40, wall + 33, 24, 3, 35, 2.6, '#3c7058', { sides: 8 });
 
+  yield;
   // The roof, with a dormer, a gutter full of ice, a dish, and a chimney that is in use.
   props.roof(solid, l, wall - 150, r, wall, 128, 214, 'x', DAY.snow, '#8890bc', { over: 14, thick: 5 });
   solid.box(CENTER_X - 45, wall - 52, 128, CENTER_X + 3, wall - 3, 164, '#8890bc', Stuff.Siding);
@@ -257,6 +268,7 @@ export function buildYard(): ArenaMeshes {
   pipe(solid, [[l + 34, wall - 20, 146], [l + 34, wall - 16, 160]], 1, '#c8d0e8', 4);
   props.cone(solid, l + 34, wall - 13, 160, 7, 163, 2, '#e4e8f8', { sides: 9 });
 
+  yield;
   // The garage, its door never quite shut, and a hoop nobody has taken down for the winter.
   const [gl, gr, gw] = [r + 4, SIDE + 58, -146];
   solid.box(gl, gw - 110, 0, gr, gw, 66, '#7c84b0', Stuff.Siding);
@@ -273,12 +285,14 @@ export function buildYard(): ArenaMeshes {
   pipe(solid, Array.from({ length: 9 }, (_, i) => [hoop + Math.cos((i / 8) * Math.PI * 2) * 5.4, gw + 10 + Math.sin((i / 8) * Math.PI * 2) * 5.4, 63] as V), 0.6, '#e86838', 4);
   for (let i = 0; i < 8; i++) pipe(solid, [[hoop + Math.cos(i * 0.785) * 5.2, gw + 10 + Math.sin(i * 0.785) * 5.2, 62.6], [hoop + Math.cos(i * 0.785 + 0.4) * 3.4, gw + 10 + Math.sin(i * 0.785 + 0.4) * 3.4, 54]], 0.25, '#eef2ff', 3);
   for (let i = 0; i < 5; i++) pipe(solid, [[gl + 5 + i * 2.4, gw + 2, 38], [gl + 4 + i * 2.6, gw + 7, 0]], 0.8, i % 2 ? '#d8a850' : '#282c3c', 4);
+  yield;
   // Bins, and the bicycle under a sheet of snow.
   for (const [i, c] of ['#3c6c58', '#40588c'].entries()) {
     props.cone(solid, gr + 14 + i * 20, gw - 6, 0, 7, 24, 8.4, c, { sides: 9 });
     props.heap(gr + 14 + i * 20, gw - 6, 9, 9, 5, DAY.snow, solid, 1, 24);
   }
 
+  yield;
   // A shed, a dog house, logs for the stove, and a sledge against the fence.
   const [sx, sy] = [SIDE + 92, 130];
   solid.box(sx - 26, sy - 34, 0, sx + 26, sy + 34, 40, '#a05450', Stuff.Wood);
@@ -296,6 +310,7 @@ export function buildYard(): ArenaMeshes {
   for (let i = 0; i < 6; i++) props.heap(-108, 196 + i * 8, 11, 5, 3.4, DAY.snow, solid, 1, 25);
   solid.box(SIDE + 120, 420, 4, SIDE + 124, 462, 28, '#d84848', Stuff.Wood);
 
+  yield;
   // Swings, with a cushion of snow on each seat, and a trampoline nobody can use until spring.
   const [wx, wy] = [SIDE + 88, 372];
   for (const dy of [-34, 34]) for (const s of [-1, 1]) pipe(solid, [[wx + s * 17, wy + dy, 0], [wx, wy + dy, 54]], 1.6, '#4c88c8', 5);
@@ -310,6 +325,7 @@ export function buildYard(): ArenaMeshes {
   props.cone(solid, ax, ay, 13, 27, 16, 27, '#3868b0', { sides: 16 });
   props.heap(ax, ay, 26, 26, 8, DAY.snow, solid, Stuff.Snow, 15);
 
+  yield;
   // A snow fort with a flag, a pile of ammunition, and its enemy across the way.
   const fort = (x: number, y: number, dir: number, flag: string) => {
     for (let k = 0; k < 3; k++) for (let i = 0; i < 6 - k; i++) {
@@ -324,6 +340,7 @@ export function buildYard(): ArenaMeshes {
   fort(-94, 440, 1, '#d84848');
   fort(SIDE + 98, 560, -1, '#4c88c8');
 
+  yield;
   // The big maple: a ladder up to a tree house with its lamp on, and a tyre on a rope.
   const [bx, by] = [-96, 60];
   props.bare(solid, bx, by, 250, '#5c4850');
@@ -337,6 +354,7 @@ export function buildYard(): ArenaMeshes {
   pipe(solid, [[bx + 34, by + 4, 92], [bx + 34, by + 4, 24]], 0.5, '#d8c8a0', 3);
   pipe(solid, Array.from({ length: 11 }, (_, i) => [bx + 34 + Math.cos((i / 10) * Math.PI * 2) * 7, by + 4, 16 + Math.sin((i / 10) * Math.PI * 2) * 7] as V), 2.4, '#282c3c', 6);
 
+  yield;
   // Garden chairs for anyone sent off, and one for whoever is keeping score.
   for (const dy of [-37, 37]) {
     const y = CENTER_Y + dy;
@@ -350,6 +368,7 @@ export function buildYard(): ArenaMeshes {
   solid.box(SIDE + 30, CENTER_Y - 13, 9, SIDE + 48, CENTER_Y + 13, 11, '#a07868', Stuff.Wood);
   for (const dy of [-11, 9]) solid.box(SIDE + 32, CENTER_Y + dy, 0, SIDE + 46, CENTER_Y + dy + 2, 9, '#7c5c50');
   for (const [dy, c] of [[-8, '#d84848'], [-1, '#eef2ff'], [6, '#489068']] as const) props.cone(solid, SIDE + 36, CENTER_Y + dy, 11, 1.9, 15, 2.1, c, { sides: 7 });
+  yield;
   // Things that get left on lawns.
   props.bag(-62, 756, '#a03038');
   props.bag(-60, 778, '#30343f', false);
@@ -359,6 +378,7 @@ export function buildYard(): ArenaMeshes {
   props.steps(CENTER_X - 26, -40, 0, 30, 4, '#3c4880');
   props.steps(-58, 300, 0, 60, 26, '#3c4880');
   props.steps(SIDE + 62, 200, 0, 60, 30, '#3c4880');
+  yield;
   // The hose that made all this, on its reel.
   props.cone(solid, l + 2, wall + 8, 10, 8, 14, 8, '#3c8060', { sides: 11 });
   pipe(solid, [[l + 2, wall + 14, 6], [l - 12, wall + 40, 1], [l - 6, wall + 74, 1], [l + 24, wall + 92, 1], [l + 30, -14, 1]], 1, '#48a070', 5);
@@ -369,6 +389,7 @@ export function buildYard(): ArenaMeshes {
     props.heap(side < 0 ? -78 - rnd() * 40 : SIDE + 78 + rnd() * 40, rnd() * TOP, 14 + rnd() * 18, 10 + rnd() * 16, 3 + rnd() * 5, '#7484c0');
   }
 
+  yield;
   // Posts for the lights, the wire between them, and the bulbs themselves.
   const posts = [...[-34, SIDE + 34].flatMap((x) => Array.from({ length: 6 }, (_, k) => [x, -8 + k * 186] as const)), ...Array.from({ length: 4 }, (_, k) => [-34 + k * (548 / 3), -40] as const)];
   for (const [x, y] of posts) {
@@ -385,11 +406,13 @@ export function buildYard(): ArenaMeshes {
     const next = BULBS[i + 1];
     if (next && Math.hypot(next.x - b.x, next.y - b.y) < 60) solid.quad([b.x, b.y, b.z], [next.x, next.y, next.z], [next.x, next.y, next.z + 0.8], [b.x, b.y, b.z + 0.8], NONE, wire);
   });
+  yield;
   // More along every edge of the roof.
   const [eave, peak] = [wall + 17, [wall - 75, 216]] as const;
   for (let i = 0; i <= 44; i++) bulb(solid, { x: l - 13 + ((r - l + 26) * i) / 44, y: eave, z: 124, color: BULBS[i % 5]!.color });
   for (let i = 0; i <= 16; i++) for (const x of [l - 15, r + 15]) bulb(solid, { x, y: eave + (peak[0] - eave) * (i / 16), z: 124 + (peak[1] - 124) * (i / 16), color: BULBS[i % 5]!.color });
   for (let i = 0; i <= 14; i++) for (const s of [0, 1]) bulb(solid, { x: s ? gr + 8 - ((gr - gl) / 2 + 8) * (i / 14) : gl - 8 + ((gr - gl) / 2 + 8) * (i / 14), y: gw + 10, z: 62 + 43 * (i / 14), color: BULBS[(i + s) % 5]!.color });
+  yield;
   // Work lamps on stands, borrowed for the winter.
   for (const [x, y, z] of WORK_LAMPS) {
     const dir = x < 0 ? 1 : -1;
@@ -401,6 +424,7 @@ export function buildYard(): ArenaMeshes {
       solid.quad([x + dir * 2.3, y + dy - 4, z - 3], [x + dir * 2.3, y + dy + 4, z - 3], [x + dir * 2.3, y + dy + 4, z + 3], [x + dir * 2.3, y + dy - 4, z + 3], NONE, [1.4, 1.3, 1, 1]);
     }
   }
+  yield;
   // More overhead, crossing the ice. The high camera is above them, and leaves them out.
   for (const y of [150, 330, 510, 690]) {
     for (const x of [-34, SIDE + 34]) roof.box(x - 2, y - 2, 0, x + 2, y + 2, HANG + 16, '#7c5c50');
@@ -412,8 +436,10 @@ export function buildYard(): ArenaMeshes {
     }
   }
 
+  yield;
   // Beyond the fence: bare trees, spruces, and the neighbours.
   for (let i = 0; i < 40; i++) {
+    if (i % 8 === 7) yield;
     const [a, d] = [rnd() * Math.PI * 2, rnd()];
     const [x, y] = [CENTER_X + Math.cos(a) * (450 + d * 380), CENTER_Y + Math.sin(a) * (730 + d * 330)];
     if (x > l - 60 && x < gr + 60 && y < 0) continue;
@@ -422,6 +448,7 @@ export function buildYard(): ArenaMeshes {
     else props.spruce(m, x, y, 100 + rnd() * 90, '#2c5058', 5);
   }
   for (const [x, y] of [[-86, 836], [SIDE + 88, 830], [SIDE + 96, 262], [-90, 268]] as const) props.spruce(solid, x, y, 48 + rnd() * 20, '#34605c', 5);
+  yield;
   // One of them is decorated.
   const [ex, ey] = [SIDE + 104, 22];
   props.spruce(solid, ex, ey, 96, '#2c6450', 6, 0.1);
@@ -437,6 +464,7 @@ export function buildYard(): ArenaMeshes {
   dark(120, 330, '#5c5494', '#343c78');
   dark(330, 700, '#343c78', '#181e4c');
   dark(700, 1300, '#181e4c', '#0a0e2c');
+  yield;
   // Houses all down the street, most of them still up.
   for (let i = 0; i < 24; i++) {
     const a = (i / 24) * Math.PI * 2 + rnd() * 0.1;
@@ -455,6 +483,7 @@ export function buildYard(): ArenaMeshes {
     // And some have lights up too.
     if (i % 3 === 0) for (let k = 0; k <= 12; k++) for (const dir of [-1, 1]) roof.box(x - w + (w * 2 * k) / 12 - 1.4, y + dir * (d + 7) - 1.4, h - 4, x - w + (w * 2 * k) / 12 + 1.4, y + dir * (d + 7) + 1.4, h - 1, ['#ffd070', '#ff7060', '#70e090', '#70a8ff'][k % 4]!);
   }
+  yield;
   // Power lines along the lane, on poles that have been there since before anybody.
   for (const [x, dir] of [[-250, -1], [SIDE + 250, 1]] as const) {
     let last: V[] | null = null;
@@ -470,6 +499,7 @@ export function buildYard(): ArenaMeshes {
     roof.box(x + dir * 40 - 8, 298, 128, x + dir * 40 + 8, 306, 134, '#fff0c0');
     props.cone(roof, x + dir * 40, 302, -0.25, 66, -0.2, 0, '#8c80a8', { sides: 16 });
   }
+  yield;
   // Stars, a scrap of cloud, and the moon.
   const inSky = (a: number, z: number, size: number, c: Color) => {
     const [x, y] = [CENTER_X + Math.cos(a) * 1400, CENTER_Y + Math.sin(a) * 1400];

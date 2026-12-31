@@ -33,9 +33,9 @@ import { banner } from './banner';
 import { Ceremony, LIFTED } from './ceremony';
 import type { Scene } from './ceremony';
 import { Camera, dotsFor, LENS } from './camera';
-import { Effects } from './effects';
+import { Effects, paperFor } from './effects';
 import { handOf, Mood } from './outfit';
-import { BODY, Brawl, cardFoot, cardSize, CARRY, FOLK_EXTRAS, Gait, Glory, Pose, portrait, rgb, Save } from './figure';
+import { BODY, Brawl, cardFoot, cardSize, CARRY, FOLK_EXTRAS, Gait, Glory, Pose, portrait, portraying, rgb, Save } from './figure';
 import { layoutFor, TOP_BAR } from './layout';
 import type { Insets, Layout, Rect } from './layout';
 import { B, board, chevrons, dusk, icon, iconFor, lean, meter, shade, slab, strip, tile } from './broadcast';
@@ -260,9 +260,14 @@ export class Renderer {
     this.stage.finish();
   }
 
-  /** Gets a little more of everything else ready, a bit every frame. */
-  prepare(): void {
-    this.stage.prepare();
+  /** Gets a little more of everything else ready, until the clock says so. False once there is nothing left. */
+  prepare(until: number, coming: readonly { teams: readonly [TeamId, TeamId]; wears: readonly [Wear, Wear] }[] = []): boolean {
+    for (const { teams, wears } of coming) for (const kit of kitsFor(teams, wears)) this.stage.expect(kit);
+    do {
+      // The cards first if they are up next, and otherwise whatever players need.
+      if (!this.stage.prepare() && !this.drawCard()) return false;
+    } while (performance.now() < until);
+    return true;
   }
 
   /** Whether that kind of highlight can be shown without a wait. */
@@ -286,8 +291,12 @@ export class Renderer {
     return this.stage.settled;
   }
 
-  /** For devices that can't keep up. */
+  /** For devices that can't keep up: first without the reflections, and then without anything extra. */
   simplify(): void {
+    if (this.stage.mirror) {
+      this.stage.mirror = false;
+      return;
+    }
     this.effects.enabled = false;
     this.stage.fancy = false;
   }
@@ -435,7 +444,8 @@ export class Renderer {
       this.hero = -1;
       this.shake = 6;
       const kit = this.kits[this.scored];
-      fx.confetti(e.x, e.y, [plate(kit), kit.trim, C.gold, C.white]);
+      fx.confetti(e.x, e.y, paperFor(kit));
+      if (ours && !this.calm.matches) fx.rafters(e.y, paperFor(kit));
       show.punch(0.16);
       show.ring(e.x, e.y, 90, kit.trim);
       show.ring(e.x, e.y, 60, plate(kit));
@@ -639,7 +649,7 @@ export class Renderer {
     }
     if (over && !scene && this.party && !this.calm.matches && Math.random() < real * 34) {
       const kit = this.kits[this.scored];
-      this.effects.shower(CENTER_X + (this.beside ? 10 : -20), CENTER_Y, [plate(kit), kit.trim, C.gold, C.white]);
+      this.effects.shower(CENTER_X + (this.beside ? 10 : -20), CENTER_Y, paperFor(kit));
     }
     this.effects.update(over ? real : dt);
     this.show.update(over ? real : dt, this.effects);
@@ -682,8 +692,10 @@ export class Renderer {
     else this.addPlayers(w, m, puck, spots, guards, dt, o);
     this.fadeBoard([puck, spots[m ? Math.max(0, m.control[0]) : 0]!], !!m?.fight, dt);
     if (!film) this.show.lay(this.stage.bits, over || m?.fight ? [] : w.skaters);
-    this.effects.draw(this.stage.bits);
-    this.shoot(this.cam, view);
+    this.effects.draw(this.stage.bits, this.stage.papers);
+    // The teams and their jerseys fill the whole screen, so there is no rink to see behind them.
+    const parade = o.shot?.kind === 'teams' || o.shot?.kind === 'jerseys';
+    if (!parade) this.shoot(this.cam, view);
 
     g.clearRect(0, 0, layout.width, layout.height);
     if (!menus && !film && o.screen === 'play' && this.stage.fancy) this.drawInset(w, m, spots, puck);
@@ -732,7 +744,8 @@ export class Renderer {
     if (!film.scored || this.popped) return;
     this.popped = true;
     this.cheer = 1.6;
-    this.effects.confetti(p.x, p.y);
+    this.effects.confetti(p.x, p.y, paperFor(this.kits[this.scored]!));
+    if (!this.calm.matches) this.effects.rafters(p.y, paperFor(this.kits[this.scored]!));
   }
 
   /** Whether the puck is the gold one you get for winning the cup on hard. */
@@ -1187,7 +1200,7 @@ export class Renderer {
       this.effects.burst(CENTER_X + (Math.random() - 0.5) * 620, -380, 370 + Math.random() * 100, colours, 2.4);
     }
     for (const x of [-30, RINK.width + 30]) for (const y of [120, RINK.height - 120]) {
-      if (Math.random() < dt * 40) this.effects.add(x, y, 12, (Math.random() - 0.5) * 50, (Math.random() - 0.5) * 50, 150 + Math.random() * 90, 0.9, 1.5, colours[Math.floor(Math.random() * colours.length)]!, 230);
+      if (Math.random() < dt * 40) this.effects.spark(x, y, 12, (Math.random() - 0.5) * 60, (Math.random() - 0.5) * 60, 190 + Math.random() * 120, 0.9, 0.7, colours[Math.floor(Math.random() * colours.length)]!);
     }
   }
   private fuse = 0;
@@ -2603,7 +2616,7 @@ export class Renderer {
     return upright ? { x: 0, y: top, w: width, h: (h - top - 116) / TEAM_IDS.length } : { x: 0, y: 0, w: width / TEAM_IDS.length, h };
   }
 
-  /** Draws the players on parade ahead of time, one now and then, so that nothing stops when they come on. */
+  /** Decides which players on parade to draw ahead of time, so that nothing stops when they come on. */
   private drawAhead(): void {
     if (!this.toDraw) {
       const room = this.teamRoom;
@@ -2614,12 +2627,25 @@ export class Renderer {
         ...WEARS.flatMap((wear) => TURNS.map((step): [Kit, number, number] => [dressed(this.home[0], wear), step, big])),
       ];
     }
-    if (this.menuClock < this.nextDraw) return;
-    this.nextDraw = this.menuClock + 0.12;
-    const next = this.toDraw.shift();
-    if (next) this.card(...next);
   }
-  private nextDraw = 0.8;
+  /** Does a little of the next one. False if there are none. */
+  private drawCard(): boolean {
+    if (!this.drawing) {
+      const next = this.toDraw?.shift();
+      if (!next) return false;
+      const [kit, step, fine] = next;
+      const key = cardKey(kit, step, fine);
+      if (this.cards.has(key)) return true;
+      this.drawing = { key, work: portraying(kit, Pose.Stand, cardAngle(step), fine) };
+    }
+    const { done, value } = this.drawing.work.next();
+    if (done) {
+      this.cards.set(this.drawing.key, value);
+      this.drawing = null;
+    }
+    return true;
+  }
+  private drawing: { key: string; work: Generator<void, HTMLCanvasElement> } | null = null;
 
   /** Six teams, slamming in one after another. */
   private teamParade(shot: Shot): void {
@@ -3343,11 +3369,11 @@ export class Renderer {
   }
 
   private card(kit: Kit, step: number, fine: number): HTMLCanvasElement {
-    const key = `${kit.name}${kit.jersey}${step}x${fine}`;
+    const key = cardKey(kit, step, fine);
     let card = this.cards.get(key);
     if (!card) {
       if (this.cards.size > 200) this.cards.clear();
-      card = portrait(kit, Pose.Stand, Math.PI / 2 - 0.2 + (step / TURN) * Math.PI * 2, fine);
+      card = portrait(kit, Pose.Stand, cardAngle(step), fine);
       this.cards.set(key, card);
     }
     return card;
@@ -3687,6 +3713,8 @@ const PODIUM = [[-14, 6, -0.25], [-46, -26, -0.5], [2, -40, 0.1]] as const;
 
 /** Pictures in one turn of a player on a card. */
 const TURN = 64;
+const cardAngle = (step: number): number => Math.PI / 2 - 0.2 + (step / TURN) * Math.PI * 2;
+const cardKey = (kit: Kit, step: number, fine: number): string => `${kit.name}${kit.jersey}${step}x${fine}`;
 /** The steps that the jerseys on parade turn in, from front to back. */
 const TURNS = [0, 6, 13, 19, 26, 32];
 /** What each highlight is called. */

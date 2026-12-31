@@ -52,6 +52,7 @@ export function* paintLake(): Generator<void, HTMLCanvasElement> {
   const [light, dark, bright] = ['#d8eef8', '#5488a8', '#ffffff'].map(pack) as [number, number, number];
   // Deep cracks: a bright edge, a pale wall going down into the dark, and hair lines off them.
   for (let i = 0; i < 9; i++) {
+    if (i % 3 === 2) yield;
     let [x, y, way] = [rnd() * SIDE, rnd() * TOP, rnd() * 7];
     const long = 180 + rnd() * 260;
     const [px, py] = [Math.cos(way + 1.57), Math.sin(way + 1.57)];
@@ -133,7 +134,7 @@ export function* paintBank(): Generator<void, HTMLCanvasElement> {
   return canvas;
 }
 
-export function buildPond(): ArenaMeshes {
+export function* buildPond(): Generator<void, ArenaMeshes> {
   const all = blankMeshes();
   const { solid, roof } = all;
   const rnd = scatter(3301);
@@ -141,6 +142,7 @@ export function buildPond(): ArenaMeshes {
   layIce(all.ice);
   props.ground('#f0f0f8', '#e4dce8');
 
+  yield;
   // Snowbanks: a cut face towards the ice, a round top, and a long slope down behind.
   const inner = edge(RINK.boards, 13);
   const lump = bumps(12, 1);
@@ -163,8 +165,10 @@ export function buildPond(): ArenaMeshes {
     strip(0.45, 0.8, 0.75, 0.3);
     strip(0.75, 0.3, 1, 0);
   });
+  yield;
   for (const side of [0, 1] as const) buildNet(all, side, 'old');
 
+  yield;
   // Trees all round, thinning out by the ice. Those in front are low, to see over.
   const greens = ['#2c6450', '#347058', '#28584c', '#3c7458'];
   const plant = (x: number, y: number, tall: number, tiers = 6) => {
@@ -173,35 +177,44 @@ export function buildPond(): ArenaMeshes {
   };
   const free = (x: number, y: number) => !(x > -70 && x < 210 && y < 0) && !(x > 330 && x < 520 && y < 0 && y > -470) && !(y > 210 && y < 420 && x < 0) && !(x > SIDE && y > 380 && y < 560) && !(x < -90 && y > 600 && y < 760);
   for (let i = 0; i < 66; i++) {
+    if (i % 12 === 11) yield;
     const [a, r] = [rnd() * Math.PI * 2, rnd()];
     const [x, y] = [CENTER_X + Math.cos(a) * (400 + r * 330), CENTER_Y + Math.sin(a) * (670 + r * 300)];
     if (free(x, y)) plant(x, y, 100 + rnd() * 110, 5);
   }
+  yield;
   // Thick forest behind them, on ground that climbs.
   for (let i = 0; i < 620; i++) {
+    if (i % 120 === 119) yield;
     const [a, r] = [(i / 620) * Math.PI * 2 + rnd() * 0.02, rnd()];
     const [x, y] = [CENTER_X + Math.cos(a) * (760 + r * 200), CENTER_Y + Math.sin(a) * (960 + r * 80)];
     props.distant(roof, x, y, 90 + rnd() * 80 + r * 50, r > 0.55 ? '#4c7078' : r > 0.25 ? '#406864' : '#346054');
   }
+  yield;
   // The ones that can be seen from above, just past the banks.
   for (let y = -30; y < TOP; y += 66) for (const side of [-1, 1]) {
     const at = y + (rnd() - 0.5) * 40;
     const x = side < 0 ? -104 - rnd() * 60 : SIDE + 104 + rnd() * 60;
     if (free(x, at)) plant(x, at, 66 + rnd() * 56, 5);
   }
+  yield;
   // Young ones right behind the snow, birches, and boulders.
   for (const [x, y, tall] of [[-72, 40, 44], [-78, 98, 58], [-70, 196, 38], [-76, 588, 50], [SIDE + 74, 64, 56], [SIDE + 78, 150, 42], [SIDE + 72, 214, 50], [SIDE + 78, 410, 42], [SIDE + 82, 812, 46], [SIDE + 76, 880, 58], [-80, 830, 52]] as const) plant(x, y, tall, 5);
   for (const [x, y, tall] of [[-120, 10, 170], [-138, 34, 140], [SIDE + 128, 250, 180], [SIDE + 146, 272, 150], [SIDE + 118, 640, 170], [-132, 468, 160], [232, -150, 170], [252, -164, 140], [-30, -110, 150]] as const) {
     props.bare(solid, x, y, tall, '#e8e4dc', true);
     props.shade(x, y, tall, 2.6);
+    yield;
   }
+  yield;
   for (const [x, y, size] of [[-58, 150, 12], [-70, 164, 8], [SIDE + 58, 480, 13], [SIDE + 72, 494, 8], [SIDE + 60, 20, 11], [40, -72, 12], [22, -80, 8], [310, -80, 12], [330, -72, 7], [-62, 720, 10]] as const) props.rock(x, y, size);
+  yield;
   for (const [x, y, n] of [[-52, 120, 16], [SIDE + 54, 190, 18], [210, -62, 22], [232, -58, 14], [SIDE + 50, 520, 14], [-54, 560, 16], [30, -52, 14], [440, -58, 16], [SIDE + 52, 740, 16], [-50, 860, 16]] as const) props.reeds(x, y, n);
   for (let i = 0; i < 40; i++) {
     const [a, r] = [rnd() * Math.PI * 2, 1 + rnd() * 0.5];
     props.heap(CENTER_X + Math.cos(a) * 390 * r, CENTER_Y + Math.sin(a) * 620 * r, 40 + rnd() * 50, 26 + rnd() * 30, 4 + rnd() * 9);
   }
 
+  yield;
   // A dock, frozen in for the winter, with a canoe upside down beside it.
   solid.box(92, -190, 6, 126, -44, 9, '#a88460', Stuff.Wood);
   for (const y of [-46, -96, -146, -186]) for (const x of [91, 127]) {
@@ -222,6 +235,7 @@ export function buildPond(): ArenaMeshes {
   }
   props.shade(kx, ky, 26, 34, 0.7);
 
+  yield;
   // A fire, with logs to sit on, a kettle, and wood to keep it going.
   const [fx, fy] = FIRE;
   props.heap(fx, fy, 19, 16, 1.2, '#8c8478', solid, 1);
@@ -241,9 +255,11 @@ export function buildPond(): ArenaMeshes {
   log(fx - 28, fy - 34, fx + 20, fy - 34, 4.8);
   log(fx - 34, fy - 22, fx - 34, fy + 22, 4.8);
   for (let k = 0; k < 3; k++) for (let i = 0; i < 6 - k; i++) log(fx - 54, fy + 26 + i * 5 + k * 2.5, fx - 38, fy + 26 + i * 5 + k * 2.5, 2.4, 2.4 + k * 4.4);
+  yield;
   // Where anyone sent off has to sit.
   for (const dy of [-37, 37]) log(SIDE + 34, CENTER_Y + dy - 13, SIDE + 34, CENTER_Y + dy + 13, 4.4);
 
+  yield;
   // A snowman, a hockey player like everybody else.
   const [mx, my] = [SIDE + 62, 300];
   for (const [z, r] of [[8, 11], [23, 8.4], [35, 6.4]] as const) {
@@ -263,6 +279,7 @@ export function buildPond(): ArenaMeshes {
   pipe(solid, [[mx + 8, my, 25], [mx + 15, my + 4, 24]], 0.7, '#5c4438', 4);
   pipe(solid, [[mx + 15, my + 4, 48], [mx + 14, my + 4, 3], [mx + 25, my + 6, 0.8]], 1, (i) => (i ? '#202028' : '#d8a850'), 5);
 
+  yield;
   // A sledge, bags, shovels, boots in a row, and a crate of pucks.
   for (const x of [-79, -58]) pipe(solid, [[x, 560, 1], [x, 512, 1], [x, 504, 6]], 0.9, '#a0a8b8', 4);
   for (let i = 0; i < 5; i++) solid.box(-79 + i * 4.6, 510, 4, -75 + i * 4.6, 556, 5.4, i % 2 ? '#c84040' : '#d85850', Stuff.Wood);
@@ -283,11 +300,13 @@ export function buildPond(): ArenaMeshes {
   for (let i = 0; i < 9; i++) props.cone(solid, -57 + (i % 3) * 5, 773 + Math.floor(i / 3) * 4, 8, 2.4, 9.6, 2.4, '#20222c', { sides: 7 });
   sign(all, 330, -66, 12, 62, 15, 0);
   sign(all, SIDE + 72, 760, 12, 50, 12.5, 1);
+  yield;
   // Ways down to the ice.
   props.steps(400, -290, -160, 225, 28, '#c4cce4');
   props.steps(-120, 690, 70, -40, 9, '#c4cce4');
   props.steps(10, -170, 60, 110, 13, '#c4cce4');
 
+  yield;
   // A fisherman's hut, out on the far ice, with a stovepipe and a flag on the line.
   const [hx, hy] = [-46, -210];
   solid.box(hx - 34, hy - 28, 3, hx + 34, hy + 28, 40, '#b84440', Stuff.Wood);
@@ -306,6 +325,7 @@ export function buildPond(): ArenaMeshes {
   solid.box(hx + 56, hy + 33.6, 12, hx + 60, hy + 34.4, 15, '#f06030');
   solid.box(hx + 70, hy + 26, 0, hx + 80, hy + 34, 9, '#e8e8f0');
 
+  yield;
   // Somebody drove. The truck still has its lights on.
   const [tx, ty] = [-134, 660];
   solid.box(tx - 17, ty - 44, 8, tx + 17, ty + 42, 21, '#3c7888');
@@ -327,6 +347,7 @@ export function buildPond(): ArenaMeshes {
   for (let i = 0; i < 4; i++) pipe(solid, [[tx - 8 + i * 5, ty - 40, 24], [tx - 6 + i * 5, ty - 14, 40]], 0.8, '#d8a850', 4);
   props.shade(tx, ty, 58, 30, 0.8);
 
+  yield;
   // Down on the ice there is a sky with the sun low in it, mountains, and hills covered in trees.
   const bands: readonly (readonly [number, string])[] = [[-20, '#ffe4b0'], [90, '#ffd8a8'], [210, '#fcc4a4'], [350, '#ecb8b8'], [520, '#b8b4d8'], [780, '#80a4dc'], [1300, '#4c80c8']];
   for (let i = 0; i + 1 < bands.length; i++) horizon(roof, 1440, 40, () => bands[i]![0], () => bands[i + 1]![0], tint(bands[i]![1], 1), tint(bands[i + 1]![1], 1));
@@ -352,6 +373,7 @@ export function buildPond(): ArenaMeshes {
   horizon(roof, 1130, 200, () => -20, ridge(15, 92, 40), tint('#90a0b8', 1), tint('#6c88a0', 1));
   horizon(roof, 1050, 220, () => -20, ridge(31, 56, 42), tint('#5c808c', 1), tint('#4c747c', 1));
 
+  yield;
   // The cabin on the shore: logs, a porch, a lamp in the window, and somebody's supper on.
   const [cx, cy] = [420, -350];
   solid.box(cx - 62, cy - 42, 0, cx + 62, cy + 30, 56, '#94684a', Stuff.Logs);
@@ -375,12 +397,14 @@ export function buildPond(): ArenaMeshes {
   solid.box(cx - 10, cy + 30, 8, cx + 10, cy + 31.6, 44, '#3c7060', Stuff.Wood);
   solid.box(cx + 5, cy + 31.6, 24, cx + 7, cy + 33, 26.4, '#e8c050');
   props.cone(solid, cx, cy + 33, 32, 5.4, 35, 5.4, '#2c6450', { sides: 9 });
+  yield;
   // Snowshoes by the door and wood under the eaves.
   for (const s of [-1, 1]) pipe(solid, [[cx + 15 + s * 1.5, cy + 33, 22], [cx + 13 + s * 3, cy + 33, 32], [cx + 16 + s * 2, cy + 33, 41]], 0.8, '#c89448', 4);
   for (let k = 0; k < 4; k++) for (let i = 0; i < 8 - k; i++) pipe(solid, [[cx + 72, cy - 30 + i * 6 + k * 3, 3 + k * 5.2], [cx + 88, cy - 30 + i * 6 + k * 3, 3 + k * 5.2]], 2.9, (_, n) => (n % 3 ? '#a07850' : '#8c6448'), 6);
   solid.box(CHIMNEY[0] - 9, CHIMNEY[1] - 9, 0, CHIMNEY[0] + 9, CHIMNEY[1] + 9, 126, '#948c88', Stuff.Concrete);
   solid.box(CHIMNEY[0] - 11, CHIMNEY[1] - 11, 126, CHIMNEY[0] + 11, CHIMNEY[1] + 11, 131, '#7c7470', Stuff.Concrete);
   props.shade(cx, cy, 130, 66, 0.9);
+  yield;
   // Geese, going the right way.
   for (let i = -4; i <= 4; i++) {
     const [gx, gy, gz] = [260 + i * 15, -900 - Math.abs(i) * 16, 392 - Math.abs(i) * 5];

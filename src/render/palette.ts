@@ -28,7 +28,6 @@ export const C = {
 
 /** Muted shirts, so the crowd stays behind the game. */
 export const CROWD = ['#20386c', '#2c5c98', '#702830', '#983830', '#4c4c5c', '#685444', '#38384c', '#2c4c48', '#885c30'];
-export const CONFETTI = ['#e86020', '#f0b828', '#c83040', '#3858c8', '#28a088'];
 
 /** Red, green and blue, 0 to 255. */
 export const rgb = (hex: string): number[] => [1, 3, 5].map((i) => parseInt(hex.slice(i, i + 2), 16));

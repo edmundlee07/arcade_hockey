@@ -17,11 +17,19 @@ const once = <T>(make: () => T): (() => T) => {
   let made: T | undefined;
   return () => (made ??= make());
 };
-export const solid = (draw: (w: Weave) => void): (() => Body) => once(() => {
-  const w = new Weave();
-  draw(w);
-  return w.done([]);
-});
+/** Something made once for each fineness of mesh it goes into. */
+export const solid = (draw: (w: Weave) => void): ((into: Weave) => Body) => {
+  const made = new Map<number, Body>();
+  return ({ coarse }) => {
+    let body = made.get(coarse);
+    if (!body) {
+      const w = new Weave(coarse);
+      draw(w);
+      made.set(coarse, (body = w.done([])));
+    }
+    return body;
+  };
+};
 export const hump = (x: number, at: number, wide: number): number => Math.exp(-(((x - at) / wide) ** 2));
 
 // ---- Clothes ----
@@ -32,7 +40,7 @@ export interface Hoop { at: P3; across: P3; wide: number; deep: number; power?: 
 /** The body of a sweater, from the neck down to a hem that hangs open. */
 export function weaveSweater(w: Weave, hoops: readonly Hoop[], pads: number, cloth: { front: Area; back: Area; m: M } = { front: Shirt.front, back: Shirt.back, m: M.Sweater }): void {
   // Curves through all the hoops, so that there are no corners between them.
-  const rows = Math.round(30 * w.coarse);
+  const rows = w.rows(30);
   const rings: Ring[] = [];
   const last = hoops.length - 1;
   const pick = (i: number): Hoop => hoops[Math.max(0, Math.min(last, i))]!;
@@ -76,7 +84,7 @@ const SLEEVE_KEYS = [[0, 1.75], [2.3, 2.42], [5, 2.3], [8, 2.2], [9.6, 2.32], [1
 /** A baggy sleeve with an elbow pad in it, from the shoulder to the cuff of the glove. */
 export function weaveSleeve(w: Weave, root: P3, shoulder: P3, elbow: P3, wrist: P3, size: number, right: boolean, m: M = M.Sweater, area: Area = Shirt.sleeve): void {
   const line = bent([root, shoulder, elbow, wrist], 1.7);
-  const rows = Math.round(26 * w.coarse);
+  const rows = w.rows(26);
   const crook = line.bends[1]!;
   const [upper, fore] = [unit(sub(elbow, shoulder)), unit(sub(wrist, elbow))];
   /** How sharply the elbow is bent, and which way the inside of it faces. */
@@ -116,7 +124,7 @@ export function weaveSleeve(w: Weave, root: P3, shoulder: P3, elbow: P3, wrist: 
 
 /** A ribbed collar round the neck, lower in front, with a black undershirt inside it. `size` makes room for a chest protector. */
 export function weaveCollar(w: Weave, nape: P3, up: P3, side: P3, ahead: P3, m: M, size = 1): void {
-  const n = Math.round(28 * w.coarse);
+  const n = w.rows(28);
   const spot = (x: number, out: number, high: number): P3 => {
     const a = (x / n) * Math.PI * 2;
     const c = Math.cos(a);
@@ -145,7 +153,7 @@ export function weaveShorts(w: Weave, socket: P3, knee: P3, side: number, size =
   const front = square(Math.abs(down[2]) > 0.6 ? [1, 0, 0.3] : [0.3, 0, 1], less(down));
   const up = less(down);
   const long = Math.hypot(...sub(knee, socket));
-  const rows = 12;
+  const rows = w.rows(12);
   // Thicker ones start lower, so that they stay inside the sweater.
   const from = size > 1 ? 1.4 : -0.9;
   const rings = Array.from({ length: rows + 1 }, (_, y): Ring => {
@@ -177,7 +185,7 @@ export function weaveSock(w: Weave, thigh: P3, knee: P3, ankle: P3, toe: P3, soc
   const line = bent([thigh, knee, ankle], 1.5);
   const crook = line.bends[0]!;
   const shin = line.long - crook;
-  const rows = 26;
+  const rows = w.rows(28);
   const [first, second] = [unit(sub(knee, thigh)), unit(sub(ankle, knee))];
   /** In front of the knee, whichever way it is bent. */
   const bend = Math.hypot(...sub(second, first));
@@ -303,7 +311,8 @@ function paintBoot(spots: P3[][]): void {
 /** A boot on its white holder and steel runner. The middle of the foot is at the origin. */
 const skate = solid((w) => {
   const spots = boot();
-  w.grid(BOOT.around + 1, BOOT.down + 1, (x, y) => spots[y]![x]!, M.Skate, (x, y) => [Gear.boot, x / BOOT.around, y / BOOT.down], true);
+  const by = w.coarse < 1 ? 2 : 1;
+  w.grid(BOOT.around / by + 1, BOOT.down / by + 1, (x, y) => spots[y * by]![x * by]!, M.Skate, (x, y) => [Gear.boot, (x * by) / BOOT.around, (y * by) / BOOT.down], true);
   // The tongue, folded forward over the laces, and the inside of the top.
   w.grid(7, 5, (x, y) => {
     const a = (x / 6 - 0.5) * 1.9;
@@ -317,14 +326,14 @@ const skate = solid((w) => {
   const steel: [number, number, number][] = [[-3.25, -2.35, -2.2], [-3, -2.72, -2.2], [-2.2, -2.9, -2.2], [0, -2.95, -2.2], [2.4, -2.92, -2.2], [3.4, -2.75, -2.2], [3.95, -2.35, -2]];
   w.slab(ORIGIN, X, Z, 0.17, M.Steel, Gear.plain, steel);
 });
-export const weaveBoot = (w: Weave, foot: P3, toe: P3, up: P3): void => w.stamp(skate(), foot, toe, cross(up, toe), up);
+export const weaveBoot = (w: Weave, foot: P3, toe: P3, up: P3): void => w.stamp(skate(w), foot, toe, cross(up, toe), up);
 
 /** A plain leather shoe, for people who are not skating. */
 const shoe = solid((w) => {
   w.bar([-1.1, 0, 0.1], [2.2, 0, -0.3], 1.35, 1.05, M.Skate, Gear.plain, { front: Z, flat: 0.95, around: 14 });
   w.slab([0, 0, -1.2], X, Z, 1.15, M.Tape, Gear.plain, [[-2.2, 0, 0.35], [-1, 0, 0.4], [-0.9, 0.12, 0.4], [0.2, 0.05, 0.4], [3, 0, 0.35]]);
 });
-export const weaveShoe = (w: Weave, foot: P3, toe: P3): void => w.stamp(shoe(), foot, toe, cross(Z, toe), Z);
+export const weaveShoe = (w: Weave, foot: P3, toe: P3): void => w.stamp(shoe(w), foot, toe, cross(Z, toe), Z);
 
 // ---- Hands ----
 
@@ -377,7 +386,7 @@ export function weaveFist(w: Weave, hand: P3, elbow: P3, size: number, m: M): vo
   // The thumb goes on the inside.
   const side = cross(over, out);
   const way = side[1] * inward > 0 ? less(side) : side;
-  w.stamp(closed(), hand, out, way, over, size, [M.Skin, m]);
+  w.stamp(closed(w), hand, out, way, over, size, [M.Skin, m]);
 }
 
 /** A glove's flared cuff, with the maker's name on it, from part of the way down the forearm. */
@@ -394,7 +403,7 @@ export function weaveCuff(w: Weave, elbow: P3, hand: P3, back: P3): void {
 export function weaveGrip(w: Weave, hand: P3, elbow: P3, shaft: P3): void {
   const wrist = square(sub(elbow, hand), shaft);
   const side = cross(shaft, wrist);
-  w.stamp(grip(), hand, wrist, shaft, side);
+  w.stamp(grip(w), hand, wrist, shaft, side);
   weaveCuff(w, elbow, hand, side);
 }
 

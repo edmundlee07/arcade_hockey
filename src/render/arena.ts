@@ -634,7 +634,7 @@ export function* paintCrowd(kits: readonly [Kit, Kit]): Generator<void, HTMLCanv
     const rnd = scatter(99);
     for (let row = 0; row < FAN_ROWS; row++) {
       for (let i = 0; i < FANS; i++) paintFan(g, i * FAN_WIDE, (block * FAN_ROWS + row + 1) * FAN_TALL, rnd, kits, block % 2 === 1, block > 1);
-      if (row % 2) yield;
+      yield;
     }
   }
   // Cardboard signs, in marker pen.

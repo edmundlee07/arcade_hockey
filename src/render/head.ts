@@ -1,3 +1,4 @@
+import { atOnce } from './slowly';
 import { drawText, makeCanvas } from './text';
 import { rgb } from './palette';
 import type { P3 } from './mold';
@@ -147,13 +148,14 @@ const ROWS: readonly (readonly [level: number, tilt: number])[] = [
 const WIDE = AROUND * 2 + 1;
 const TALL = ROWS.length;
 
+/** Shapes are worked out finely, for painting and shading, and joined up from every other corner: a head is only so many dots. */
 export function gridOf(across: number, down: number): Grid {
   const uv = new Float32Array(across * down * 2);
+  for (let y = 0; y < down; y++) for (let x = 0; x < across; x++) uv.set([x / (across - 1), y / (down - 1)], (y * across + x) * 2);
   const corners: number[] = [];
-  for (let y = 0; y < down; y++) for (let x = 0; x < across; x++) {
-    const i = y * across + x;
-    uv.set([x / (across - 1), y / (down - 1)], i * 2);
-    if (x + 1 < across && y + 1 < down) corners.push(i, i + 1, i + across, i + 1, i + across + 1, i + across);
+  for (let y = 0; y + 1 < down; y += 2) for (let x = 0; x + 1 < across; x += 2) {
+    const [i, right, below] = [y * across + x, Math.min(2, across - 1 - x), Math.min(2, down - 1 - y) * across];
+    corners.push(i, i + right, i + below, i + right, i + right + below, i + below);
   }
   return { across, down, uv, corners: new Uint16Array(corners) };
 }
@@ -240,10 +242,12 @@ export const PAINT = { wide: 128, tall: 64 } as const;
 type Dot = (at: P3, n: P3, hollow: number) => readonly number[];
 
 /** Colours a mesh dot by dot, by asking `dot` about the place on it. */
-export function wrap(s: Surface, { across, down }: Grid, tall: number, dot: Dot, wide: number = PAINT.wide): Uint8ClampedArray {
+export const wrap = (s: Surface, grid: Grid, tall: number, dot: Dot, wide: number = PAINT.wide): Uint8ClampedArray => atOnce(wrapping(s, grid, tall, dot, wide));
+export function* wrapping(s: Surface, { across, down }: Grid, tall: number, dot: Dot, wide: number): Generator<void, Uint8ClampedArray> {
   const out = new Uint8ClampedArray(wide * tall * 4);
   const [at, n]: [[number, number, number], [number, number, number]] = [[0, 0, 0], [0, 0, 0]];
   for (let py = 0; py < tall; py++) for (let px = 0; px < wide; px++) {
+    if (px === 0 && py % 12 === 11) yield;
     const gx = (px / (wide - 1)) * (across - 1);
     const gy = (py / (tall - 1)) * (down - 1);
     const [x, y] = [Math.min(across - 2, Math.floor(gx)), Math.min(down - 2, Math.floor(gy))];
@@ -272,6 +276,7 @@ export function kept(key: string, paint: () => Uint8ClampedArray): Uint8ClampedA
   if (!made) painted.set(key, (made = paint()));
   return made;
 }
+export const has = (key: string): boolean => painted.has(key);
 export const headPaint = (skin: Skin, mood: number): Uint8ClampedArray => kept(JSON.stringify([skin, mood]), () => paintHead(skin, mood));
 export const helmetPaint = (color: string, trim: string, number: string): Uint8ClampedArray => kept(color + trim + number, () => paintHelmet(color, trim, number));
 

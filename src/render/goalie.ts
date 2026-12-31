@@ -1,3 +1,4 @@
+import { atOnce } from './slowly';
 import type { Kit } from '../data/teams';
 import { grain, line, MAKER, smooth, words } from './fabric';
 import { hump, less, paintEverything, solid, weaveGrip } from './gear';
@@ -39,7 +40,8 @@ function panel(w: Weave, { top, toe, face, rows, area, half, deep, out, round, r
   const side = cross(front, up);
   const long = Math.hypot(...sub(top, toe));
   // Round the back from one side to the other: across the front, down the wall, and in behind.
-  const half1 = [...STEPS.map((e) => [e * FRONT, e, 0] as const), [0.42, 1.015, 0.34], [0.445, 1.015, 0.7], [0.47, 0.985, 1], [0.485, 0.8, 1.04], [0.5, 0, 1.04]] as const;
+  const steps = w.coarse < 1 ? STEPS.filter((_, i) => !(i % 2)) : STEPS;
+  const half1 = [...steps.map((e) => [e * FRONT, e, 0] as const), [0.42, 1.015, 0.34], [0.445, 1.015, 0.7], [0.47, 0.985, 1], [0.485, 0.8, 1.04], [0.5, 0, 1.04]] as const;
   const cols = [...[...half1].reverse().slice(0, -1).map(([u, a, d]) => [0.5 - u, -a, d] as const), ...half1.map(([u, a, d]) => [0.5 + u, a, d] as const)];
   const corner = 0.42;
   const spot = (x: number, y: number): P3 => {
@@ -133,7 +135,7 @@ const BEHIND = [[1, 0.2], [0.99, -0.5], [0.95, -1.3], [0.84, -2.1], [0.62, -2.6]
 
 /** The glove itself, cupped as if to catch: the picture is laid flat over the front, and another over the back. */
 const mitt = solid((w) => {
-  const around = 48;
+  const around = w.coarse < 1 ? 32 : 48;
   const spot = (x: number, [k, f]: readonly [number, number], back: boolean): P3 => {
     const a = (x / around) * Math.PI * 2;
     const far = rimAt(a) * k;
@@ -162,7 +164,7 @@ export function weaveMitt(w: Weave, hand: P3, elbow: P3): void {
   const over = square([0, 0, 1], face);
   const up = unit(along(over, [cross(over, face), -0.3]));
   const side = cross(up, face);
-  w.stamp(mitt(), hand, face, side, up);
+  w.stamp(mitt(w), hand, face, side, up);
   // The cuff is one stiff panel, flat to the front, from under the thumb to halfway up the forearm.
   // An arm straight behind it must not come through into the pocket.
   const behind = Math.max(0, -(arm[0] * face[0] + arm[1] * face[1] + arm[2] * face[2]));
@@ -291,26 +293,31 @@ function setFor(kit: Kit): Set3 {
 
 const sets = new Map<string, Uint8Array>();
 /** The gear picture with a team's goalie equipment painted on the bottom half. */
-export function gearFor(kit: Kit): Uint8Array {
+export const gearFor = (kit: Kit): Uint8Array => atOnce(gearing(kit));
+export function* gearing(kit: Kit): Generator<void, Uint8Array> {
   const key = [kit.name, kit.jersey].join();
   let made = sets.get(key);
   if (!made) {
     if (sets.size > 8) sets.clear();
     made = paintEverything().slice();
-    outfit(made, kit);
+    yield* outfit(made, kit);
     sets.set(key, made);
   }
   return made;
 }
 
-function outfit(out: Uint8Array, kit: Kit): void {
+function* outfit(out: Uint8Array, kit: Kit): Generator<void, void> {
   const [style, set] = [styleOf(kit), setFor(kit)];
   const { main, other, base } = set;
   /** Colours first, then light. Where two colours meet there is a seam. */
-  const paint = ({ x: left, y: top, w, h }: Area, role: (x: number, y: number) => M | 0, light: (x: number, y: number, m: M | 0) => number, seam = 0.74): void => {
+  const paint = function* ({ x: left, y: top, w, h }: Area, role: (x: number, y: number) => M | 0, light: (x: number, y: number, m: M | 0) => number, seam = 0.74): Generator<void, void> {
     const roles = new Uint8Array(w * h);
-    for (let y = 0; y < h; y++) for (let x = 0; x < w; x++) roles[y * w + x] = role(x, y);
+    for (let y = 0; y < h; y++) {
+      if (y % 80 === 0) yield;
+      for (let x = 0; x < w; x++) roles[y * w + x] = role(x, y);
+    }
     for (let y = 0; y < h; y++) for (let x = 0; x < w; x++) {
+      if (x === 0 && y % 40 === 0) yield;
       const m = roles[y * w + x]!;
       const edge = (x + 1 < w && roles[y * w + x + 1] !== m) || (y + 1 < h && roles[(y + 1) * w + x] !== m);
       out.set([m, Math.max(0, Math.min(255, light(x, y, m) * (edge ? seam : 1) * 128))], ((top + y) * GEAR.wide + left + x) * 2);
@@ -347,7 +354,7 @@ function outfit(out: Uint8Array, kit: Kit): void {
   for (const [a, side] of [[Gear.padRight, 1], [Gear.padLeft, -1]] as const) {
     const at = (x: number, y: number): readonly [number, number] => [(-side * (x / (a.w - 1) - 0.5)) / FRONT, y / (a.h - 1)];
     const worn = scuffs(side * 5 + 11, 20, a.w, a.h);
-    paint(a, (x, y) => {
+    yield* paint(a, (x, y) => {
       const [o, v] = at(x, y);
       // Round the edges the outermost colour carries on.
       return Math.abs(o) > 1.17 ? base : style.paint(Math.max(-0.99, Math.min(0.99, o)), v, set, false);
@@ -370,7 +377,7 @@ function outfit(out: Uint8Array, kit: Kit): void {
   const B = Gear.board;
   const boardAt = (x: number, y: number): readonly [number, number] => [-(x / (B.w - 1) - 0.5) / FRONT, y / (B.h - 1)];
   const worn = scuffs(31, 9, B.w, B.h);
-  paint(B, (x, y) => {
+  yield* paint(B, (x, y) => {
     const [o, v] = boardAt(x, y);
     return Math.abs(o) > 1.17 ? base : style.paint(Math.max(-0.99, Math.min(0.99, o)), v, set, true);
   }, (x, y) => {
@@ -386,7 +393,7 @@ function outfit(out: Uint8Array, kit: Kit): void {
   // The stick: a maker's name as long as the paddle on both sides, and a block of colour at the bottom.
   const P = Gear.paddle;
   const dark = kit.name === 'OWLS' || kit.name === 'BEAVERS' || kit.name === 'PIGEONS';
-  paint(P, (_, y) => {
+  yield* paint(P, (_, y) => {
     const v = y / P.h;
     const low = v > 0.9;
     return dark ? (v < 0.1 || v > 0.86 ? M.White : v < 0.125 || v > 0.835 ? other : main) : low || v < 0.13 ? main : v < 0.15 || v > 0.88 ? other : M.White;
@@ -395,20 +402,20 @@ function outfit(out: Uint8Array, kit: Kit): void {
   const lettering = dark ? M.White : main;
   sew(P, MAKER, 40, P.h * 0.5, 17, 1.95, lettering, 1);
   for (const x of [-0.5, P.w - 0.5]) sew(P, MAKER, x, P.h * 0.5, 17, 1.95, lettering, 1);
-  paint(Gear.bigShaft, (_, y) => {
+  yield* paint(Gear.bigShaft, (_, y) => {
     const v = y / Gear.bigShaft.h;
     return v < 0.24 ? M.White : v < 0.27 ? M.Tape : v < 0.6 ? main : v < 0.63 ? other : M.White;
   }, (x, y, m) => (y / Gear.bigShaft.h < 0.24 ? ((y + (x >> 2)) % 7 < 1 ? 0.74 : 1) : m === main ? 1 + 0.1 * (((x + y * 2) >> 2) & 1) : 1));
   // A pale blade, scraped and marked by pucks, with white tape in the middle.
   const L = Gear.bigBlade;
-  paint(L, () => M.White, (x, y) => {
+  yield* paint(L, () => M.White, (x, y) => {
     const u = x / L.w;
     const tape = u > 0.34 && u < 0.93;
     const turn = (x + y * 0.24) % 8;
     const mark = grain(x >> 2, (y >> 1) + 7);
     return (tape ? (turn < 1 ? 0.76 : 0.97) : 0.9) * (tape && mark > 0.88 ? 0.55 + mark * 0.2 : mark > 0.95 ? 0.7 : 1) * (y > L.h * 0.8 ? 0.86 : 1);
   }, 1);
-  paint(Gear.cage, () => style.cage ?? M.White, () => 1, 1);
+  yield* paint(Gear.cage, () => style.cage ?? M.White, () => 1, 1);
 
   // Inside the catching glove. Looking into it, the thumb is on the left.
   const G = Gear.mitt;
@@ -429,7 +436,7 @@ function outfit(out: Uint8Array, kit: Kit): void {
     return p < 0.26 || q < 0.26 ? 'lace' : 'hole';
   };
   const stained = scuffs(47, 26, G.w, G.h);
-  paint(G, (x, y) => {
+  yield* paint(G, (x, y) => {
     const [across, high, k] = trap(x, y);
     if (k > 0.86) return k < 0.9 ? main : base;
     const w = web(across, high);
@@ -448,11 +455,11 @@ function outfit(out: Uint8Array, kit: Kit): void {
     const fingers = across < -0.8 && k > 0.5 ? line(((high + 6.4) % 1.53) - 0.765, 0, 0.1, 0.3) : 1;
     return deep * crease * fingers * stained(x, y) * (1 - grain(x, y) * 0.05);
   });
-  paint(Gear.mittBack, (x, y) => (Math.hypot(x - 48, y - 48) < 24 ? main : base), (x, y) => (0.92 - grain(x, y) * 0.05) * line(Math.hypot(x - 48, y - 48), 36, 1.4, 0.3) * line((x + 200) % 14, 7, 1, 0.12));
+  yield* paint(Gear.mittBack, (x, y) => (Math.hypot(x - 48, y - 48) < 24 ? main : base), (x, y) => (0.92 - grain(x, y) * 0.05) * line(Math.hypot(x - 48, y - 48), 36, 1.4, 0.3) * line((x + 200) % 14, 7, 1, 0.12));
 
   // Its cuff: a wedge of colour, a binding at the open end, and the name.
   const C = Gear.mittCuff;
-  paint(C, (x, y) => {
+  yield* paint(C, (x, y) => {
     const [o, v] = [(x / (C.w - 1) - 0.5) / 0.36, y / (C.h - 1)];
     if (v < 0.07) return main;
     if (v < 0.1) return other;

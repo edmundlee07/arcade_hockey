@@ -1,4 +1,5 @@
-import { bar, castShell, egg, gridOf, join, kept, mix, PAINT, smooth, wrap } from './head';
+import { atOnce } from './slowly';
+import { bar, castShell, egg, gridOf, has, join, kept, mix, PAINT, smooth, wrapping } from './head';
 import type { Surface } from './head';
 import { MAKER, words } from './fabric';
 import { along, cross, M, sub, unit } from './mold';
@@ -95,7 +96,7 @@ const wires = ((): (() => Wire[]) => {
 export function weaveCage(w: Weave, place: (p: P3) => P3, size: number): void {
   for (const { line, thick } of wires()) {
     // A tube along the whole of a wire, so that there are no joints.
-    const n = 6;
+    const n = w.coarse < 1 ? 4 : 6;
     const spots = line.map(place);
     const middle = place([0.5, 0, -1]);
     w.grid(n + 1, spots.length, (x, y) => {
@@ -252,7 +253,15 @@ const ART: Record<string, Art> = {
 /** Air holes: on the crown, at the temples, over the ears, and along the jaw. */
 const VENTS = [[1.7, 1.25, 4, 0.2], [-0.4, 1.35, 4.3, 0.22], [0.9, 2.95, 2.45, 0.24], [-0.6, 3.5, 1.6, 0.24], [-0.2, 3.8, -0.3, 0.25], [-0.1, 3.6, -1.5, 0.22], [1.7, 2.05, -4, 0.22]] as const;
 
-export const maskPaint = (color: string, trim: string, third: string, team: string, number: string): Uint8ClampedArray => kept(`mask${[color, trim, third, team, number].join()}`, () => {
+type Look = [color: string, trim: string, third: string, team: string, number: string];
+export const maskPaint = (...look: Look): Uint8ClampedArray => atOnce(maskPainting(...look));
+/** The same, a little at a time. */
+export function* maskPainting(...look: Look): Generator<void, Uint8ClampedArray> {
+  const key = `mask${look.join()}`;
+  const paint = has(key) ? null : yield* painting(...look);
+  return kept(key, () => paint!);
+}
+function* painting(...[color, trim, third, team, number]: Look): Generator<void, Uint8ClampedArray> {
   const [base, other, thin] = [rgb(color), rgb(trim), rgb(third)];
   const lip = ((SHELL.down - 3) / (SHELL.down - 1)) * (TALL - 1);
   const art = ART[team] ?? flames;
@@ -268,7 +277,8 @@ export const maskPaint = (color: string, trim: string, third: string, team: stri
   const [made, digits] = [sheet(MAKER, 12, 1.25, 1), sheet(number, 22, 0.95, 3)];
   const chin = team === 'BEAVERS' ? 0 : -5.02;
   let i = 0;
-  return wrap(maskMesh(), MASK, TALL, ([f, r, u], _n, hollow) => {
+  yield;
+  return yield* wrapping(maskMesh(), MASK, TALL, ([f, r, u], _n, hollow) => {
     const row = Math.floor(i++ / WIDE);
     if (row > lip + 0.6) return INKY;
     const rim = opening(f, r, u);
@@ -296,4 +306,4 @@ export const maskPaint = (color: string, trim: string, third: string, team: stri
     }
     return mix(art({ f, side, r, u, rim }, { base, other, thin }), INKY, Math.min(0.32, hollow * 1.2));
   }, WIDE);
-});
+}
