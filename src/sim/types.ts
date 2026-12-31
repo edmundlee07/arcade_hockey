@@ -50,6 +50,17 @@ export interface Skater {
   /** Used by computer players: which lane they like, and a held shot. */
   lane: number;
   hold: number;
+  /** How often this player fumbles a hard pass, and how far off their own passes go, in radians. 0 for a person's team. */
+  fumble: number;
+  wild: number;
+  /** For computer players: who they last saw with the puck (a side, or -1), and seconds until they notice that has changed. */
+  saw: number;
+  late: number;
+  /** Seconds of gliding past somebody they have just tried to hit, and missed. */
+  lost: number;
+  /** Seconds they stay angry, and at whom. */
+  mad: number;
+  foe: number;
   prevB1: boolean;
   prevB2: boolean;
 }
@@ -75,6 +86,8 @@ export interface Goalie {
   steer: number | null;
   /** Seconds left of a dive. Below zero is to the left. */
   dive: number;
+  /** Off to the bench, so that a team that is losing gets another skater. */
+  gone: boolean;
 }
 
 export interface Puck {
@@ -95,6 +108,8 @@ export interface Puck {
   shot: boolean;
   /** True once the latest shot has been stopped by a goalie, so it isn't counted twice. */
   stopped: boolean;
+  /** How far from the net the latest shot was taken, or 0 once somebody has played it. */
+  far: number;
 }
 
 export type EventType =
@@ -115,6 +130,9 @@ export type EventType =
   | 'return'
   | 'steal'
   | 'drop'
+  | 'fumble'
+  | 'slam'
+  | 'pulled'
   | 'horn';
 
 /** Something worth a sound or an effect. The simulation never reads these. */
@@ -129,6 +147,8 @@ export interface GameEvent {
   /** For hits: who threw it and who took it. */
   by?: number;
   on?: number;
+  /** A hit that somebody had been waiting to give back. */
+  payback?: boolean;
 }
 
 export interface World {
@@ -149,7 +169,11 @@ export interface World {
   /** The last skater on each side to have it, or -1. */
   last: [number, number];
   /** Who the latest goal goes to, or -1, and up to two teammates who set it up. */
-  goal: { by: number; assists: number[] };
+  goal: {
+    by: number; assists: number[];
+    /** One the goalie should have had, or one into an empty net. */
+    soft: boolean; empty: boolean;
+  };
   /** Goals by each skater. */
   tally: number[];
   skaters: Skater[];

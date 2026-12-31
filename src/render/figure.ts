@@ -57,7 +57,7 @@ export class Figures {
       this.gaits[gait] = Array.from({ length: n }, (_, i) => add(() => drawSkater(s, (i / n) * 6, gait), true));
     }
     for (let pose = Pose.Glide; pose <= Pose.Hug; pose++) this.skaters[pose] = add(() => drawSkater(s, pose), true);
-    for (let pose = 0; pose <= Save.Beaten; pose++) this.goalies.push(add(() => drawGoalie(s, pose), true));
+    for (let pose = 0; pose <= Save.Slam; pose++) this.goalies.push(add(() => drawGoalie(s, pose), true));
     // Fights are only ever seen up close.
     for (let pose = 0; pose < 6; pose++) this.fighters.push(once(() => drawFighter(s, pose), true, 0.2, true));
     this.bench = add(() => drawBench(s));

@@ -517,7 +517,7 @@ describe('after a goal', () => {
     const w = m.world;
     while (w.phase !== 'play') stepMatch(m, [NO_INPUT, NO_INPUT]);
     w.skaters.forEach((s, i) => Object.assign(s, { x: 120 + i * 45, y: 300 + (i % 2) * 90, vx: 0, vy: 0 }));
-    w.goal = { by: 1, assists: [] };
+    w.goal = { by: 1, assists: [], soft: false, empty: false };
     w.phase = 'goal';
     w.phaseTime = 2;
     w.puck.owner = -1;
@@ -671,11 +671,11 @@ describe('scoring', () => {
       expect(w.shots).toEqual([1, 0]);
       return w.goal;
     };
-    expect(goal(4, 0, 1, 2)).toEqual({ by: 2, assists: [1, 0] });
-    expect(goal(0, 1, 0)).toEqual({ by: 0, assists: [1] });
-    expect(goal(1, 4, 2)).toEqual({ by: 2, assists: [] });
+    expect(goal(4, 0, 1, 2)).toMatchObject({ by: 2, assists: [1, 0] });
+    expect(goal(0, 1, 0)).toMatchObject({ by: 0, assists: [1] });
+    expect(goal(1, 4, 2)).toMatchObject({ by: 2, assists: [] });
     // Put in their own net: it goes to the last attacker, unassisted.
-    expect(goal(1, 2, 4)).toEqual({ by: 2, assists: [] });
+    expect(goal(1, 2, 4)).toMatchObject({ by: 2, assists: [] });
   });
 
   it('counts a shot only when the goalie stops it or it goes in', () => {

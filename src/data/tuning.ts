@@ -182,6 +182,12 @@ export const MATCH = {
   breakTime: 2.6,
 };
 
+/** A computer team one or two goals behind takes its goalie off this late in the last period. */
+export const PULL = { from: 15, until: 5, behind: 2 };
+
+/** Seconds somebody stays angry about a hit, and how often they mind. */
+export const GRUDGE = { lasts: 11, chance: 0.4 };
+
 /** What each strength point above or below 3 is worth. */
 export const STRENGTH = { speed: 0.015, shot: 0.04, hits: 0.07, goalie: 0.19 };
 
@@ -240,9 +246,14 @@ export const LEVELS: Record<Level | 'mate', {
   yourGoalie: number;
   /** Punches a second in a fight. */
   punch: number;
+  /** Seconds to notice that the puck has changed hands. */
+  notice: number;
+  /** Chance of fumbling a hard pass, and how far off passes go, in radians. */
+  fumble: number;
+  wild: number;
 }> = {
-  mate: { speed: 1, pokeRate: 0.8, shootRate: 2.2, passRate: 0.9, oneTimer: 0.4, aim: 0.4, drop: 0.36, longShot: 0.35, goalie: 1, yourGoalie: 1, punch: 4.4 },
-  easy: { speed: 0.7, pokeRate: 0.3, shootRate: 1.5, passRate: 0.4, oneTimer: 0.1, aim: 0.1, drop: 0.5, longShot: 0.9, goalie: 0.42, yourGoalie: 2.3, punch: 3 },
-  normal: { speed: 0.77, pokeRate: 0.45, shootRate: 1.9, passRate: 0.65, oneTimer: 0.2, aim: 0.3, drop: 0.38, longShot: 0.8, goalie: 0.65, yourGoalie: 2.2, punch: 4.2 },
-  hard: { speed: 0.86, pokeRate: 1, shootRate: 2.6, passRate: 1.2, oneTimer: 0.55, aim: 0.5, drop: 0.24, longShot: 0.8, goalie: 0.78, yourGoalie: 2, punch: 5.5 },
+  mate: { speed: 1, pokeRate: 0.8, shootRate: 2.2, passRate: 0.9, oneTimer: 0.4, aim: 0.4, drop: 0.36, longShot: 0.35, goalie: 1, yourGoalie: 1, punch: 4.4, notice: 0.06, fumble: 0, wild: 0 },
+  easy: { speed: 0.7, pokeRate: 0.3, shootRate: 1.5, passRate: 0.4, oneTimer: 0.1, aim: 0.1, drop: 0.5, longShot: 0.9, goalie: 0.54, yourGoalie: 2.3, punch: 3, notice: 0.28, fumble: 0.13, wild: 0.2 },
+  normal: { speed: 0.785, pokeRate: 0.45, shootRate: 1.9, passRate: 0.65, oneTimer: 0.2, aim: 0.3, drop: 0.38, longShot: 0.8, goalie: 0.89, yourGoalie: 2.2, punch: 4.2, notice: 0.13, fumble: 0.09, wild: 0.14 },
+  hard: { speed: 0.875, pokeRate: 1, shootRate: 2.6, passRate: 1.2, oneTimer: 0.55, aim: 0.5, drop: 0.24, longShot: 0.8, goalie: 1.05, yourGoalie: 2, punch: 5.5, notice: 0.07, fumble: 0.05, wild: 0.08 },
 };

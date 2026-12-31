@@ -39,6 +39,8 @@ export class Replay {
   /** The latest steps, going round and round. */
   private readonly film: Float32Array[] = [];
   private count = 0;
+  /** How many skaters are in it. */
+  private cast = 0;
   /** Which step the goal was, or -1. */
   private goal = -1;
   private shown = false;
@@ -58,6 +60,9 @@ export class Replay {
       this.side = w.puck.y < CENTER_Y ? 0 : 1;
       this.scorer = w.goal.by;
     }
+    // Somebody has come on or gone off: the film so far has too few people in it.
+    if (this.cast !== w.skaters.length && this.goal < 0) this.count = 0;
+    this.cast = w.skaters.length;
     const size = w.skaters.length * SKATER.length + GOALIE.length * 2 + PUCK.length + 1;
     let f = this.film[this.count % LENGTH];
     if (f?.length !== size) f = this.film[this.count % LENGTH] = new Float32Array(size);

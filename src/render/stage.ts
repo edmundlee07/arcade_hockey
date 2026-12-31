@@ -13,7 +13,7 @@ import type { Outdoors } from './outdoors';
 import type { Camera } from './camera';
 import { CLOTH_TOP, FACE_TOP, Figures, M, MATERIALS, palettesOf, SEAT } from './figure';
 import type { Frame, Shape } from './figure';
-import { ATLAS, CELL, CLOTH, FACE, Mood, paintOutfits, rowOf, STAFF_ROW } from './outfit';
+import { ATLAS, CELL, CLOTH, FACE, Mood, paintOutfits, paintRelief, rowOf, STAFF_ROW } from './outfit';
 
 /**
  * The rink and players, drawn by the graphics card with no 3D library.
@@ -817,7 +817,9 @@ export class Stage {
     this.wanted = place;
     if (!this.works) return;
     this.palettes = palettesOf(kits);
-    this.picture(paintOutfits(kits), this.pictures.outfits);
+    this.outfits = paintOutfits(kits);
+    this.relieved = -1;
+    this.picture(this.outfits, this.pictures.outfits);
     if (place !== 'arena') {
       this.ahead = null;
       this.chores = this.outside[place] ? null : this.goOutside(place);
@@ -935,6 +937,17 @@ export class Stage {
       this.add(this.figures.seated, 2, 2 + team, RINK.width + 33, CENTER_Y + (team ? -7 : 7), 0, Math.PI, { onIce: false });
       this.add(this.figures.standing, 2, 3 - team, RINK.width + 26, CENTER_Y + (team ? -62 : 62), 0, Math.PI, { onIce: false });
     }
+  }
+
+  private outfits!: HTMLCanvasElement;
+  private relieved: 0 | 1 | -1 = -1;
+  /** The side with an extra skater instead of its goalie, or -1. They need a sweater. */
+  relieve(side: 0 | 1 | -1): void {
+    if (side === this.relieved || !this.works) return;
+    if (this.relieved >= 0) paintRelief(this.outfits, this.kits[this.relieved as 0 | 1], this.relieved as 0 | 1, false);
+    if (side >= 0) paintRelief(this.outfits, this.kits[side as 0 | 1], side as 0 | 1, true);
+    this.relieved = side;
+    this.picture(this.outfits, this.pictures.outfits);
   }
 
   /** Everybody who came to watch outside, and whatever is in the air. */

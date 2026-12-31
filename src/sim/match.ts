@@ -1,14 +1,16 @@
 import { thinkAll } from '../ai/players';
-import { kitOf } from '../data/teams';
+import { ROLES, STYLES } from '../data/styles';
+import type { Style } from '../data/styles';
+import { kitOf, slotOf } from '../data/teams';
 import type { TeamId } from '../data/teams';
-import { bulk, FIGHT, LEVELS, MATCH, RINK, SKATER, STEP, STRENGTH } from '../data/tuning';
+import { bulk, FIGHT, GOAL_PAUSE, GRUDGE, LEVELS, MATCH, PULL, RINK, SKATER, STEP, STRENGTH } from '../data/tuning';
 import type { Level } from '../data/tuning';
-import { CENTER_X, CENTER_Y } from './rink';
+import { CENTER_X, CENTER_Y, clamp } from './rink';
 import { stepDuel } from './shootout';
 import type { Duel } from './shootout';
 import { NO_INPUT } from './types';
-import type { Input, Side, World } from './types';
-import { active, createWorld, emit, random, resetPositions, step, touch } from './world';
+import type { Input, Side, Skater, World } from './types';
+import { active, benchY, createWorld, emit, makeSkater, random, resetPositions, step, touch } from './world';
 
 export interface Fight {
   /** The fighters, one from each side, and who is ahead: -1 (side 0) to 1 (side 1). */
@@ -54,6 +56,9 @@ export interface Match {
   brewing: { wait: number; who: [number, number] } | null;
   /** Set for a shootout. */
   duel: Duel | null;
+  /** How each side plays, and the one with an extra skater instead of a goalie, or -1. */
+  styles: readonly [Style, Style];
+  empty: Side | -1;
 }
 
 const SIDES = [0, 1] as const;
@@ -73,17 +78,23 @@ export function createMatch(
     world, period: 1, clock: MATCH.periodTime, people, levels, teams,
     control: [-1, -1], early: [0, 0], react: [0, 0], oneTimers: [0, 0], hits: [0, 0],
     centre: [0, 3], fight: null, fightsLeft: FIGHT.perPeriod, brewing: null, duel: null,
+    styles: [STYLES[teams[0]], STYLES[teams[1]]], empty: -1,
     inputs: world.skaters.map(() => ({ x: 0, y: 0, b1: false, b2: false })),
   };
   for (const s of world.skaters) s.speed = people[s.side] ? 1 : LEVELS[levels[s.side]].speed;
   for (const g of world.goalies) g.quick = people[g.side] ? (people[0] && people[1] ? 1 : LEVELS[level].yourGoalie) : LEVELS[levels[g.side]].goalie;
   const bonus = (points: number, each: number) => 1 + (points - 3) * each;
-  for (const s of world.skaters) {
+  world.skaters.forEach((s, i) => {
     const team = kitOf(teams[s.side]);
+    const [role, level] = [ROLES[slotOf(i)]!, LEVELS[levels[s.side]]];
     s.speed *= bonus(team.speed, STRENGTH.speed);
-    s.shot = bonus(team.shot, STRENGTH.shot);
-    s.might = bonus(team.hits, STRENGTH.hits);
-  }
+    s.shot = bonus(team.shot, STRENGTH.shot) * role.shot;
+    s.might = bonus(team.hits, STRENGTH.hits) * role.might;
+    // A team that passes all night is good at it.
+    const hands = role.hands / Math.max(1, m.styles[s.side].pass);
+    s.fumble = level.fumble * hands;
+    s.wild = level.wild * hands;
+  });
   for (const g of world.goalies) g.quick *= bonus(kitOf(teams[g.side]).goalie, STRENGTH.goalie);
   lineUp(m, MATCH.opening);
   return m;
@@ -93,6 +104,9 @@ export const isOvertime = (m: Match): boolean => m.period > MATCH.periods;
 
 function lineUp(m: Match, wait: number = MATCH.lineup): void {
   const w = m.world;
+  // The goalie comes back for a face-off, and the extra skater sits down.
+  m.empty = -1;
+  w.skaters.length = m.inputs.length = w.tally.length = Math.min(6, w.skaters.length);
   resetPositions(w);
   m.brewing = null;
   for (const side of SIDES) {
@@ -209,7 +223,7 @@ function faceoff(m: Match, players: readonly [Input, Input]): void {
 function play(m: Match, players: readonly [Input, Input]): void {
   const w = m.world;
   chooseControl(m, players);
-  thinkAll(w, m.control, m.levels, m.inputs);
+  thinkAll(w, m.control, m.levels, m.inputs, m.styles, [stakes(m, 0), stakes(m, 1)]);
   for (const side of SIDES) {
     const i = m.control[side];
     if (i < 0) continue;
@@ -233,6 +247,7 @@ function play(m: Match, players: readonly [Input, Input]): void {
   if (ready >= 0 && w.puck.shot) m.oneTimers[ready as Side]++;
 
   if (w.phase === 'goal') {
+    sulk(w);
     if (w.phaseTime <= 0) {
       if (isOvertime(m)) finish(m);
       else if (m.clock <= 0) endPeriod(m);
@@ -242,12 +257,74 @@ function play(m: Match, players: readonly [Input, Input]): void {
   }
   stirUp(m);
   if (w.phase !== 'play') return;
+  pull(m);
   m.clock += isOvertime(m) ? STEP : -STEP;
   // As in real hockey, the whole puck has to be in before the horn.
   if (!isOvertime(m) && m.clock <= 0) {
     m.clock = 0;
     endPeriod(m);
   }
+}
+
+/** How much a side needs a goal, from 1, or needs there not to be one, to -1. It only starts to matter late on. */
+function stakes(m: Match, side: Side): number {
+  if (m.people[side] || m.period !== MATCH.periods) return 0;
+  const lead = m.world.score[side] - m.world.score[side === 0 ? 1 : 0];
+  return -Math.sign(lead) * clamp(1.25 - m.clock / 40, 0, 1);
+}
+
+/** A computer team that is running out of time swaps its goalie for another skater. */
+function pull(m: Match): void {
+  const w = m.world;
+  if (m.empty >= 0) {
+    const g = w.goalies[m.empty as Side];
+    if (g.x > 0 || w.skaters.length > 6 || w.phase !== 'play') return;
+    // Over the boards as the goalie sits down.
+    const s: Skater = makeSkater(g.side);
+    const like = w.skaters[g.side * 3]!;
+    Object.assign(s, {
+      x: RINK.boards + SKATER.radius + 4, y: benchY(g.side), vx: 120, facing: 0,
+      speed: like.speed, shot: like.shot, might: like.might, fumble: like.fumble, wild: like.wild,
+    });
+    w.skaters.push(s);
+    w.tally.push(0);
+    m.inputs.push({ ...NO_INPUT });
+    return;
+  }
+  if (w.phase !== 'play' || m.period !== MATCH.periods || m.clock > PULL.from || m.clock < PULL.until || m.brewing) return;
+  const { owner, y } = w.puck;
+  const side = w.skaters[owner]?.side;
+  if (side === undefined || m.people[side] || w.skaters.some((s) => s.out > 0)) return;
+  const down = w.score[side === 0 ? 1 : 0] - w.score[side];
+  // Only with the puck, and once it is well clear of their own net.
+  if (down < 1 || down > PULL.behind || (side === 0 ? y > CENTER_Y : y < CENTER_Y)) return;
+  m.empty = side;
+  w.goalies[side].gone = true;
+  emit(w, 'pulled', w.goalies[side].x, w.goalies[side].y, 1, side);
+}
+
+/** A goalie who should have had it takes it out on the ice, twice. */
+const SLAMS = [GOAL_PAUSE - 0.62, GOAL_PAUSE - 1.12];
+function sulk(w: World): void {
+  if (!w.goal.soft) return;
+  const g = w.goalies[w.puck.y < CENTER_Y ? 1 : 0];
+  for (const at of SLAMS) if (w.phaseTime <= at && w.phaseTime > at - STEP) emit(w, 'slam', g.x, g.y, 0.8, g.side);
+}
+
+/** Whoever was hit remembers it, or the tough guy does it for them. */
+function grudge(m: Match, by: number, on: number): boolean {
+  const w = m.world;
+  const hitter = w.skaters[by]!;
+  if (hitter.mad > 0 && hitter.foe === on) {
+    hitter.mad = 0;
+    return true;
+  }
+  const { side } = w.skaters[on]!;
+  if (m.people[side] || w.skaters.some((s) => s.side === side && s.mad > 0) || random(w) > GRUDGE.chance) return false;
+  const tough = side * 3 + 2;
+  const who = on !== tough && w.skaters[tough]!.out <= 0 && random(w) < 0.5 ? tough : on;
+  Object.assign(w.skaters[who]!, { mad: GRUDGE.lasts, foe: by });
+  return false;
 }
 
 /** After a goal, computer teammates skate over to the scorer, and everyone else stops playing. */
@@ -275,8 +352,9 @@ function stirUp(m: Match): void {
     if (e.type !== 'hit' || e.by === undefined || e.on === undefined) continue;
     const by = w.skaters[e.by]!;
     m.hits[by.side]++;
+    e.payback = grudge(m, e.by, e.on);
     const even = w.skaters.every((s) => s.out <= 0);
-    if (m.brewing || m.fightsLeft <= 0 || !even || m.clock < 4 || isOvertime(m)) continue;
+    if (m.brewing || m.fightsLeft <= 0 || !even || m.empty >= 0 || m.clock < 4 || isOvertime(m)) continue;
     if (random(w) < FIGHT.chance) {
       m.brewing = { wait: FIGHT.delay, who: by.side === 0 ? [e.by, e.on] : [e.on, e.by] };
     }

@@ -1,4 +1,4 @@
-import { numberOf, plate } from '../data/teams';
+import { numberOf, plate, shirtOf } from '../data/teams';
 import type { Kit } from '../data/teams';
 import { logo } from './logo';
 import { rgb } from './palette';
@@ -216,6 +216,8 @@ function front(g: G, kit: Kit, who: number): void {
   if (who === 0) stitched(g, 'C', 50, 9, 1, bright(kit.jersey) > 150 ? '#101018' : '#ffffff', '');
 }
 
+const worn = (kit: Kit, who: number): string => (kit.players[who] === kit.spare ? shirtOf(kit, 6) : numberOf(kit, who));
+
 function back(g: G, kit: Kit, who: number): void {
   cloth(g, kit, false);
   creases(g, true);
@@ -226,7 +228,7 @@ function back(g: G, kit: Kit, who: number): void {
   boxOn(g)(32 - wide / 2, 10, wide, 11, kit.jersey);
   drawText(g, name, 32, 12, ink, { align: 0.5 });
   boxOn(g)(14, 20, 36, 24, kit.jersey);
-  stitched(g, numberOf(kit, who), 32.5, 22, 3, ink, edge);
+  stitched(g, worn(kit, who), 32.5, 22, 3, ink, edge);
 }
 
 /** Number and edge colours that show up on this sweater. */
@@ -246,7 +248,7 @@ function simpleFront(g: G, kit: Kit): void {
 }
 function simpleBack(g: G, kit: Kit, who: number): void {
   cloth(g, kit, true, true);
-  drawText(g, numberOf(kit, who), 34, 14, bright(kit.jersey) > 128 ? '#101018' : '#ffffff', { size: 4, align: 0.5 });
+  drawText(g, worn(kit, who), 34, 14, bright(kit.jersey) > 128 ? '#101018' : '#ffffff', { size: 4, align: 0.5 });
 }
 
 /** A quarter of a cell each: calm, shouting, gritted teeth, and hurt. */
@@ -436,33 +438,46 @@ function simpleFace(g: G, look: Look, mood: number): void {
   box(12, 22, 8, 4, mood ? '#601820' : blend(look.skin, '#802020', 0.6));
 }
 
+const painter = (g: G) => (col: number, row: number, wide: number, paint: () => void): void => {
+  g.save();
+  g.beginPath();
+  g.rect(col * CELL, row * CELL, wide, wide);
+  g.clip();
+  g.translate(col * CELL, row * CELL);
+  paint();
+  g.restore();
+};
+
+/** One player's front, back and faces, for up close and for far away. */
+function paintPerson(g: G, kit: Kit, side: number, who: number, masked: boolean): void {
+  const at = painter(g);
+  const top = side * ROWS;
+  at(who, top, CELL, () => front(g, kit, who));
+  at(who + 4, top, CELL, () => back(g, kit, who));
+  at(who, top + 1, CELL, () => simpleFront(g, kit));
+  at(who + 4, top + 1, CELL, () => simpleBack(g, kit, who));
+  const look = lookOf(kit, who);
+  for (let mood = 0; mood < 4; mood++) {
+    const [col, row] = [(mood % 2) / 2, (mood >> 1) / 2];
+    at(who + col, top + 2 + row, SMALL, () => (masked ? mask(g, kit, look) : face(g, look, mood)));
+    at(who + 4 + col, top + 2 + row, SMALL, () => (masked ? mask(g, kit, look) : simpleFace(g, look, mood)));
+  }
+}
+
+/** Puts whoever comes on for the goalie in the goalie's place in the picture, or puts the goalie back. */
+export function paintRelief(canvas: HTMLCanvasElement, kit: Kit, side: 0 | 1, on: boolean): void {
+  const g = canvas.getContext('2d')!;
+  const [a, b, c] = kit.players;
+  paintPerson(g, on ? { ...kit, players: [a, b, c, kit.spare] } : kit, side, 3, !on);
+}
+
 /** Everything both teams wear, on one picture. */
 export function paintOutfits(kits: readonly [Kit, Kit]): HTMLCanvasElement {
   const [canvas, g] = makeCanvas(ATLAS, ATLAS);
   g.imageSmoothingEnabled = false;
-  const at = (col: number, row: number, wide: number, paint: () => void) => {
-    g.save();
-    g.beginPath();
-    g.rect(col * CELL, row * CELL, wide, wide);
-    g.clip();
-    g.translate(col * CELL, row * CELL);
-    paint();
-    g.restore();
-  };
+  const at = painter(g);
   kits.forEach((kit, side) => {
-    const top = side * ROWS;
-    for (let who = 0; who < 4; who++) {
-      at(who, top, CELL, () => front(g, kit, who));
-      at(who + 4, top, CELL, () => back(g, kit, who));
-      at(who, top + 1, CELL, () => simpleFront(g, kit));
-      at(who + 4, top + 1, CELL, () => simpleBack(g, kit, who));
-      const look = lookOf(kit, who);
-      for (let mood = 0; mood < 4; mood++) {
-        const [col, row] = [(mood % 2) / 2, (mood >> 1) / 2];
-        at(who + col, top + 2 + row, SMALL, () => (who === 3 ? mask(g, kit, look) : face(g, look, mood)));
-        at(who + 4 + col, top + 2 + row, SMALL, () => (who === 3 ? mask(g, kit, look) : simpleFace(g, look, mood)));
-      }
-    }
+    for (let who = 0; who < 4; who++) paintPerson(g, kit, side, who, who === 3);
   });
   STAFF.forEach((person, who) => {
     for (let mood = 0; mood < 4; mood++) at(who + (mood % 2) / 2, STAFF_ROW + (mood >> 1) / 2, SMALL, () => face(g, person.look, Mood.Calm));

@@ -14,7 +14,7 @@ export const Gait = { Both: 0, Free: 1, Left: 2, Right: 3, Back: 4 } as const;
 export const Brawl = { Guard: 0, Left: 1, Right: 2, Hurt: 3, Beaten: 4, Win: 5 } as const;
 /** Winners with empty hands: at ease, holding the cup in front, holding it up, or with both arms in the air. */
 export const Glory = { Easy: 0, Hold: 1, Lift: 2, Joy: 3 } as const;
-export const Save = { Ready: 0, Shuffle: 1, Butterfly: 2, Left: 3, Right: 4, Hold: 5, Tall: 6, Beaten: 7 } as const;
+export const Save = { Ready: 0, Shuffle: 1, Butterfly: 2, Left: 3, Right: 4, Hold: 5, Tall: 6, Beaten: 7, Raise: 8, Slam: 9 } as const;
 
 /** `Sweater` and `Face` are painted from a picture, and `Visor` is see-through. The rest are plain colours. */
 export enum M { None, Jersey, Trim, Pants, Helmet, Skin, Glove, Wood, Skate, Steel, Pad, Tape, Hair, Sweater, Face, Third, White, Visor, Silver, Gold }
@@ -822,14 +822,15 @@ function blocker(s: Mold, hand: P3): void {
 
 export function drawGoalie(s: Mold, pose: number): void {
   const down = pose === Save.Butterfly ? 6 : pose === Save.Left || pose === Save.Right ? 4 : pose === Save.Hold || pose === Save.Beaten ? 5 : 0;
-  const [tall, sad] = [pose === Save.Tall, pose === Save.Beaten];
+  const [raised, slam] = [pose === Save.Raise, pose === Save.Slam];
+  const [tall, sad] = [pose === Save.Tall || raised, pose === Save.Beaten];
   const reach = pose === Save.Left ? -1 : pose === Save.Right ? 1 : 0;
   const step = pose === Save.Shuffle ? 1.5 : 0;
   const shift = reach * 3;
   // Out of the crouch while the puck is far away, and head down after a goal.
   const hip: P3 = tall ? [-2.4, 0, 18.4] : [-3.6, shift * 0.5, 16.8 - down];
-  const chest: P3 = tall ? [2.4, 0, 27.4] : sad ? [4.6, 0, 19.4] : [3.4, shift, 25.4 - down];
-  const head: P3 = tall ? [4.8, 0, 35] : sad ? [10, 0, 24.6] : [7, shift * 1.1, 32.4 - down];
+  const chest: P3 = tall ? [2.4, 0, 27.4] : sad ? [4.6, 0, 19.4] : slam ? [5.4, 0, 24] : [3.4, shift, 25.4 - down];
+  const head: P3 = tall ? [4.8, 0, 35] : sad ? [10, 0, 24.6] : slam ? [10.4, 0, 29.6] : [7, shift * 1.1, 32.4 - down];
 
   for (const side of [-1, 1]) {
     // Crouched with the knees in, or down with the pads flat along the ice.
@@ -869,8 +870,9 @@ export function drawGoalie(s: Mold, pose: number): void {
   // Catching glove on one hand, blocker and stick on the other. The hand that
   // holds the stick stays at one height, so the blade is always flat on the ice.
   const mitt: P3 = pose === Save.Left ? [7, -18, 17] : pose === Save.Hold ? [10, -1.5, 13] : sad ? [10, -10.5, 8] : tall ? [7.6, -12, 17] : [9, -12.5, 18 - down * 0.45];
-  const block: P3 = pose === Save.Right ? [7, 16.5, 16] : pose === Save.Hold ? [8.5, 8.5, 14] : tall ? [7, 11, 14] : [9, 11.5, 14];
-  const dir = unit([0.22, -0.5, -0.95]);
+  // Over the shoulder, and then flat out onto the ice.
+  const block: P3 = raised ? [3, 11.5, 37] : slam ? [13.5, 6, 11] : pose === Save.Right ? [7, 16.5, 16] : pose === Save.Hold ? [8.5, 8.5, 14] : tall ? [7, 11, 14] : [9, 11.5, 14];
+  const dir = raised ? unit([-0.75, 0.25, 0.7]) : slam ? unit([0.8, -0.3, -0.62]) : unit([0.22, -0.5, -0.95]);
   const heel = along(block, [dir, 15]);
   const catching = joint(left, mitt, ARM, ARM, [-0.4, -1, -0.5]);
   const blocking = joint(right, block, ARM, ARM, [-0.6, 1, -0.4]);

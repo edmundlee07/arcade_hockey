@@ -59,6 +59,23 @@ Every team has 12 points to spend, so pick the style you like.
 | New York Pigeons | 4 | 4 | 2 | 2 |
 | Toronto Beavers | 3 | 3 | 3 | 3 |
 
+They play differently too, whoever is in charge of them:
+
+| Team | How they play |
+|---|---|
+| Boston | Hits anything that moves |
+| Chicago | Always has somebody up the ice for a long pass |
+| Detroit | Sends a second player after the puck |
+| Montreal | Sits back and waits for a mistake |
+| New York | Shoots from anywhere |
+| Toronto | Looks for one more pass |
+
+- Every team's centre is a passer, the left wing a shooter and the right wing a tough guy.
+- Computer teams fumble hard passes, miss checks and take a moment to react. Your own teammates don't fumble.
+- Flatten somebody and they, or their tough guy, may come looking for you. A red tag shows who.
+- Late in the last period a team that is behind takes risks, and one that is ahead sits on it. One or two
+  goals down, the computer swaps its goalie for a fourth skater.
+
 The cities are real; the nicknames, badges and players are invented. If two teams'
 colours are too alike, the visitors wear white.
 

@@ -22,9 +22,10 @@ const FELT = [[0.12, 0.12, 0.16], [0.36, 0.24, 0.16], [0.5, 0.1, 0.14], [0.16, 0
 const WORDS = {
   hit: ['BAM!', 'CRUNCH!', 'WHAM!', 'BOOM!', 'SMASH!', 'KAPOW!'],
   post: ['CLANG!', 'PING!'],
-  save: ['DENIED!', 'ROBBED!', 'NO WAY!'],
+  save: ['ROBBED!', 'NOPE!', 'GLOVE!'],
   steal: ['STOLEN!', 'YOINK!'],
   timer: ['ONE-TIMER!'],
+  payback: ['PAYBACK!', 'EVEN!'],
   punch: ['POW!', 'BIFF!', 'SOCK!'],
 } as const;
 type Word = keyof typeof WORDS;

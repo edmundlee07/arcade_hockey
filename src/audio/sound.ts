@@ -515,6 +515,18 @@ export class Sound {
         this.tone('sine', 210, 60, 0.09, 0.45);
         if (Math.random() < 0.4) this.sample('oof', 0.4, { at: 0.03, rate: 1.1 });
         break;
+      case 'slam':
+        // A goalie's stick, flat on the ice.
+        this.sample('clatter', 1.1 * near, { wet: 0.4, rate: 0.85 });
+        this.sample('tap', 1.4 * near, { wet: 0.3, rate: 0.7 });
+        break;
+      case 'fumble':
+        this.sample('tick', 0.8 * near, { rate: 0.7 });
+        this.sample('tap', 0.4 * near, { at: 0.04 });
+        break;
+      case 'pulled':
+        this.react('ooh', 0.55);
+        break;
       case 'gloves':
         this.side = 0;
         // A boxing bell, twice.

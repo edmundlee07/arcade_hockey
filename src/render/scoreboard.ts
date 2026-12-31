@@ -1,3 +1,4 @@
+import { ROLES } from '../data/styles';
 import { plate } from '../data/teams';
 import type { Kit } from '../data/teams';
 import type { Side } from '../sim/types';
@@ -249,7 +250,8 @@ export function lineup(g: G, { x, y, w, h }: Rect, kit: Kit, numbers: readonly s
     const label = `${numbers[i]} ${name}`;
     const size = wide && textWidth(label, 2) < each - 8 ? 2 : 1;
     const left = Math.round(x + head + each * i + (each - textWidth(label, size)) / 2);
-    const at = y + Math.round((h - size * 7) / 2);
+    const at = y + Math.round((h - size * 7 - 10) / 2);
+    drawText(g, i < 3 ? ROLES[i]!.name : 'GOALIE', left + 18 * size, at + size * 7 + 3, i === out ? '#505868' : '#98a4bc');
     drawText(g, numbers[i]!, left, at, i === out ? '#707890' : GOLD, { size });
     drawText(g, name, left + 18 * size, at, i === out ? '#707890' : WHITE, { size });
     if (i) fill(g, x + head + each * i, y + 4, 1, h - 8, '#50586c');

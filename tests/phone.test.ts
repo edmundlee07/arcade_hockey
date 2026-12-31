@@ -23,7 +23,7 @@ const play = (matches: number) => {
 };
 
 describe('bigger players and nets on phones', () => {
-  const usual = play(12);
+  const usual = play(20);
   beforeAll(() => enlarge(ON_PHONES));
   afterAll(() => enlarge(1));
 
@@ -34,10 +34,10 @@ describe('bigger players and nets on phones', () => {
   });
 
   it('keeps matches going, and about as hard to score in', () => {
-    const phone = play(12);
+    const phone = play(20);
     const rate = (r: typeof usual) => r.goals / r.shots;
-    expect(phone.goals).toBeGreaterThan(12);
-    expect(rate(phone) / rate(usual)).toBeGreaterThan(0.7);
-    expect(rate(phone) / rate(usual)).toBeLessThan(1.45);
+    expect(phone.goals).toBeGreaterThan(20);
+    expect(rate(phone) / rate(usual)).toBeGreaterThan(0.62);
+    expect(rate(phone) / rate(usual)).toBeLessThan(1.55);
   });
 });

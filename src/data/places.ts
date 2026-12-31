@@ -12,7 +12,7 @@ export const PLACES: Record<Place, {
   /** How lively the boards are, and how unevenly the puck comes off them, in radians. */
   boards: { bounce: number; rough: number };
 }> = {
-  arena: { name: 'ARENA', at: '', about: ['BRIGHT LIGHTS, BIG CROWD', 'FAST, TRUE BOARDS'], boards: { bounce: PUCK.boardBounce, rough: 0 } },
-  pond: { name: 'POND', at: 'LOON LAKE', about: ['FRESH AIR, FALLING SNOW', 'SNOWBANKS STOP THE PUCK'], boards: { bounce: 0.3, rough: 0.2 } },
-  backyard: { name: 'BACKYARD', at: 'THE BACK YARD', about: ['STRING LIGHTS, HOT COCOA', 'BOARDS BOUNCE FUNNY'], boards: { bounce: 0.7, rough: 0.6 } },
+  arena: { name: 'ARENA', at: '', about: ['SOLD OUT.', 'PARKING WAS $40.'], boards: { bounce: PUCK.boardBounce, rough: 0 } },
+  pond: { name: 'POND', at: 'LOON LAKE', about: ['YOU LOSE IT IN THE SNOW,', 'YOU DIG IT OUT.'], boards: { bounce: 0.3, rough: 0.2 } },
+  backyard: { name: 'BACKYARD', at: 'THE BACK YARD', about: ['DAD BUILT THE BOARDS.', "THEY'RE NOT STRAIGHT."], boards: { bounce: 0.7, rough: 0.6 } },
 };

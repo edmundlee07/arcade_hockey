@@ -376,6 +376,11 @@ computer players need no changes, and there is only one game to balance.
    of a match without touching the keyboard.*
 7. **Opening reel** *(Built)*. Add the cup, the shootout and both new places to it.
 
+8. **More human** *(Built)*. Drier, more particular wording (all in `src/data/words.ts`), six playing styles and
+   three kinds of player (`src/data/styles.ts`), and computer players who make mistakes, read the score, hold
+   grudges and get annoyed. Wins for a stand-in player came out where they were before: about 96, 84 and 46 in 100
+   on easy, normal and hard.
+
 The cup is our own design with our own name. The Stanley Cup's name and shape
 belong to the NHL, and this will be public.
 
