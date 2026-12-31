@@ -4,7 +4,7 @@ import type { Side, World } from './sim/types';
 
 /** What the picture needs to know about each player. The rest isn't kept. */
 const SKATER = ['x', 'y', 'vx', 'vy', 'facing', 'burst', 'charge', 'poke', 'swing', 'ready', 'down', 'out'] as const;
-const GOALIE = ['x', 'y', 'vx', 'holding', 'saving'] as const;
+const GOALIE = ['x', 'y', 'vx', 'holding', 'saving', 'dive'] as const;
 const PUCK = ['x', 'y', 'z', 'vx', 'vy', 'owner', 'passTo'] as const;
 /** These glide between steps. Everything else jumps, like the pose it belongs to. */
 const SMOOTH = new Set<string>(['x', 'y', 'z', 'vx', 'vy']);

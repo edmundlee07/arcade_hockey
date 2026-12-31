@@ -20,7 +20,7 @@ hidden behind an option.
 | Camera | Automatic: a television view from high behind the net, looking straight up the ice; moves in for fights, and shows goals and face-offs in a small framed picture |
 | Contact | Big hits and fights, no penalties |
 | Match | Three 1-minute periods, sudden-death overtime |
-| Modes | Cup Final (one game for the cup, with a ceremony) and quick match. More are planned below |
+| Modes | Cup Final (one game for the cup, with a ceremony), quick match and shootout. More places are planned below |
 | Teams | 6 invented teams in the Original Six cities |
 | Fight result | Loser sits out 10 seconds, winner plays 3 on 2 |
 | Goalie | Automatic |
@@ -360,7 +360,7 @@ computer players need no changes, and there is only one game to balance.
    such as 2026-27. The season comes from today's date. If the computer wins, a
    short scene of them with the cup, then a rematch. Enter or a tap skips any of
    it.
-3. **Shootout.** Three shots each, then sudden death. You skate in on your
+3. **Shootout** *(Built)*. Three shots each, then sudden death. You skate in on your
    shots and steer the goalie on theirs. *Done when it takes about a minute and
    a newcomer scores in their first one.*
 4. **Pond.** *Done when it is clearly outdoors at a glance and still runs smoothly on

@@ -4,6 +4,8 @@ import type { TeamId } from '../data/teams';
 import { FIGHT, LEVELS, MATCH, RINK, SKATER, STEP, STRENGTH } from '../data/tuning';
 import type { Level } from '../data/tuning';
 import { CENTER_X, CENTER_Y } from './rink';
+import { stepDuel } from './shootout';
+import type { Duel } from './shootout';
 import { NO_INPUT } from './types';
 import type { Input, Side, World } from './types';
 import { active, createWorld, emit, random, resetPositions, step, touch } from './world';
@@ -50,6 +52,8 @@ export interface Match {
   fightsLeft: number;
   /** A big hit that is about to turn into a fight. */
   brewing: { wait: number; who: [number, number] } | null;
+  /** Set for a shootout. */
+  duel: Duel | null;
 }
 
 const SIDES = [0, 1] as const;
@@ -68,7 +72,7 @@ export function createMatch(
   const m: Match = {
     world, period: 1, clock: MATCH.periodTime, people, levels, teams,
     control: [-1, -1], early: [0, 0], react: [0, 0], oneTimers: [0, 0], hits: [0, 0],
-    centre: [0, 3], fight: null, fightsLeft: FIGHT.perPeriod, brewing: null,
+    centre: [0, 3], fight: null, fightsLeft: FIGHT.perPeriod, brewing: null, duel: null,
     inputs: world.skaters.map(() => ({ x: 0, y: 0, b1: false, b2: false })),
   };
   for (const s of world.skaters) s.speed = people[s.side] ? 1 : LEVELS[levels[s.side]].speed;
@@ -118,6 +122,7 @@ function lineUp(m: Match, wait: number = MATCH.lineup): void {
 /** Advances the match by one step. `players` is one input for each side. */
 export function stepMatch(m: Match, players: readonly [Input, Input]): void {
   const w = m.world;
+  if (m.duel) return stepDuel(m, players);
   switch (w.phase) {
     case 'lineup':
     case 'drop':

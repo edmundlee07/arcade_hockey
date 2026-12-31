@@ -1,4 +1,4 @@
-import { GOAL_PAUSE, GOALIE, NET, PUCK, RINK, SHOT, SKATER, STEP, STICK } from '../data/tuning';
+import { DUEL, GOAL_PAUSE, GOALIE, NET, PUCK, RINK, SHOT, SKATER, STEP, STICK } from '../data/tuning';
 import {
   CENTER_X, CENTER_Y, clamp, collideBoards, collideNet, collideNetBox, crossesGoal, goalLineY,
   outward, touchesMesh,
@@ -24,7 +24,7 @@ function makeSkater(side: Side): Skater {
 }
 
 function makeGoalie(side: Side): Goalie {
-  return { side, x: CENTER_X, y: goalLineY(side) + outward(side) * GOALIE.out, vx: 0, holding: 0, hesitate: 0, misread: 0, quick: 1, sway: 0, swayTo: 0, saving: 0 };
+  return { side, x: CENTER_X, y: goalLineY(side) + outward(side) * GOALIE.out, vx: 0, holding: 0, hesitate: 0, misread: 0, quick: 1, sway: 0, swayTo: 0, saving: 0, steer: null, dive: 0 };
 }
 
 /** `sides` lists which side each skater plays for. */
@@ -35,7 +35,7 @@ export function createWorld(sides: readonly Side[], seed = 1): World {
     skaters: sides.map(makeSkater),
     goalies: [makeGoalie(0), makeGoalie(1)],
     puck: { x: CENTER_X, y: CENTER_Y, vx: 0, vy: 0, z: 0, vz: 0, owner: -1, heldBy: -1, passTo: -1, shot: false, stopped: false },
-    trail: [], seed: seed >>> 0, events: [],
+    trail: [], seed: seed >>> 0, boards: { bounce: PUCK.boardBounce, rough: 0 }, events: [],
   };
   resetPositions(w);
   return w;
@@ -457,6 +457,19 @@ function stepGoalie(w: World, g: Goalie, seen: { x: number; y: number }): void {
     return;
   }
 
+  if (g.steer !== null) {
+    const diving = g.dive !== 0;
+    const pace = diving ? Math.sign(g.dive) * DUEL.leap : g.steer * DUEL.shuffle;
+    const to = clamp(g.x + pace * STEP, CENTER_X - GOALIE.range - 2, CENTER_X + GOALIE.range + 2);
+    // Stretched out for the whole dive, even against the post.
+    g.vx = diving ? pace : (to - g.x) / STEP;
+    g.x = to;
+    g.dive = Math.sign(g.dive) * Math.max(0, Math.abs(g.dive) - STEP);
+    if (Math.abs(g.dive) < 1e-6) g.dive = 0;
+    return;
+  }
+  g.dive = 0;
+
   // Stand on the line between the puck, as last seen, and the middle of the net.
   const dx = seen.x - CENTER_X;
   const dy = Math.max(6, (seen.y - line) * out);
@@ -554,12 +567,18 @@ function slide(w: World): void {
     p.x += p.vx * dt;
     p.y += p.vy * dt;
 
-    if (w.phase === 'play') {
+    if (w.phase === 'play' || w.phase === 'dead') {
       for (const g of w.goalies) {
         if (blockPuck(w, g)) return;
       }
     }
-    const board = collideBoards(p, PUCK.radius, PUCK.boardBounce);
+    const board = collideBoards(p, PUCK.radius, w.boards.bounce);
+    if (board > 60 && w.boards.rough) {
+      // Home-made boards send it off a little crooked.
+      const turn = (random(w) - 0.5) * w.boards.rough;
+      const [cos, sin] = [Math.cos(turn), Math.sin(turn)];
+      [p.vx, p.vy] = [p.vx * cos - p.vy * sin, p.vx * sin + p.vy * cos];
+    }
     if (board > 40) emit(w, 'board', p.x, p.y, board / 500);
     if (board > 0) p.shot = false;
 
@@ -581,7 +600,8 @@ function slide(w: World): void {
 /** Puck against a goalie's pads. Returns true if the goalie now holds it. */
 function blockPuck(w: World, g: Goalie): boolean {
   const p = w.puck;
-  const nx = clamp(p.x, g.x - GOALIE.halfWidth + GOALIE.radius, g.x + GOALIE.halfWidth - GOALIE.radius);
+  const wide = GOALIE.halfWidth - GOALIE.radius + (g.dive ? DUEL.stretch : g.steer !== null ? DUEL.pads : 0);
+  const nx = clamp(p.x, g.x - wide, g.x + wide);
   const dx = p.x - nx;
   const dy = p.y - g.y;
   const d = Math.hypot(dx, dy);

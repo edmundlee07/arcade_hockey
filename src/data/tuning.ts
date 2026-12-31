@@ -175,6 +175,33 @@ export const FIGHT = {
   sitOut: 10,
 };
 
+export const DUEL = {
+  /** Shots each, before it goes to one more each until somebody wins. */
+  shots: 3,
+  /** Seconds to take one. */
+  time: 10,
+  /** Waiting for the whistle, the first time and after that, and looking at a save. */
+  opening: 2.4,
+  wait: 1.5,
+  after: 1.35,
+  /** A steered goalie's shuffle, dive and slow crawl back up, in rink units a second. */
+  shuffle: 105,
+  leap: 185,
+  /** Seconds a dive lasts, and until the next one. */
+  dive: 0.26,
+  getUp: 0.4,
+  /** How much further the pads of a steered goalie reach, and in a dive. */
+  pads: 5,
+  stretch: 9,
+  /** How hard a computer shooter skates in. */
+  pace: 0.8,
+  /** Quickness of a person's goalie while nobody steers, and how much quicker the computer's is than in a match. */
+  idle: 0.35,
+  keen: 1.25,
+  /** How often the computer's goalie guesses right and throws everything at it. */
+  reads: { easy: 0.14, normal: 0.28, hard: 0.42 },
+};
+
 export type Level = 'easy' | 'normal' | 'hard';
 
 /** How good the computer's team is. */

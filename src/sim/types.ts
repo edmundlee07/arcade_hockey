@@ -71,6 +71,10 @@ export interface Goalie {
   swayTo: number;
   /** Seconds left on the save animation. */
   saving: number;
+  /** Which way a person is pushing this goalie, or null if it looks after itself. Only in a shootout. */
+  steer: number | null;
+  /** Seconds left of a dive. Below zero is to the left. */
+  dive: number;
 }
 
 export interface Puck {
@@ -132,8 +136,9 @@ export interface World {
   /**
    * lineup: waiting for the drop. drop: both centres going for it.
    * fight: gloves off, clock stopped. break: between periods. over: final score.
+   * dead: a shootout attempt that didn't go in.
    */
-  phase: 'lineup' | 'drop' | 'play' | 'goal' | 'fight' | 'break' | 'over';
+  phase: 'lineup' | 'drop' | 'play' | 'goal' | 'fight' | 'break' | 'dead' | 'over';
   /** Seconds left in the current phase, where it has a limit. */
   phaseTime: number;
   score: [number, number];
@@ -154,5 +159,7 @@ export interface World {
   trail: { x: number; y: number }[];
   /** State of the random number generator, so a match can be replayed. */
   seed: number;
+  /** How lively the boards are, and how unevenly the puck comes off them. */
+  boards: { bounce: number; rough: number };
   events: GameEvent[];
 }

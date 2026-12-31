@@ -19,12 +19,13 @@ import { Reel } from './reel';
 import { Replay, WIPE } from './replay';
 import { createMatch, isOvertime, passComing, stepMatch } from './sim/match';
 import type { Match } from './sim/match';
+import { duelWinner, startDuel } from './sim/shootout';
 import { CENTER_X, clamp, goalLineY } from './sim/rink';
 import type { Input, World } from './sim/types';
 import { createWorld, step } from './sim/world';
 import { load, save } from './store';
 
-type Mode = 'demo' | 'one' | 'two' | 'cup' | 'practice';
+type Mode = 'demo' | 'one' | 'two' | 'cup' | 'shootout' | 'practice';
 type Side = 0 | 1;
 /** One line of a menu. `step` is set for lines that change with left and right. */
 interface Item { text: string; pick: () => void; step?: (by: -1 | 1) => void }
@@ -142,6 +143,7 @@ function menuItems(): Item[] {
     case 'title': return [
       { text: 'CUP FINAL', pick: () => openTeams('cup') },
       { text: 'QUICK MATCH', pick: () => openTeams('one') },
+      { text: 'SHOOTOUT', pick: () => openTeams('shootout') },
       ...(overlay.touch || !TWO_PLAYERS ? [] : [{ text: '2 PLAYERS', pick: () => openTeams('two') }]),
       { text: 'PRACTICE', pick: () => start('practice') },
       ...changing,
@@ -344,6 +346,7 @@ function start(next: Mode, stay = false, quick = false): void {
   teams = [first, demo ? anyTeam(first) : picks[1]];
   match = next === 'practice' ? null
     : createMatch([!demo, next === 'two'], demo ? 'normal' : level, seed(), demo ? 'normal' : level, teams);
+  if (match && next === 'shootout') startDuel(match);
   world = match ? match.world : createWorld([0], seed());
   learned = [{ puck: false, chase: false }, { puck: false, chase: false }];
   // Everyone sees the controls before a match. Practice has them beside the rink.
@@ -615,6 +618,8 @@ function showAgain(): boolean {
     return replay.playing;
   }
   if (!match || world.phase !== 'goal' || !replay.ready) return false;
+  // A shootout keeps moving. Only the goal that wins it is worth another look.
+  if (match.duel && duelWinner(match.duel) < 0) return false;
   const left = world.phaseTime;
   if (left <= WIPE && left > WIPE - STEP) swipe();
   // The cut comes just as the celebration would have ended.
@@ -649,7 +654,7 @@ function tick(): void {
   keys.endStep();
   touch.endStep();
   renderer.skate(world, match ? match.inputs : practiceInputs);
-  const solo = mode === 'one' || mode === 'cup';
+  const solo = mode !== 'two' && mode !== 'practice';
   for (const e of world.events) {
     const ours = !solo || e.side !== 1;
     renderer.onEvent(e, world, ours);
@@ -673,7 +678,7 @@ function tick(): void {
   if (overlay.screen === 'play') for (const k of sticks.watch(world, STEP)) sound.knock(k);
   if (match) {
     const left = Math.ceil(match.clock);
-    if (world.phase === 'play' && !isOvertime(match) && left < Math.ceil(clock) && left > 0 && left <= 5) sound.count(left);
+    if (world.phase === 'play' && !isOvertime(match) && left < Math.ceil(clock) && left > 0 && left <= (match.duel ? 3 : 5)) sound.count(left);
   }
   teach();
   if (match && world.phase === 'over' && overlay.screen === 'play') {
@@ -690,6 +695,8 @@ function stoppage(before: World['phase']): void {
   if (world.phase === 'lineup') sound.slam();
   if (before === 'drop' && world.phase === 'play') renderer.faceWon(world);
   if (world.phase === 'break') sound.music(REST);
+  // Nerves: no organ until it is all over.
+  else if (match?.duel && world.phase !== 'over') return;
   else if (world.phase === 'lineup' && before !== 'break') sound.music(RIFFS[riff++ % RIFFS.length]!);
   else if (world.phase === 'over') {
     const won = mode === 'two' || world.score[0] > world.score[1];
@@ -713,12 +720,13 @@ function teach(): void {
     const [b1, b2] = [keyLabel(k.b1), keyLabel(k.b2)];
     const has = world.puck.owner === me;
     const passing = passComing(world, side);
+    const alone = !match || !!match.duel;
     let tip: string | null = null;
     if (world.phase === 'play') {
       if (has && input.b2) used.puck = true;
-      if (!has && !passing && match && input.b1) used.chase = true;
-      if (has && !used.puck) tip = overlay.touch ? 'HOLD SHOOT FOR POWER' : match ? `${b2} SHOOT   ${b1} PASS` : `${b2} SHOOT - HOLD FOR POWER`;
-      else if (!has && !passing && match && !used.chase && !overlay.touch) tip = `${b1} SWITCH PLAYER   ${b2} HIT`;
+      if (!has && !passing && !alone && input.b1) used.chase = true;
+      if (has && !used.puck) tip = overlay.touch ? 'HOLD SHOOT FOR POWER' : !alone ? `${b2} SHOOT   ${b1} PASS` : `${b2} SHOOT - HOLD FOR POWER`;
+      else if (!has && !passing && !alone && !used.chase && !overlay.touch) tip = `${b1} SWITCH PLAYER   ${b2} HIT`;
     }
     overlay.hints = overlay.hints.with(side, tip) as [string | null, string | null];
   }

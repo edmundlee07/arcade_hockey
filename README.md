@@ -10,6 +10,8 @@ the odd fight. See [PLAN.md](PLAN.md) for the thinking behind it.
   the boards are dressed for the night, and the winners lift the cup, skate it round and
   hang a banner with the season on it. Enter or a tap skips any of that.
 - **Quick match:** straight to a game.
+- **Shootout:** three shots each, then sudden death. Skate in and beat the goalie, then
+  move your own goalie from side to side and press either button to dive.
 - **Practice:** the ice to yourself.
 
 ## Controls
