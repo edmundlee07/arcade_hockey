@@ -52,5 +52,5 @@ describe('places', () => {
     }
     console.log(place, 'goals per match', (goals / MATCHES).toFixed(1));
     expect(goals).toBeGreaterThan(MATCHES);
-  }, 30000);
+  });
 });

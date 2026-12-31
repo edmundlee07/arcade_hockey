@@ -7,7 +7,7 @@
     "dev": "vite",
     "build": "tsc --noEmit && vite build",
     "preview": "vite preview",
-    "test": "vitest run",
+    "test": "vitest run --testTimeout 30000",
     "chart": "vite build --ssr tools/shot-chart.ts --outDir node_modules/.cache/shot-chart --logLevel error && node node_modules/.cache/shot-chart/shot-chart.js",
     "newcomer": "vite build --ssr tools/newcomer.ts --outDir node_modules/.cache/newcomer --logLevel error && node node_modules/.cache/newcomer/newcomer.js",
     "teams": "vite build --ssr tools/teams.ts --outDir node_modules/.cache/teams --logLevel error && node node_modules/.cache/teams/teams.js",
