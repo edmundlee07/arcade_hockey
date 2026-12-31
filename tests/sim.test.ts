@@ -4,8 +4,9 @@ import { Sticks } from '../src/audio/sticks';
 import { GOALS, notesOf, LOSE, REST, RIFFS, THEME, WIN } from '../src/audio/music';
 import { ACTIONS, canUse, changeKey, keyLabel, PLAYER_KEYS, setKeys } from '../src/input/keyboard';
 import { Touch } from '../src/input/touch';
-import { kitsFor, numberOf, plate, TEAM_IDS, TEAMS, WEARS, wearsFor } from '../src/data/teams';
+import { kitOf, kitsFor, numberOf, plate, TEAM_IDS, TEAMS, WEARS, wearsFor } from '../src/data/teams';
 import { lookOf } from '../src/render/outfit';
+import { HEAD, headOf, helmetMesh } from '../src/render/head';
 import { textWidth } from '../src/render/text';
 import { layoutFor } from '../src/render/layout';
 import { describe, expect, it } from 'vitest';
@@ -637,6 +638,31 @@ describe('skating stance', () => {
     }
   });
 
+  it('sculpts a head with a face on it, the same on both sides', () => {
+    const across = HEAD.across;
+    const middle = (across - 1) / 2;
+    for (const mood of [0, 1, 2, 3]) {
+      const mesh = headOf(lookOf(kitOf('owls'), 1), mood, 'helmet');
+      expect(mesh.every(Number.isFinite)).toBe(true);
+      const profile = Array.from({ length: HEAD.down }, (_, y) => mesh.subarray((y * across + middle) * 6, (y * across + middle) * 6 + 3));
+      /** How far forward the middle of the face is, at a level. */
+      const at = (u: number) => profile.reduce((a, b) => (Math.abs(b[2]! - u) < Math.abs(a[2]! - u) ? b : a))[0]!;
+      // The nose stands out from the brow and the lip, and the brow over the bridge.
+      expect(at(-1.55)).toBeGreaterThan(at(0.5) + 0.4);
+      expect(at(-1.55)).toBeGreaterThan(at(-2.4) + 0.4);
+      for (let y = 0; y < HEAD.down; y++) for (let x = 0; x < middle; x += 5) {
+        const [a, b] = [(y * across + x) * 6, (y * across + across - 1 - x) * 6];
+        expect(mesh[a]).toBeCloseTo(mesh[b]!, 4);
+        expect(mesh[a + 1]).toBeCloseTo(-mesh[b + 1]!, 4);
+      }
+    }
+  });
+
+  it('gives every player in the league a face of their own', () => {
+    const faces = TEAM_IDS.flatMap((id) => [0, 1, 2, 3].map((who) => JSON.stringify(lookOf(kitOf(id), who).face)));
+    expect(new Set(faces).size).toBe(faces.length);
+  });
+
   it('stands up straight on the team cards', () => {
     expect(Math.abs(measure(Pose.Stand).lean)).toBeLessThan(5);
   });
@@ -650,16 +676,24 @@ describe('skating stance', () => {
       const some = parts.filter((p) => of.includes(p[4]));
       return Math.max(...some.map((p) => p[axis] + p[3])) - Math.min(...some.map((p) => p[axis] - p[3]));
     };
-    const tall = Math.max(...parts.filter((p) => p[4] === M.Helmet).map((p) => p[2] + p[3]));
-    const head = span(2, M.Face, M.Helmet);
+    /** How far a mesh goes along one direction, on this player. */
+    const reach = (mesh: Float32Array, axis: 0 | 1 | 2) => {
+      const all = Array.from({ length: mesh.length / 6 }, (_, i) => mesh[i * 6 + axis]!);
+      return [Math.min(...all) * mold.head.size, Math.max(...all) * mold.head.size] as const;
+    };
+    const wide = (mesh: Float32Array) => reach(mesh, 1)[1] - reach(mesh, 1)[0];
+    const face = headOf(lookOf(kitOf('privateers'), 3), 0, 'helmet');
+    const chin = 4.9 * mold.head.size;
+    const tall = mold.head.at[2] + reach(helmetMesh(), 2)[1];
+    const head = reach(helmetMesh(), 2)[1] + chin;
     // Legs make up half of anybody.
     expect((THIGH + SHIN + 5) / tall).toBeGreaterThan(0.5);
     // Six to seven heads tall, shoulders over two heads wide, and a face longer than it is broad.
     expect(tall / head).toBeGreaterThan(6);
     expect(tall / head).toBeLessThan(7);
-    expect(span(1, M.Sweater) / span(1, M.Helmet)).toBeGreaterThan(2);
-    expect(span(1, M.Sweater) / span(1, M.Helmet)).toBeLessThan(3.4);
-    expect(span(2, M.Face) / span(1, M.Face)).toBeGreaterThan(1.3);
+    expect(span(1, M.Sweater) / wide(helmetMesh())).toBeGreaterThan(2);
+    expect(span(1, M.Sweater) / wide(helmetMesh())).toBeLessThan(3.4);
+    expect((chin + 4.45 * mold.head.size) / wide(face)).toBeGreaterThan(1.3);
   });
 
   it('never stretches an arm or a leg to reach the stick or the ice', () => {

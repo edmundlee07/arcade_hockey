@@ -569,11 +569,11 @@ export function drawFolk(s: Mold, way: 'stand' | 'sit' | 'cheer'): void {
   s.limb([0.8, 0, 29.6 + z], [0.8, 0, 30.4 + z], 3, 2.8, M.Trim);
   s.limb([3.3, 1.4, 29 + z], [3.9, 1.8, 23.4 + z], 1.1, 1.2, M.Trim);
   const head: P3 = [1.2, 0, 35 + z];
-  noggin(s, head, false);
-  s.ball(add(head, -0.5, 0, 1.7), 3.55, M.Helmet);
-  for (let i = 0; i < 12; i++) {
-    const a = (i / 12) * Math.PI * 2;
-    s.ball(add(head, -0.4 + Math.cos(a) * 2.9, Math.sin(a) * 2.9, 1.5), 0.95, M.Trim);
+  noggin(s, head, false, [0, 0, 1], 1, true);
+  s.ball(add(head, -0.4, 0, 1.75), 3.75, M.Helmet);
+  for (let i = 0; i < 24; i++) {
+    const a = (i / 24) * Math.PI * 2;
+    s.ball(add(head, -0.4 + Math.cos(a) * 3.1, Math.sin(a) * 3, 1.5), 0.95, M.Trim);
   }
   s.ball(add(head, -0.9, 0, 5.4), 1.5, M.Trim);
 }

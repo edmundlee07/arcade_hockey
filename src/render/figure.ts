@@ -2,8 +2,10 @@ import type { Kit } from '../data/teams';
 import { BODY, drawBench, drawChampion, drawCup, drawDog, drawFighter, drawFolk, drawGoalie, drawPuck, drawSkater, drawStaff, drawTable, drawThrown, Gait, Glory, M, MATERIALS, Mold, Pose, Save, SEAT } from './body';
 import type { Frame, P3 } from './body';
 import { cross, NOWHERE, unit } from './mold';
-import type { Patch } from './mold';
-import { ATLAS, CELL, CLOTH, FACE, lookOf, paintOutfits, STAFF } from './outfit';
+import type { Patch, Spot } from './mold';
+import { HEAD, headOf, headPaint, HELMET, helmetMesh, helmetPaint, PAINT } from './head';
+import type { Grid, Surface } from './head';
+import { ATLAS, CELL, CLOTH, FACE, lookOf, paintOutfits, STAFF, worn } from './outfit';
 import { withoutHidden } from './hidden';
 import { rgb } from './palette';
 import { makeCanvas } from './text';
@@ -27,7 +29,7 @@ const STRIDES = 12;
 /** And in a crossover, or going backwards. */
 const TURNS = 8;
 /** Which part of the ball list a pose is, and where its sweater and face go. */
-export interface Shape { first: number; count: number; chest: Frame; head: Frame; arms: readonly Patch[]; fine: Shape | null }
+export interface Shape { first: number; count: number; chest: Frame; head: Frame; arms: readonly Patch[]; heads: readonly Spot[]; fine: Shape | null }
 
 /** Every pose in one list, five numbers per ball, ready for the graphics card. */
 export class Figures {
@@ -78,12 +80,13 @@ export class Figures {
     return (draw: () => void, fine: boolean, step: number, trim = false): Shape => {
       s.balls.length = 0;
       s.arms = [NOWHERE, NOWHERE];
+      s.heads.length = 0;
       s.fine = fine;
       s.step = step;
       draw();
       const first = all.length / 5;
       for (const v of s.balls) all.push(v);
-      const shape = { first: from + first, count: all.length / 5 - first, chest: s.chest, head: s.head, arms: s.arms, fine: null };
+      const shape = { first: from + first, count: all.length / 5 - first, chest: s.chest, head: s.head, arms: s.arms, heads: [...s.heads], fine: null };
       if (trim) this.untidy.push(shape);
       return shape;
     };
@@ -245,7 +248,7 @@ function onSleeve(arms: readonly Patch[], q: P3, n: P3): readonly [number, numbe
 const wardrobes = new Map<string, ImageData>();
 
 /** Each pose is only built once. */
-interface Cast { balls: Float32Array; chest: Frame; head: Frame; arms: readonly Patch[] }
+interface Cast { balls: Float32Array; chest: Frame; head: Frame; arms: readonly Patch[]; heads: readonly Spot[] }
 const molds = new Map<number, Cast>();
 
 /** Any figure at all, with the hidden parts taken out. */
@@ -254,7 +257,7 @@ export function castOf(draw: (s: Mold) => void): Cast {
   mold.fine = true;
   mold.step = 0.3;
   draw(mold);
-  return { balls: new Float32Array(withoutHidden(mold.balls)), chest: mold.chest, head: mold.head, arms: mold.arms };
+  return { balls: new Float32Array(withoutHidden(mold.balls)), chest: mold.chest, head: mold.head, arms: mold.arms, heads: mold.heads };
 }
 
 function moldOf(pose: number): Cast {
@@ -266,7 +269,7 @@ function moldOf(pose: number): Cast {
 /** A skater on a team card, drawn without the graphics card. `fine` is how many dots there are to each rink unit. */
 export const portrait = (kit: Kit, pose: number, angle: number, fine = 2): HTMLCanvasElement => picture(kit, moldOf(pose), angle, fine);
 
-export function picture(kit: Kit, { balls, chest, head, arms }: Cast, angle: number, fine: number): HTMLCanvasElement {
+export function picture(kit: Kit, { balls, chest, head, arms, heads }: Cast, angle: number, fine: number): HTMLCanvasElement {
   const key = kit.name + kit.jersey;
   let wardrobe = wardrobes.get(key);
   if (!wardrobe) wardrobes.set(key, (wardrobe = paintOutfits([kit, kit]).getContext('2d')!.getImageData(0, 0, ATLAS, CELL * 3)));
@@ -326,6 +329,47 @@ export function picture(kit: Kit, { balls, chest, head, arms }: Cast, angle: num
       }
     }
   }
+  /** Fills in the triangles of a mesh, nearest in front. */
+  const drape = ({ at, up: [uf, uu], size: k }: Frame, mesh: Surface, { corners, uv }: Grid, paint: Uint8ClampedArray, m: M): void => {
+    const tall = paint.length / 4 / PAINT.wide;
+    const n = mesh.length / 6;
+    // Across and down the card, how near, how it faces the light, and its place on the picture.
+    const seen = new Float32Array(n * 6);
+    for (let i = 0; i < n; i++) {
+      const [a, r, b, na, nr, nb] = mesh.subarray(i * 6, i * 6 + 6) as unknown as [number, number, number, number, number, number];
+      const [f, y0, up] = [at[0] + (a * uu + b * uf) * k, at[1] + r * k, at[2] + (b * uu - a * uf) * k];
+      const [nf, nu] = [na * uu + nb * uf, nb * uu - na * uf];
+      const [y, ny] = [f * sin + y0 * cos, nf * sin + nr * cos];
+      seen.set([side / 2 + (f * cos - y0 * sin) * S, foot + (y * SIN - up * COS) * S, y * COS + up * SIN,
+        (nf * cos - nr * sin) * LIGHT[0] + (ny * SIN - nu * COS) * LIGHT[1] + (ny * COS + nu * SIN) * LIGHT[2], uv[i * 2]! * (PAINT.wide - 1), uv[i * 2 + 1]! * (tall - 1)], i * 6);
+    }
+    for (let t = 0; t < corners.length; t += 3) {
+      const [a, b, c] = [corners[t]! * 6, corners[t + 1]! * 6, corners[t + 2]! * 6];
+      const [ax, ay, bx, by, cx, cy] = [seen[a]!, seen[a + 1]!, seen[b]!, seen[b + 1]!, seen[c]!, seen[c + 1]!];
+      const area = (bx - ax) * (cy - ay) - (by - ay) * (cx - ax);
+      if (Math.abs(area) < 1e-6) continue;
+      for (let py = Math.max(1, Math.ceil(Math.min(ay, by, cy) - 0.5)); py <= Math.min(side - 2, Math.max(ay, by, cy) - 0.5); py++) {
+        for (let px = Math.max(1, Math.ceil(Math.min(ax, bx, cx) - 0.5)); px <= Math.min(side - 2, Math.max(ax, bx, cx) - 0.5); px++) {
+          const v = ((px + 0.5 - ax) * (cy - ay) - (py + 0.5 - ay) * (cx - ax)) / area;
+          const w = ((bx - ax) * (py + 0.5 - ay) - (by - ay) * (px + 0.5 - ax)) / area;
+          if (v < 0 || w < 0 || v + w > 1) continue;
+          const of = (q: number): number => seen[a + q]! * (1 - v - w) + seen[b + q]! * v + seen[c + q]! * w;
+          const i = py * side + px;
+          const near = of(2);
+          if (near <= depth[i]!) continue;
+          depth[i] = near;
+          mat[i] = m;
+          light[i] = of(3);
+          const dot = (Math.round(of(5)) * PAINT.wide + Math.round(of(4))) * 4;
+          for (let q = 0; q < 4; q++) ink[i * 4 + q] = paint[dot + q]!;
+        }
+      }
+    }
+  };
+  for (const { at, wears } of heads) {
+    drape(at, headOf(lookOf(kit, 0), 0, wears), HEAD, headPaint(lookOf(kit, 0), 0), M.Face);
+    if (wears === 'helmet') drape(at, helmetMesh(), HELMET, helmetPaint(kit.helmet, markOn(kit), worn(kit, 0)), M.Helmet);
+  }
   const base = colorsOf(kit, 0);
   const plain = Array.from({ length: MATERIALS }, (_, m) => rgb(base[m] ?? '#000000'));
   const [canvas, g] = makeCanvas(side, side);
@@ -351,5 +395,9 @@ export function picture(kit: Kit, { balls, chest, head, arms }: Cast, angle: num
   g.putImageData(img, 0, 0);
   return canvas;
 }
+
+/** The colour of the number on a helmet: whichever shows up. */
+export const markOn = (kit: Kit): string => [kit.trim, kit.third, '#f4f4f0', '#101014'].find((c) => apart(c, kit.helmet) > 200)!;
+const apart = (a: string, b: string): number => rgb(a).reduce((n, v, i) => n + Math.abs(v - rgb(b)[i]!), 0);
 
 const clamp = (v: number): number => Math.max(0, Math.min(0.999, v));

@@ -17,6 +17,9 @@ export const frame = (at: P3, up: P3 = [0, 0, 1], size = 1, turn = 0): Frame => 
   return { at, up: [up[0] / n, up[2] / n], size, turn };
 };
 
+/** A head to go on top, and what is on it: see head.ts. */
+export interface Spot { at: Frame; wears: 'helmet' | 'hair' | 'hat' }
+
 export type Patch = readonly [at: P3, up: P3, out: P3];
 export const NOWHERE: Patch = [[0, 0, -99], [0, 0, 1], [0, 1, 0]];
 
@@ -29,6 +32,8 @@ export class Mold {
   fine = false;
   chest: Frame = frame([0, 0, 25]);
   head: Frame = frame([0, 0, 34]);
+  /** Heads seen up close are not made of balls. */
+  readonly heads: Spot[] = [];
   /** The number on each sleeve: its middle, which way is up for it, and which way it faces. */
   arms: [left: Patch, right: Patch] = [NOWHERE, NOWHERE];
 

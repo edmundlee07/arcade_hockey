@@ -1,3 +1,4 @@
+import { numberOf, shirtOf } from '../data/teams';
 import type { Kit } from '../data/teams';
 import { RINK } from '../data/tuning';
 import { CENTER_Y } from '../sim/rink';
@@ -11,9 +12,11 @@ import { ONLOOKERS } from './onlookers';
 import { BULBS, FIRE, HANG, LIGHTING, makeScenery } from './outdoors';
 import type { Outdoors } from './outdoors';
 import type { Camera } from './camera';
-import { CLOTH_TOP, DIGITS, FACE_TOP, Figures, M, MATERIALS, NUMBER, palettesOf, SEAT } from './figure';
+import { CLOTH_TOP, DIGITS, FACE_TOP, Figures, M, markOn, MATERIALS, NUMBER, palettesOf, SEAT } from './figure';
 import type { Frame, Shape } from './figure';
-import { ATLAS, CELL, CLOTH, FACE, Mood, paintOutfits, paintRelief, rowOf, STAFF_ROW } from './outfit';
+import { HEAD, headOf, headPaint, HELMET, helmetMesh, helmetPaint, PAINT } from './head';
+import type { Grid, Skin, Surface, Wears } from './head';
+import { ATLAS, CELL, CLOTH, FACE, lookOf, Mood, paintOutfits, paintRelief, rowOf, STAFF, STAFF_ROW } from './outfit';
 
 /**
  * The rink and players, drawn by the graphics card with no 3D library.
@@ -181,6 +184,11 @@ out vec4 color;
 void main() { color = vec4(vDeep, 0.0, 0.0, 1.0); }`;
 /** Most corners of new cuts kept between two pictures. */
 const CUTS = 512;
+
+/** Heads and helmets on their one picture. Everybody has four faces, and staff come after both teams. */
+const HEADS_WIDE = 8;
+const HEADS_TALL = 8;
+const SHELLS = 48;
 
 /** What a pass over the players is for. */
 const Pass = { Solid: 0, Shadow: 1, Mirror: 2 } as const;
@@ -377,6 +385,62 @@ void main() {
   color = vec4(c * uTone, 1.0);
 }`;
 
+/** Heads and helmets are meshes, painted from pictures of their own (see head.ts). */
+const HEAD_VS = `#version 300 es
+layout(location=0) in vec3 aAt;
+layout(location=1) in vec3 aFace;
+layout(location=2) in vec2 aUv;
+uniform vec3 uSpot;
+uniform vec2 uTurn, uLean;
+uniform float uSize;
+/** Where the middle of the head is, and its size, and which way is up for it. */
+uniform vec4 uHead;
+uniform vec2 uHeadUp;
+out vec3 vAt, vFace;
+out vec2 vUv;
+${PLACE}
+vec3 pose(vec3 b) { return vec3(b.x * uHeadUp.y + b.z * uHeadUp.x, b.y, b.z * uHeadUp.y - b.x * uHeadUp.x); }
+void main() {
+  vAt = aAt;
+  vFace = pose(aFace);
+  vUv = aUv;
+  vec3 b = (uHead.xyz + pose(aAt) * uHead.w) * uSize;
+  gl_Position = show(see(uSpot + vec3(b.x * uTurn.x - b.y * uTurn.y + uLean.x * b.z, b.x * uTurn.y + b.y * uTurn.x + uLean.y * b.z, b.z)));
+}`;
+
+const HEAD_FS = `#version 300 es
+precision highp float;
+uniform sampler2D uPaint;
+/** Which square of the picture is theirs. */
+uniform vec2 uCell;
+uniform mat3 uBack;
+uniform vec3 uTone;
+/** Whether this is skin or a shiny helmet, and whether there is a helmet over it. */
+uniform bool uShell, uUnder;
+in vec3 vAt, vFace;
+in vec2 vUv;
+out vec4 color;
+${PATTERN}
+void main() {
+  vec2 size = vec2(${PAINT.wide}.0, ${PAINT.tall}.0);
+  vec3 c = texture(uPaint, (uCell + (vUv * (size - 1.0) + 0.5) / size) / vec2(${HEADS_WIDE}.0, ${HEADS_TALL}.0), -0.9).rgb;
+  vec3 n = normalize(vFace);
+  vec3 light = uBack * vec3(${LIGHT.join(', ')});
+  float lit = dot(n, light) + (pattern() - 0.5) * 0.1;
+  if (uShell) {
+    if (lit < 0.4) c *= lit < 0.06 ? vec3(0.47, 0.47, 0.6) : vec3(0.74, 0.74, 0.82);
+    float shine = dot(n, uBack * normalize(vec3(${LIGHT[0]}, ${LIGHT[1]}, ${LIGHT[2]} + 1.0)));
+    if (shine > 0.99) c = mix(c, vec3(1.0), 0.65);
+    else if (shine > 0.95) c = mix(c, vec3(0.85, 0.92, 1.0), 0.18);
+  } else {
+    // Under the rim of a helmet it is always in shade.
+    if (uUnder && vAt.z > 0.8 - abs(vAt.y) * 0.1) lit = min(lit, 0.2);
+    // Four flat tones, warm in the shade.
+    c *= lit < 0.02 ? vec3(0.62, 0.45, 0.43) : lit < 0.27 ? vec3(0.84, 0.72, 0.68) : lit > 0.88 ? vec3(1.07, 1.06, 1.04) : vec3(1.0);
+  }
+  color = vec4(c * uTone, 1.0);
+}`;
+
 /** Loose dots, and flat stars, discs and tiles on the ice. */
 const QUAD_VS = `#version 300 es
 layout(location=0) in vec2 aCorner;
@@ -562,8 +626,8 @@ export class Stage {
   private used = 0;
   private gl!: WebGL2RenderingContext;
   private meshes!: Record<keyof ArenaMeshes, Shapes>;
-  private programs!: Record<'mesh' | 'ball' | 'quad' | 'final' | 'wear', Program>;
-  private pictures!: Record<'ice' | 'boards' | 'fans' | 'stuff' | 'wear' | 'outfits' | 'ribbon' | 'pennants', WebGLTexture>;
+  private programs!: Record<'mesh' | 'ball' | 'quad' | 'final' | 'wear' | 'head', Program>;
+  private pictures!: Record<'heads' | 'ice' | 'boards' | 'fans' | 'stuff' | 'wear' | 'outfits' | 'ribbon' | 'pennants', WebGLTexture>;
   private balls!: WebGLVertexArrayObject;
   private ballData!: WebGLBuffer;
   private quadVao!: WebGLVertexArrayObject;
@@ -634,7 +698,7 @@ export class Stage {
     this.programs = {
       mesh: this.program(MESH_VS, MESH_FS), ball: this.program(BALL_VS, BALL_FS),
       quad: this.program(QUAD_VS, QUAD_FS), final: this.program(FINAL_VS, FINAL_FS),
-      wear: this.program(WEAR_VS, WEAR_FS),
+      wear: this.program(WEAR_VS, WEAR_FS), head: this.program(HEAD_VS, HEAD_FS),
     };
     this.meshes = this.load(buildArena());
 
@@ -669,7 +733,14 @@ export class Stage {
       gl.vertexAttribDivisor(i + 1, 1);
     });
 
-    this.pictures = { ice: gl.createTexture()!, boards: gl.createTexture()!, ribbon: gl.createTexture()!, pennants: gl.createTexture()!, fans: gl.createTexture()!, stuff: this.stuff(), wear: gl.createTexture()!, outfits: gl.createTexture()! };
+    this.pictures = { ice: gl.createTexture()!, boards: gl.createTexture()!, ribbon: gl.createTexture()!, pennants: gl.createTexture()!, fans: gl.createTexture()!, stuff: this.stuff(), wear: gl.createTexture()!, outfits: gl.createTexture()!, heads: gl.createTexture()! };
+    gl.bindTexture(gl.TEXTURE_2D, this.pictures.heads);
+    gl.texStorage2D(gl.TEXTURE_2D, 3, gl.RGBA8, HEADS_WIDE * PAINT.wide, HEADS_TALL * PAINT.tall);
+    gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_MIN_FILTER, gl.LINEAR_MIPMAP_NEAREST);
+    gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_MAG_FILTER, gl.NEAREST);
+    this.sculptures.clear();
+    this.cells.length = 0;
+    this.corners.clear();
     this.buildWear();
     this.target = gl.createFramebuffer()!;
     this.image = gl.createTexture()!;
@@ -819,6 +890,11 @@ export class Stage {
     this.palettes = palettesOf(kits);
     this.outfits = paintOutfits(kits);
     this.relieved = -1;
+    this.waiting.length = 0;
+    for (let mood = 0; mood < 4; mood++) for (const kit of [0, 1] as const) for (const who of [0, 1, 2]) {
+      // The shape in one go and the paint in another.
+      this.waiting.push(() => { headOf(lookOf(kits[kit], who), mood, 'helmet'); }, () => { this.headFor(kit, who, mood, 'helmet'); });
+    }
     this.picture(this.outfits, this.pictures.outfits);
     if (place !== 'arena') {
       this.ahead = null;
@@ -1005,7 +1081,7 @@ export class Stage {
     else if (!this.chores && this.figures.tidyOne()) {
       gl.bindBuffer(gl.ARRAY_BUFFER, this.ballData);
       gl.bufferSubData(gl.ARRAY_BUFFER, 0, this.figures.data);
-    }
+    } else if (!this.chores && !cam.playing && this.fancy) this.getReady();
     // From here on, wherever that work has taken us.
     const outside = this.place === 'arena' ? null : this.outside[this.place]!;
     const meshes = outside?.meshes ?? this.meshes;
@@ -1052,6 +1128,7 @@ export class Stage {
     if (this.fancy) this.drawBalls(cam, Pass.Shadow);
     this.drawQuads(cam, this.marks);
     this.drawBalls(cam, Pass.Solid);
+    this.drawHeads(cam);
     this.drawMesh(cam, meshes.screens, Kind.Screen);
     this.drawQuads(cam, this.bits);
 
@@ -1115,6 +1192,120 @@ export class Stage {
     gl.drawArrays(gl.TRIANGLES, 0, shapes.count);
   }
 
+  /** Head meshes on the graphics card, what is painted in each square of their picture, and the grids they share. */
+  private readonly sculptures = new Map<Surface, Shapes>();
+  private readonly cells: string[] = [];
+  private readonly corners = new Map<Grid, readonly [uv: WebGLBuffer, corners: WebGLBuffer]>();
+
+  private sculpture(surface: Surface, grid: Grid): Shapes {
+    let made = this.sculptures.get(surface);
+    if (made) return made;
+    const { gl } = this;
+    const vao = gl.createVertexArray()!;
+    gl.bindVertexArray(vao);
+    const fill = (kind: number, data: Float32Array | Uint16Array): WebGLBuffer => {
+      const buffer = gl.createBuffer()!;
+      gl.bindBuffer(kind, buffer);
+      gl.bufferData(kind, data, gl.STATIC_DRAW);
+      return buffer;
+    };
+    fill(gl.ARRAY_BUFFER, surface);
+    gl.vertexAttribPointer(0, 3, gl.FLOAT, false, 24, 0);
+    gl.vertexAttribPointer(1, 3, gl.FLOAT, false, 24, 12);
+    let shared = this.corners.get(grid);
+    if (!shared) this.corners.set(grid, (shared = [fill(gl.ARRAY_BUFFER, grid.uv), fill(gl.ELEMENT_ARRAY_BUFFER, grid.corners)]));
+    gl.bindBuffer(gl.ARRAY_BUFFER, shared[0]);
+    gl.vertexAttribPointer(2, 2, gl.FLOAT, false, 0, 0);
+    gl.bindBuffer(gl.ELEMENT_ARRAY_BUFFER, shared[1]);
+    for (const i of [0, 1, 2]) gl.enableVertexAttribArray(i);
+    this.sculptures.set(surface, (made = { vao, count: grid.corners.length }));
+    return made;
+  }
+
+  /** Makes sure a square of the picture shows this. */
+  private paintCell(cell: number, name: string, paint: () => Uint8ClampedArray): void {
+    if (this.cells[cell] === name) return;
+    this.cells[cell] = name;
+    const { gl } = this;
+    gl.texSubImage2D(gl.TEXTURE_2D, 0, (cell % HEADS_WIDE) * PAINT.wide, Math.floor(cell / HEADS_WIDE) * PAINT.tall, PAINT.wide, PAINT.tall, gl.RGBA, gl.UNSIGNED_BYTE, new Uint8Array(paint().buffer));
+    gl.generateMipmap(gl.TEXTURE_2D);
+  }
+
+  /** The mesh and picture of somebody's head, made the first time it is needed. */
+  private headFor(kit: 0 | 1 | 2 | 3, who: number, mood: number, wears: Wears): readonly [Shapes, number] {
+    const staff = kit > 1;
+    const skin: Skin = staff ? STAFF[who % 4]!.look : lookOf(this.kits[kit as 0 | 1], who);
+    const cell = ((staff ? 8 : kit * 4) + (who % 4)) * 4 + mood;
+    this.paintCell(cell, staff ? 'staff' : this.kits[kit as 0 | 1].name, () => headPaint(skin, mood));
+    return [this.sculpture(headOf(skin, mood, wears), HEAD), cell];
+  }
+
+  /** Gets faces ready a few frames apart, while nobody is playing, so that nothing stops when somebody first shouts. */
+  private readonly waiting: (() => void)[] = [];
+  private rest = 0;
+  private getReady(): void {
+    if (++this.rest % 4 || !this.waiting.length) return;
+    const { gl } = this;
+    gl.bindTexture(gl.TEXTURE_2D, this.pictures.heads);
+    this.waiting.shift()!();
+    gl.bindVertexArray(null);
+  }
+
+  private drawHeads(cam: Camera): void {
+    // From high up, or on a slow device, a head is only three balls.
+    if (cam.playing || !this.fancy) return;
+    const { gl } = this;
+    const p = this.programs.head;
+    this.use(p, cam);
+    gl.uniform1i(p.at('uPaint'), 0);
+    gl.uniform3fv(p.at('uTone'), LIGHTING[this.place].tone);
+    gl.activeTexture(gl.TEXTURE0);
+    gl.bindTexture(gl.TEXTURE_2D, this.pictures.heads);
+    for (let i = 0; i < this.used; i++) {
+      const f = this.list[i]!;
+      const { heads } = f.shape.fine ?? f.shape;
+      if (!heads.length) continue;
+      const [cos, sin] = [Math.cos(f.angle), Math.sin(f.angle)];
+      gl.uniform3f(p.at('uSpot'), f.x, f.y, f.z);
+      gl.uniform2f(p.at('uTurn'), cos, sin);
+      gl.uniform2f(p.at('uLean'), f.leanX, f.leanY);
+      gl.uniform1f(p.at('uSize'), f.size);
+      this.facing(cam, cos, sin);
+      gl.uniformMatrix3fv(p.at('uBack'), false, this.back);
+      heads.forEach(({ at, wears }, seat) => {
+        const who = heads.length > 1 ? seat % 3 : f.who;
+        const [mesh, cell] = this.headFor(f.kit, who, f.mood, wears);
+        gl.uniform4f(p.at('uHead'), at.at[0], at.at[1] * f.hand, at.at[2], at.size);
+        gl.uniform2f(p.at('uHeadUp'), ...at.up);
+        const draw = ({ vao, count }: Shapes, from: number, shell: boolean) => {
+          gl.uniform2f(p.at('uCell'), from % HEADS_WIDE, Math.floor(from / HEADS_WIDE));
+          gl.uniform1i(p.at('uShell'), shell ? 1 : 0);
+          gl.uniform1i(p.at('uUnder'), wears === 'helmet' ? 1 : 0);
+          gl.bindVertexArray(vao);
+          gl.drawElements(gl.TRIANGLES, count, gl.UNSIGNED_SHORT, 0);
+        };
+        draw(mesh, cell, false);
+        if (wears !== 'helmet' || f.kit > 1) return;
+        const kit = this.kits[f.kit as 0 | 1];
+        const number = who === 3 && this.relieved === f.kit ? shirtOf(kit, 6) : numberOf(kit, who);
+        const shell = SHELLS + f.kit * 4 + who;
+        this.paintCell(shell, kit.helmet + markOn(kit) + number, () => helmetPaint(kit.helmet, markOn(kit), number));
+        draw(this.sculpture(helmetMesh(), HELMET), shell, true);
+      });
+    }
+    gl.bindVertexArray(null);
+  }
+
+  /** Turns directions from the camera's into those of a figure facing this way. */
+  private facing(cam: Camera, cos: number, sin: number): void {
+    [cam.right, cam.up, cam.ahead].forEach((v, k) => {
+      const way = k === 2 ? -1 : 1;
+      this.back[k * 3] = (v[0] * cos + v[1] * sin) * way;
+      this.back[k * 3 + 1] = (v[1] * cos - v[0] * sin) * way;
+      this.back[k * 3 + 2] = v[2] * way;
+    });
+  }
+
   private readonly back = new Float32Array(9);
 
   private drawBalls(cam: Camera, pass: number): void {
@@ -1154,12 +1345,7 @@ export class Stage {
       gl.uniform1f(p.at('uSize'), f.size);
       gl.uniform1f(p.at('uHand'), f.hand);
       if (pass === Pass.Solid) {
-        [cam.right, cam.up, cam.ahead].forEach((v, k) => {
-          const way = k === 2 ? -1 : 1;
-          this.back[k * 3] = (v[0] * cos + v[1] * sin) * way;
-          this.back[k * 3 + 1] = (v[1] * cos - v[0] * sin) * way;
-          this.back[k * 3 + 2] = v[2] * way;
-        });
+        this.facing(cam, cos, sin);
         gl.uniformMatrix3fv(p.at('uBack'), false, this.back);
         place('Chest', shape.chest, f.hand);
         const twist = shape.chest.turn * f.hand;

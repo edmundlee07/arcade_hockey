@@ -161,7 +161,9 @@ suggestions and easy to change.
 
 Everybody on the ice is one player model (`src/render/player.ts`) with the bones of a real one, half of the height in the legs. Players are a little over six heads tall, with sloping
 shoulders, a loose sweater, thick shin pads and narrow ankles, and an open helmet over a
-face with its eyes halfway down. Nothing hangs in front of the face: at this size even a clear visor
+face with its eyes halfway down. Up close the head and helmet are triangle meshes (`src/render/head.ts`):
+one sculpted head, with every player's own jaw, nose, brow, cheeks and lips, and four moods that move
+the jaw, lips and brows. Nothing hangs in front of the face: at this size even a clear visor
 looks like a cage. Only goalies wear one. The gear follows photos of the real thing: air holes and a
 thin strap on the helmet, jointed gloves with a wide cuff, a number on each sleeve, square shorts that
 stop above the knee, laced skates, and a black stick with a white grip. On the team and jersey cards they are drawn up to twice as big

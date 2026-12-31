@@ -344,8 +344,11 @@ export function top(s: Mold, k: Skeleton, helmet: boolean, face: P3 = [0, 0, 1],
   noggin(s, head, helmet, face, size);
 }
 
-/** A head, `up` being the way it points. The picture of the face is lined up with it. */
-export function noggin(s: Mold, head: P3, helmet: boolean, up: P3 = [0, 0, 1], k = 1): void {
+/**
+ * A head, `up` being the way it points. Up close it is a mesh of its own (see
+ * head.ts), and from far away three balls with the face painted on.
+ */
+export function noggin(s: Mold, head: P3, helmet: boolean, up: P3 = [0, 0, 1], k = 1, hat = false): void {
   s.head = frame(head, up, k);
   const [uf, uu] = s.head.up;
   const at = (f: number, r: number, u: number): P3 => add(head, (f * uu + u * uf) * k, r * k, (u * uu - f * uf) * k);
@@ -356,57 +359,17 @@ export function noggin(s: Mold, head: P3, helmet: boolean, up: P3 = [0, 0, 1], k
     ball(-1.3, 0, 0, 3.2, helmet ? M.Helmet : M.Hair);
     return;
   }
-  // A long oval: skull, brow, cheekbones, and a jaw that comes in to the chin.
-  ball(-0.4, 0, 0.9, 3, M.Face);
-  ball(0.45, 0, -0.9, 2.62, M.Face);
-  ball(0.85, 0, -2.55, 2.05, M.Face);
-  s.limb(at(2.2, -1.2, 0.3), at(2.2, 1.2, 0.3), 0.8 * k, 0.8 * k, M.Face);
+  s.heads.push({ at: s.head, wears: helmet ? 'helmet' : hat ? 'hat' : 'hair' });
+  // Something inside it, to cast a shadow.
+  ball(-0.3, 0, 1.1, 2.7, M.Skin);
+  ball(0.5, 0, -1.7, 1.9, M.Skin);
+  if (!helmet) return;
+  // Straps from the temples, along the jaw, to a cup under the chin.
   for (const side of [-1, 1]) {
-    ball(1.25, side * 1.35, -1.05, 1.36, M.Face);
-    s.limb(at(-0.2, side * 1.62, -2.1), at(1.75, side * 0.5, -3.95), 1.02 * k, 0.92 * k, M.Face);
-    // Ears lie close to the head.
-    s.limb(at(-0.55, side * 2.85, -0.1), at(-0.25, side * 2.65, -1.55), 0.5 * k, 0.34 * k, M.Skin);
+    const path = [[0.45, 2.95, 0.3], [0.62, 2.78, -1.4], [0.85, 2.45, -3.1], [1.35, 1.5, -4.35], [1.9, 0, -5]] as const;
+    for (let i = 0; i < 4; i++) for (let t = 0; t < 1; t += 0.14) {
+      const p = mix([path[i]![0], path[i]![1] * side, path[i]![2]], [path[i + 1]![0], path[i + 1]![1] * side, path[i + 1]![2]], t);
+      ball(...p, 0.17, M.Tape);
+    }
   }
-  ball(1.9, 0, -2.95, 1.3, M.Face);
-  ball(2.05, 0, -4, 0.92, M.Face);
-  // A straight nose, with the nostrils tucked in under the tip.
-  s.limb(at(2.75, 0, 0.1), at(3.4, 0, -1.7), 0.36 * k, 0.45 * k, M.Face);
-  for (const side of [-1, 1]) ball(3.05, side * 0.42, -1.9, 0.35, M.Face);
-  if (!helmet) {
-    // Short hair with some height to it, untidy from the scrap.
-    ball(-0.7, 0, 1.75, 3.12, M.Hair);
-    ball(-1.3, 0, 0.3, 2.95, M.Hair);
-    ball(-1.3, 0, -1.4, 2.35, M.Hair);
-    for (const [f, r, u, size] of [[1.3, -1.4, 2.95, 0.85], [1.6, 0.1, 3.15, 0.85], [1.3, 1.4, 2.9, 0.8], [0.1, -1.5, 3.6, 0.95], [0, 1.1, 3.85, 0.95], [-1.4, -0.4, 3.8, 1.1]] as const) ball(f, r, u, size, M.Hair);
-    return;
-  }
-  // Hair at the back of the neck, below the shell.
-  ball(-1.5, 0, -1.9, 1.95, M.Hair);
-  // The shell: longer than it is wide, smooth on top, and deeper at the back.
-  const [mid, round]: [P3, number] = [[-0.4, 0, 1.95], 3.4];
-  ball(...mid, round, M.Helmet);
-  ball(-1.3, 0, 1.55, 3.4, M.Helmet);
-  ball(-1.65, 0, 0.1, 2.95, M.Helmet);
-  /** A point on the front of the shell, round to one side and up from the brow. */
-  const on = (turn: number, high: number, deep = 0): P3 => at(mid[0] + Math.cos(high) * Math.cos(turn) * (round - deep), Math.cos(high) * Math.sin(turn) * (round - deep), mid[2] + Math.sin(high) * (round - deep));
-  const line = (a: P3, b: P3, size: number, m: M) => {
-    const n = Math.ceil(Math.hypot(...sub(a, b)) / (size * k * 1.1));
-    for (let i = 0; i <= n; i++) s.ball(mix(a, b, i / n), size * k, m);
-  };
-  for (const side of [-1, 1]) {
-    // Sides that come down over the temples and round behind the ears.
-    ball(-0.4, side * 1.5, 1.5, 2.15, M.Helmet);
-    line(at(1.1, side * 2.55, 1.1), at(0.3, side * 2.85, -0.45), 0.62, M.Helmet);
-    line(at(0.3, side * 2.85, -0.45), at(-1.5, side * 2.5, -1), 0.5, M.Helmet);
-    // Air holes: one each side of the forehead, one above it, and one over the ear.
-    line(on(side * 0.42, 0.42, 0.1), on(side * 0.74, 0.36, 0.1), 0.3, M.Tape);
-    line(on(side * 0.4, 0.86, 0.1), on(side * 0.85, 0.8, 0.1), 0.3, M.Tape);
-    line(on(side * 1.35, 0.5, 0.05), on(side * 1.75, 0.5, 0.05), 0.3, M.Tape);
-    // The number on the front, and a thin strap that stays behind the jaw.
-    line(on(side * 0.09, 0.5), on(side * 0.09, 0.68), 0.16, M.Trim);
-    line(at(0, side * 2.8, -1.2), at(0.35, side * 1.95, -3.7), 0.2, M.Tape);
-    line(at(0.35, side * 1.95, -3.7), at(1.2, 0, -4.95), 0.2, M.Tape);
-  }
-  // A brim across the forehead. Nothing hangs from it: at this size even a clear visor looks like a cage.
-  for (let a = -1.25; a <= 1.25; a += 0.12) ball(-0.2 + Math.cos(a) * 3.3, Math.sin(a) * 3.1, 1.3 - Math.abs(a) * 0.12, 0.42, M.Helmet);
 }

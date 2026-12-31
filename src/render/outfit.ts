@@ -1,6 +1,7 @@
 import { numberOf, plate, shirtOf } from '../data/teams';
 import type { Kit } from '../data/teams';
 import { logo } from './logo';
+import type { Skin } from './head';
 import { rgb } from './palette';
 import { drawText, makeCanvas, textWidth } from './text';
 
@@ -23,15 +24,9 @@ const ROWS = 3;
 export const rowOf = (side: 0 | 1): number => side * ROWS;
 
 /** What makes each player's face their own. */
-interface Look {
-  skin: string;
-  hair: string;
-  eyes: string;
-  beard: '' | 'stubble' | 'full' | 'goatee' | 'moustache';
+interface Look extends Skin {
   /** Most players, and most of these, hold the stick on their left. */
   shoots?: 'right';
-  /** Little extras. */
-  mark?: 'scar' | 'freckles' | 'plaster' | 'black';
 }
 
 const SKIN = { pale: '#f0bc98', fair: '#e8a880', tan: '#cc8c5c', brown: '#a06840', dark: '#744830' };
@@ -41,49 +36,49 @@ const EYES = { blue: '#3070c8', green: '#308050', brown: '#603818' };
 /** Centre, left wing, right wing and goalie, in the same order as `players`. */
 const LOOKS: Record<string, readonly [Look, Look, Look, Look]> = {
   PRIVATEERS: [
-    { skin: SKIN.pale, hair: HAIR.red, eyes: EYES.green, beard: 'full', shoots: 'right' },
-    { skin: SKIN.dark, hair: HAIR.black, eyes: EYES.brown, beard: 'goatee' },
-    { skin: SKIN.fair, hair: HAIR.brown, eyes: EYES.blue, beard: 'stubble', mark: 'scar' },
-    { skin: SKIN.fair, hair: HAIR.sand, eyes: EYES.blue, beard: '' },
+    { skin: SKIN.pale, hair: HAIR.red, eyes: EYES.green, beard: 'full', shoots: 'right', face: { jaw: 0.7, brow: 0.6, nose: 0.3, wide: 0.3 }, hairy: 0.9 },
+    { skin: SKIN.dark, hair: HAIR.black, eyes: EYES.brown, beard: 'goatee', face: { nose: -0.4, nostrils: 0.9, lips: 0.9, jaw: 0.4, cheeks: 0.5 }, hairy: 0.15 },
+    { skin: SKIN.fair, hair: HAIR.brown, eyes: EYES.blue, beard: 'stubble', mark: 'scar', face: { jaw: 1, brow: 1, nose: 0.5, bridge: 0.8, lips: -0.5 }, hairy: 0.5 },
+    { skin: SKIN.fair, hair: HAIR.sand, eyes: EYES.blue, beard: '', face: { jaw: -0.3, cheeks: 0.3 }, hairy: 0.7 },
   ],
   HOUNDS: [
-    { skin: SKIN.fair, hair: HAIR.sand, eyes: EYES.blue, beard: 'moustache' },
-    { skin: SKIN.pale, hair: HAIR.brown, eyes: EYES.brown, beard: '', mark: 'plaster' },
-    { skin: SKIN.brown, hair: HAIR.black, eyes: EYES.brown, beard: 'stubble', shoots: 'right' },
-    { skin: SKIN.pale, hair: HAIR.black, eyes: EYES.green, beard: '' },
+    { skin: SKIN.fair, hair: HAIR.sand, eyes: EYES.blue, beard: 'moustache', face: { nose: 0.8, bridge: 0.6, jaw: 0.2, lips: -0.6, wide: -0.4 }, hairy: 0.8 },
+    { skin: SKIN.pale, hair: HAIR.brown, eyes: EYES.brown, beard: '', mark: 'plaster', face: { jaw: -0.6, chin: -0.5, brow: -0.6, lips: 0.4, wide: -0.2 }, hairy: 0.6 },
+    { skin: SKIN.brown, hair: HAIR.black, eyes: EYES.brown, beard: 'stubble', shoots: 'right', face: { nose: 0.4, nostrils: 0.5, brow: 0.7, lips: 0.5, cheeks: -0.3 }, hairy: 0.4 },
+    { skin: SKIN.pale, hair: HAIR.black, eyes: EYES.green, beard: '', face: { jaw: 0.4, chin: 0.6 }, hairy: 0.5 },
   ],
   MOTORS: [
-    { skin: SKIN.brown, hair: HAIR.black, eyes: EYES.brown, beard: 'full' },
-    { skin: SKIN.fair, hair: HAIR.brown, eyes: EYES.green, beard: 'moustache', shoots: 'right' },
-    { skin: SKIN.pale, hair: HAIR.sand, eyes: EYES.blue, beard: '', mark: 'black' },
-    { skin: SKIN.dark, hair: HAIR.black, eyes: EYES.brown, beard: '' },
+    { skin: SKIN.brown, hair: HAIR.black, eyes: EYES.brown, beard: 'full', face: { jaw: 0.6, chin: 0.4, nose: 0.2, nostrils: 0.6, lips: 0.6, wide: 0.5 }, hairy: 0.2 },
+    { skin: SKIN.fair, hair: HAIR.brown, eyes: EYES.green, beard: 'moustache', shoots: 'right', face: { brow: 0.8, nose: 0.6, bridge: 1, cheeks: 0.8, wide: -0.3 }, hairy: 0.6 },
+    { skin: SKIN.pale, hair: HAIR.sand, eyes: EYES.blue, beard: '', mark: 'black', face: { jaw: -0.2, chin: 0.7, brow: -0.4, nose: -0.6, wide: 0.4 }, hairy: 0.35 },
+    { skin: SKIN.dark, hair: HAIR.black, eyes: EYES.brown, beard: '', face: { lips: 0.8, nostrils: 0.8 }, hairy: 0.2 },
   ],
   OWLS: [
-    { skin: SKIN.fair, hair: HAIR.black, eyes: EYES.brown, beard: 'goatee', shoots: 'right' },
-    { skin: SKIN.tan, hair: HAIR.brown, eyes: EYES.green, beard: 'stubble' },
-    { skin: SKIN.pale, hair: HAIR.red, eyes: EYES.blue, beard: '', mark: 'freckles' },
-    { skin: SKIN.fair, hair: HAIR.grey, eyes: EYES.blue, beard: '' },
+    { skin: SKIN.fair, hair: HAIR.black, eyes: EYES.brown, beard: 'goatee', shoots: 'right', face: { jaw: 0.2, nose: 1, bridge: 0.7, brow: 0.5, cheeks: 0.6, wide: -0.5 }, hairy: 0.85 },
+    { skin: SKIN.tan, hair: HAIR.brown, eyes: EYES.green, beard: 'stubble', face: { jaw: 0.8, brow: 0.3, nostrils: 0.3, lips: 0.2, wide: 0.2 }, hairy: 0.55 },
+    { skin: SKIN.pale, hair: HAIR.red, eyes: EYES.blue, beard: '', mark: 'freckles', face: { jaw: -0.7, nose: -0.5, brow: -0.7, cheeks: -0.6, eyes: 0.5 }, hairy: 0.9 },
+    { skin: SKIN.fair, hair: HAIR.grey, eyes: EYES.blue, beard: '', face: { brow: 0.7, cheeks: 0.9 }, hairy: 0.3 },
   ],
   PIGEONS: [
-    { skin: SKIN.tan, hair: HAIR.black, eyes: EYES.brown, beard: 'stubble' },
-    { skin: SKIN.pale, hair: HAIR.red, eyes: EYES.blue, beard: 'moustache', mark: 'freckles', shoots: 'right' },
-    { skin: SKIN.dark, hair: HAIR.black, eyes: EYES.brown, beard: '', mark: 'plaster' },
-    { skin: SKIN.fair, hair: HAIR.brown, eyes: EYES.green, beard: '' },
+    { skin: SKIN.tan, hair: HAIR.black, eyes: EYES.brown, beard: 'stubble', face: { jaw: 0.5, nose: 0.7, bridge: 0.4, brow: 0.8, lips: 0.3 }, hairy: 0.8 },
+    { skin: SKIN.pale, hair: HAIR.red, eyes: EYES.blue, beard: 'moustache', mark: 'freckles', shoots: 'right', face: { jaw: -0.3, nose: 0.2, cheeks: 0.7, brow: -0.2, wide: -0.5 }, hairy: 0.7 },
+    { skin: SKIN.dark, hair: HAIR.black, eyes: EYES.brown, beard: '', mark: 'plaster', face: { jaw: 0.3, nostrils: 0.7, lips: 1, cheeks: 0.7, nose: -0.2 }, hairy: 0.12 },
+    { skin: SKIN.fair, hair: HAIR.brown, eyes: EYES.green, beard: '', face: { jaw: 0.6 }, hairy: 0.6 },
   ],
   BEAVERS: [
-    { skin: SKIN.pale, hair: HAIR.sand, eyes: EYES.green, beard: 'full', mark: 'black' },
-    { skin: SKIN.fair, hair: HAIR.grey, eyes: EYES.blue, beard: 'stubble' },
-    { skin: SKIN.brown, hair: HAIR.black, eyes: EYES.brown, beard: 'full', shoots: 'right' },
-    { skin: SKIN.tan, hair: HAIR.brown, eyes: EYES.brown, beard: '' },
+    { skin: SKIN.pale, hair: HAIR.sand, eyes: EYES.green, beard: 'full', mark: 'black', face: { jaw: 0.9, chin: 0.5, brow: 0.5, wide: 0.7, nose: -0.2 }, hairy: 0.75 },
+    { skin: SKIN.fair, hair: HAIR.grey, eyes: EYES.blue, beard: 'stubble', face: { cheeks: 1, brow: 0.6, nose: 0.5, lips: -0.7, wide: -0.2 }, hairy: 0.4 },
+    { skin: SKIN.brown, hair: HAIR.black, eyes: EYES.brown, beard: 'full', shoots: 'right', face: { jaw: 0.3, nose: 0.6, bridge: 0.5, brow: 0.6, lips: 0.4 }, hairy: 0.8 },
+    { skin: SKIN.tan, hair: HAIR.brown, eyes: EYES.brown, beard: '', face: { jaw: 0.2, nose: 0.3 }, hairy: 0.6 },
   ],
 };
 
 /** Two coaches and two officials: the same picture holds their clothes. */
 export const STAFF: readonly { suit: string; trousers: string; look: Look }[] = [
-  { suit: '#30343c', trousers: '#282c34', look: { skin: SKIN.fair, hair: HAIR.grey, eyes: EYES.blue, beard: 'moustache' } },
-  { suit: '#54483c', trousers: '#443a30', look: { skin: SKIN.brown, hair: HAIR.black, eyes: EYES.brown, beard: '' } },
-  { suit: '#28305c', trousers: '#484c58', look: { skin: SKIN.pale, hair: HAIR.brown, eyes: EYES.green, beard: '' } },
-  { suit: '#28305c', trousers: '#484c58', look: { skin: SKIN.dark, hair: HAIR.black, eyes: EYES.brown, beard: 'full' } },
+  { suit: '#30343c', trousers: '#282c34', look: { skin: SKIN.fair, hair: HAIR.grey, eyes: EYES.blue, beard: 'moustache', face: { jaw: 0.4, cheeks: 0.6, nose: 0.6, wide: 0.5 }, hairy: 0.4 } },
+  { suit: '#54483c', trousers: '#443a30', look: { skin: SKIN.brown, hair: HAIR.black, eyes: EYES.brown, beard: '', face: { nostrils: 0.6, lips: 0.6, wide: 0.3 }, hairy: 0.2 } },
+  { suit: '#28305c', trousers: '#484c58', look: { skin: SKIN.pale, hair: HAIR.brown, eyes: EYES.green, beard: '', face: { jaw: -0.5, nose: 0.2, brow: -0.4 }, hairy: 0.9 } },
+  { suit: '#28305c', trousers: '#484c58', look: { skin: SKIN.dark, hair: HAIR.black, eyes: EYES.brown, beard: 'full', face: { jaw: 0.5, lips: 0.8, nostrils: 0.8 }, hairy: 0.1 } },
 ];
 /** Which row of the big picture has their faces. Their clothes are on the next one. */
 export const STAFF_ROW = 6;
@@ -216,7 +211,7 @@ function front(g: G, kit: Kit, who: number): void {
   if (who === 0) stitched(g, 'C', 50, 9, 1, bright(kit.jersey) > 150 ? '#101018' : '#ffffff', '');
 }
 
-const worn = (kit: Kit, who: number): string => (kit.players[who] === kit.spare ? shirtOf(kit, 6) : numberOf(kit, who));
+export const worn = (kit: Kit, who: number): string => (kit.players[who] === kit.spare ? shirtOf(kit, 6) : numberOf(kit, who));
 
 function back(g: G, kit: Kit, who: number): void {
   cloth(g, kit, false);
