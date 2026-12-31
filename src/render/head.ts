@@ -26,7 +26,7 @@ export interface Skin {
   /** How short the hair is cropped, from 0 (shaved) to 1. */
   hairy?: number;
 }
-export type Wears = 'helmet' | 'hair' | 'hat';
+export type Wears = 'helmet' | 'hair' | 'hat' | 'mask';
 
 /** Corner numbers, three to a triangle, shared by every mesh on the same grid. */
 export interface Grid { across: number; down: number; uv: Float32Array; corners: Uint16Array }
@@ -236,6 +236,7 @@ function face(s: Surface, across: number, down: number): void {
 
 /** Dots across and down one painted head. */
 export const PAINT = { wide: 128, tall: 64 } as const;
+/** A fourth number of 0 leaves a hole. */
 type Dot = (at: P3, n: P3, hollow: number) => readonly number[];
 
 /** Colours a mesh dot by dot, by asking `dot` about the place on it. */
@@ -256,8 +257,8 @@ function wrap(s: Surface, { across, down }: Grid, tall: number, dot: Dot): Uint8
     // Faces turning towards each other make a hollow, which light doesn't reach.
     const cup = (s[i + 9]! - s[i + 3]!) * (s[i + 6]! - s[i]!) + (s[i + 10]! - s[i + 4]!) * (s[i + 7]! - s[i + 1]!) + (s[i + 11]! - s[i + 5]!) * (s[i + 8]! - s[i + 2]!)
       + (s[j + 3]! - s[i + 3]!) * (s[j]! - s[i]!) + (s[j + 4]! - s[i + 4]!) * (s[j + 1]! - s[i + 1]!) + (s[j + 5]! - s[i + 5]!) * (s[j + 2]! - s[i + 2]!);
-    const [red, green, blue] = dot(at, n, Math.max(0, -cup)) as [number, number, number];
-    out.set([red, green, blue, 255], (py * PAINT.wide + px) * 4);
+    const [red, green, blue, solid = 255] = dot(at, n, Math.max(0, -cup)) as [number, number, number, number?];
+    out.set([red, green, blue, solid], (py * PAINT.wide + px) * 4);
   }
   return out;
 }
@@ -370,7 +371,7 @@ function paintHead(skin: Skin, mood: number): Uint8ClampedArray {
 const LIP = 18;
 const SHELL = { across: 53, down: LIP + 3 } as const;
 export const HELMET = gridOf(SHELL.across, SHELL.down);
-export const SHELL_TALL = 64;
+const SHELL_TALL = 64;
 /** How far down the shell comes: straight across the brow, over the ears, and to the back of the head. */
 const edgeAt = (a: number): number => 0.98 - smooth(0.85, 1.5, a) * 0.72 - smooth(1.75, 2.35, a) * 1.55 - smooth(2.4, 3.1, a) * 0.25;
 
@@ -386,41 +387,80 @@ function shell(f: number, r: number, u: number): number {
   return join(d, band, 0.1);
 }
 
-let helmet: Surface | null = null;
-export function helmetMesh(): Surface {
-  if (helmet) return helmet;
+/** Rays out from the middle of the head find a shell that stops at `edge` all the way round. */
+function castShell(shape: (f: number, r: number, u: number) => number, edgeOf: (a: number) => number): Surface {
   const { across, down } = SHELL;
-  helmet = new Float32Array(across * down * 6);
+  const made = new Float32Array(across * down * 6);
   for (let x = 0; x < across; x++) {
     const turn = (x / (across - 1)) * 2 - 1;
     // Packed closer in front, like the face.
     const a = Math.sign(turn) * Math.PI * (Math.abs(turn) * 0.7 + Math.abs(turn) ** 3 * 0.3);
     const [c, s] = [Math.cos(a), Math.sin(a)];
-    const edge = edgeAt(Math.abs(a));
-    const lowest = Math.atan2(edge - 1.2, 3.75);
+    const lowest = Math.atan2(edgeOf(Math.abs(a)) - 1.2, 3.75);
     let last: P3 = [0, 0, 0];
     for (let y = 0; y < down; y++) {
       const i = (y * across + x) * 6;
       if (y > LIP) {
         // Turned in under the rim, where it is dark.
         const [k, up] = y === LIP + 1 ? [0.93, -0.04] : [0.82, 0.7];
-        helmet.set([-0.4 + (last[0] + 0.4) * k, last[1] * k, last[2] + up], i);
+        made.set([-0.4 + (last[0] + 0.4) * k, last[1] * k, last[2] + up], i);
         continue;
       }
       const tilt = Math.PI / 2 + (lowest - Math.PI / 2) * (y / LIP) - (y ? 0 : 1e-3);
       let t = 7;
       for (let n = 0; n < 24; n++) {
-        const d = shell(-0.4 + c * Math.cos(tilt) * t, s * Math.cos(tilt) * t, 1.2 + Math.sin(tilt) * t);
+        const d = shape(-0.4 + c * Math.cos(tilt) * t, s * Math.cos(tilt) * t, 1.2 + Math.sin(tilt) * t);
         t -= d * 0.92;
         if (d < 0.01) break;
       }
       last = [-0.4 + c * Math.cos(tilt) * t, s * Math.cos(tilt) * t, 1.2 + Math.sin(tilt) * t];
-      helmet.set(last, i);
+      made.set(last, i);
     }
   }
-  face(helmet, across, down);
-  return helmet;
+  face(made, across, down);
+  return made;
 }
+
+let helmet: Surface | null = null;
+export const helmetMesh = (): Surface => (helmet ??= castShell(shell, edgeAt));
+
+/** A goalie's mask: one hard shell from the crown to below the chin, with a brow over the opening. */
+function hood(f: number, r: number, u: number): number {
+  r = Math.abs(r);
+  let d = egg(f + 0.4, r, u - 0.85, 4.35, 3.7, 3.7);
+  d = join(d, egg(f - 1.55, r, u + 2.6, 2.75, 2.5, 2.9), 1.3);
+  d = join(d, bar(f, r, u, 3.75, 0, 1.75, 2.6, 2.4, 1.5, 0.42, 0.42), 0.6);
+  // A ridge over the top, and flares over the ears.
+  d = join(d, bar(f, r, u, 3.1, 0, 3.4, -1.6, 0, 4.72, 0.24, 0.3), 0.5);
+  return join(d, egg(f + 0.2, r - 3.1, u + 0.7, 1.5, 0.85, 1.7), 0.7);
+}
+let mask: Surface | null = null;
+export const maskMesh = (): Surface => (mask ??= castShell(hood, (a) => -5.35 + smooth(0.5, 1.5, a) * 1.9 + smooth(1.7, 2.6, a) * 1.1));
+/** Whether a place on the mask is the opening, or how far outside it: rounded, and narrower at the chin. */
+const opening = (f: number, r: number, u: number): number => {
+  const [x, y] = [Math.abs(r) - 1.45 + Math.max(0, -u - 1.4) * 0.3, Math.abs(u + 0.85) - 1.55];
+  return f < 1 ? 9 : Math.hypot(Math.max(0, x), Math.max(0, y)) + Math.min(0, Math.max(x, y)) - 0.75;
+};
+export const maskPaint = (color: string, trim: string, third: string): Uint8ClampedArray => kept(`mask${color}${trim}${third}`, () => {
+  const [base, other, thin, dark] = [rgb(color), rgb(trim), rgb(third), [16, 16, 22]];
+  const rim = (LIP / (SHELL.down - 1)) * (SHELL_TALL - 1);
+  let i = 0;
+  return wrap(maskMesh(), HELMET, SHELL_TALL, ([f, r, u], _n, hollow) => {
+    const row = Math.floor(i++ / PAINT.wide);
+    if (row > rim + 0.6) return dark;
+    const hole = opening(f, r, u);
+    if (hole < 0) return [16, 16, 22, 0];
+    if (hole < 0.24) return thin;
+    const side = Math.abs(r);
+    // Flames licking back from the jaw, and a stripe over the top.
+    const lick = 0.4 - f * 0.55 + Math.abs(((f * 0.75 + 9) % 1) - 0.5) * 2.6;
+    let c: readonly number[] = u < lick ? other : u < lick + 0.28 ? thin : base;
+    if (side < 0.62 && u > 1.6) c = side < 0.42 ? other : thin;
+    // Air holes in the chin and over the brow.
+    if ((f > 2 && Math.abs(u + 4.15) < 0.17 && Math.abs(side - 0.75) < 0.32) || (f > 1.5 && Math.abs(u - 2.5) < 0.14 && Math.abs(side - 1.5) < 0.42)) return dark;
+    return mix(c, dark, Math.min(0.35, hollow * 0.6));
+  });
+});
 
 /** The team's colour, the air holes, and the player's number above the brow. */
 function paintHelmet(color: string, trim: string, number: string): Uint8ClampedArray {

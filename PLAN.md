@@ -165,8 +165,12 @@ face with its eyes halfway down. Up close the head and helmet are triangle meshe
 one sculpted head, with every player's own jaw, nose, brow, cheeks and lips, and four moods that move
 the jaw, lips and brows. Nothing hangs in front of the face: at this size even a clear visor
 looks like a cage. Only goalies wear one. The gear follows photos of the real thing: air holes and a
-thin strap on the helmet, jointed gloves with a wide cuff, a number on each sleeve, square shorts that
-stop above the knee, laced skates, and a black stick with a white grip. On the team and jersey cards they are drawn up to twice as big
+thin strap on the helmet, gloves with a pad for every finger joint, a number on each sleeve, a letter for the captain, square shorts that
+stop above the knee, ribbed socks over shin pads, laced skates, and a black stick with a white grip. The
+gear's maker, "Coast", is made up. Up close all of it is triangle meshes too (`src/render/gear.ts`): clothes
+are stretched over the bones of each pose and crease where it bends, and boots, gloves and blades are
+sculpted once. They are wrapped in one shared picture of the gear and one of each player's own
+sweater (`src/render/fabric.ts`). On the team and jersey cards they are drawn up to twice as big
 where the screen has room. Both screens have the same two cards side by side, and the
 jersey ones show the front and the back.
 
@@ -252,8 +256,8 @@ PixiJS about 190 KB, before any of our own code. We need roughly ten players and
 a puck on a mostly still rink, which browsers draw well unaided. The cost is
 writing small helpers for drawing, camera and sound ourselves.
 
-**How the 3D works:** players are built from a few hundred shaded balls each, so
-they turn smoothly at any camera angle. Everything is drawn small with flat
+**How the 3D works:** in the playing view players are built from a few hundred shaded balls each, so
+they turn smoothly at any camera angle. Close-ups swap in detailed meshes, which slow devices leave out. Everything is drawn small with flat
 tones and checkered patterns, then scaled up with hard square pixels. The playing
 view looks through a long lens from high behind the net, so the rink narrows gently
 into the distance. Small shaders add roof lights mirrored in the ice, glints on the

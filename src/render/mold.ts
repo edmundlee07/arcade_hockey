@@ -1,11 +1,13 @@
+import type { Weave } from './weave';
+
 /**
  * What every figure is made of: balls of plain or painted material, and the
  * sums for placing them.
  */
 
-/** `Sweater`, `Sleeve` and `Face` are painted from a picture. The rest are plain colours. */
-export enum M { None, Jersey, Trim, Pants, Helmet, Skin, Glove, Wood, Skate, Steel, Pad, Tape, Hair, Sweater, Face, Third, White, Sleeve, Silver, Gold }
-export const MATERIALS = 20;
+/** `Sweater` and `Face` are painted from a picture. The rest are plain colours. */
+export enum M { None, Jersey, Trim, Pants, Helmet, Skin, Glove, Wood, Skate, Steel, Pad, Tape, Hair, Sweater, Face, Third, White, Silver, Gold }
+export const MATERIALS = 19;
 
 export type P3 = readonly [f: number, r: number, up: number];
 export type Band = readonly [from: number, to: number, M];
@@ -18,31 +20,31 @@ export const frame = (at: P3, up: P3 = [0, 0, 1], size = 1, turn = 0): Frame => 
 };
 
 /** A head to go on top, and what is on it: see head.ts. */
-export interface Spot { at: Frame; wears: 'helmet' | 'hair' | 'hat' }
+export interface Spot { at: Frame; wears: 'helmet' | 'hair' | 'hat' | 'mask' }
 
-export type Patch = readonly [at: P3, up: P3, out: P3];
-export const NOWHERE: Patch = [[0, 0, -99], [0, 0, 1], [0, 1, 0]];
-
-/** Collects the balls of one pose: forward, right, up, radius and material. */
+/**
+ * Collects the balls of one pose: forward, right, up, radius and material. With
+ * something to `weave` on, everything becomes part of one mesh instead.
+ */
 export class Mold {
   readonly balls: number[] = [];
   /** Gap between the balls of a limb. Smaller is smoother, for close-ups. */
   step = 0.45;
-  /** Whether to add the parts only seen up close. */
-  fine = false;
+  /** Where the mesh for close-ups goes, if this is one. */
+  weave: Weave | null = null;
   chest: Frame = frame([0, 0, 25]);
   head: Frame = frame([0, 0, 34]);
   /** Heads seen up close are not made of balls. */
   readonly heads: Spot[] = [];
-  /** The number on each sleeve: its middle, which way is up for it, and which way it faces. */
-  arms: [left: Patch, right: Patch] = [NOWHERE, NOWHERE];
 
   ball(at: P3, size: number, m: M): void {
+    if (this.weave) return this.weave.ball(at, size, m);
     this.balls.push(at[0], at[1], at[2], size, m);
   }
 
   /** A row of balls from a to b. `bands` paints parts of it another material. */
   limb(a: P3, b: P3, ra: number, rb: number, m: M, ...bands: readonly Band[]): void {
+    if (this.weave) return this.weave.limb(a, b, ra, rb, m, bands);
     // Fat limbs look smooth with fewer balls than thin ones.
     const gap = Math.max(this.step * 1.55, Math.min(ra, rb) * this.step);
     const n = Math.max(2, Math.ceil(Math.hypot(b[0] - a[0], b[1] - a[1], b[2] - a[2]) / gap));

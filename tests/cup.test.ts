@@ -22,7 +22,6 @@ describe('the Cup Final', () => {
   it('is held up over the head, in both hands', () => {
     for (const stride of [-1, 0, 0.25, 0.5, 0.75]) {
       const s = new Mold();
-      s.fine = true;
       drawChampion(s, Glory.Lift, stride);
       const gloves: number[][] = [];
       for (let i = 0; i < s.balls.length; i += 5) if (s.balls[i + 4] === M.Glove) gloves.push(s.balls.slice(i, i + 3));

@@ -93,7 +93,7 @@ export const blend = (a: string, b: string, t: number): string => {
   const to = rgb(b);
   return hexOf(rgb(a).map((v, i) => v + (to[i]! - v) * t));
 };
-const bright = (hex: string): number => { const [r, g, b] = rgb(hex) as [number, number, number]; return r * 0.3 + g * 0.6 + b * 0.1; };
+export const bright = (hex: string): number => { const [r, g, b] = rgb(hex) as [number, number, number]; return r * 0.3 + g * 0.6 + b * 0.1; };
 
 type G = CanvasRenderingContext2D;
 type Box = (x: number, y: number, w: number, h: number, color: string) => void;
@@ -227,7 +227,7 @@ function back(g: G, kit: Kit, who: number): void {
 }
 
 /** Number and edge colours that show up on this sweater. */
-function lettering(kit: Kit): readonly [ink: string, edge: string] {
+export function lettering(kit: Kit): readonly [ink: string, edge: string] {
   if (kit.ink) return kit.ink;
   const clear = (c: string) => Math.abs(bright(c) - bright(kit.jersey)) > 70;
   const ink = clear(kit.trim) ? kit.trim : clear(kit.third) ? kit.third : bright(kit.jersey) > 128 ? '#101018' : '#ffffff';

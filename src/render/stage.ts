@@ -12,11 +12,15 @@ import { ONLOOKERS } from './onlookers';
 import { BULBS, FIRE, HANG, LIGHTING, makeScenery } from './outdoors';
 import type { Outdoors } from './outdoors';
 import type { Camera } from './camera';
-import { CLOTH_TOP, DIGITS, FACE_TOP, Figures, M, markOn, MATERIALS, NUMBER, palettesOf, SEAT } from './figure';
+import { shirtFor, smaller } from './fabric';
+import { CLOTH_TOP, FACE_TOP, Figures, M, markOn, maskOf, MATERIALS, palettesOf, SEAT } from './figure';
 import type { Frame, Shape } from './figure';
-import { HEAD, headOf, headPaint, HELMET, helmetMesh, helmetPaint, PAINT } from './head';
+import { paintEverything } from './gear';
+import { HEAD, headOf, headPaint, HELMET, helmetMesh, helmetPaint, maskMesh, maskPaint, PAINT } from './head';
 import type { Grid, Skin, Surface, Wears } from './head';
+import type { Spot } from './mold';
 import { ATLAS, CELL, CLOTH, FACE, lookOf, Mood, paintOutfits, paintRelief, rowOf, STAFF, STAFF_ROW } from './outfit';
+import { GEAR, PER, SHIRT } from './weave';
 
 /**
  * The rink and players, drawn by the graphics card with no 3D library.
@@ -265,8 +269,6 @@ uniform mat3 uBack;
 /** Where the chest and head are, and their size, and which way is up for them. */
 uniform vec4 uChest, uHead;
 uniform vec2 uChestUp, uHeadUp;
-/** The number on each sleeve: its middle, which way is up for it, and which way it faces. */
-uniform vec3 uArmAt[2], uArmUp[2], uArmOut[2];
 /** How far the shoulders are turned, as cosine and sine. */
 uniform vec2 uTwist;
 /** Which squares of the big picture hold the sweater and the face, in dots. */
@@ -335,15 +337,6 @@ void main() {
       vec3 hang = normalize(without(vec3(b.x / 64.0, 0.02, b.z / 17.0), uChestUp));
       hang.xy = vec2(hang.x * uTwist.x + hang.y * uTwist.y, hang.y * uTwist.x - hang.x * uTwist.y);
       n = normalize(mix(n, hang, 0.75));
-    }
-  } else if (vMat == ${M.Sleeve} && uSeat == 0.0) {
-    // The same number as on the back, sewn on small.
-    for (int i = 0; i < 2; i++) {
-      if (dot(n, uArmOut[i]) <= 0.0) continue;
-      vec3 q = vBall.xyz + vec3(n.xy, n.z / uTall) * vBall.w - uArmAt[i];
-      vec2 at = vec2(0.5 + dot(q, normalize(cross(uArmOut[i], uArmUp[i]))) / ${DIGITS.wide.toFixed(2)}, 0.5 - dot(q, uArmUp[i]) / ${DIGITS.tall.toFixed(2)});
-      if (at.x > 0.0 && at.x < 1.0 && at.y > 0.0 && at.y < 1.0)
-        c = look(uCells.xy + vec2(${CELL * 4}.0, 0.0), (vec2(${NUMBER[0]}.0, ${NUMBER[1]}.0) + at * vec2(${NUMBER[2]}.0, ${NUMBER[3]}.0)) / ${CELL}.0, ${CELL}.0, ${((DIGITS.wide * 64) / NUMBER[2]).toFixed(2)});
     }
   } else if (vMat == ${M.Helmet} && uSeat == 0.0) {
     // One smooth shell, not a bunch of balls.
@@ -423,7 +416,10 @@ out vec4 color;
 ${PATTERN}
 void main() {
   vec2 size = vec2(${PAINT.wide}.0, ${PAINT.tall}.0);
-  vec3 c = texture(uPaint, (uCell + (vUv * (size - 1.0) + 0.5) / size) / vec2(${HEADS_WIDE}.0, ${HEADS_TALL}.0), -0.9).rgb;
+  vec4 paint = texture(uPaint, (uCell + (vUv * (size - 1.0) + 0.5) / size) / vec2(${HEADS_WIDE}.0, ${HEADS_TALL}.0), -0.9);
+  // Masks have an opening for the face.
+  if (uShell && paint.a < 0.5) discard;
+  vec3 c = paint.rgb;
   vec3 n = normalize(vFace);
   vec3 light = uBack * vec3(${LIGHT.join(', ')});
   float lit = dot(n, light) + (pattern() - 0.5) * 0.1;
@@ -437,6 +433,74 @@ void main() {
     if (uUnder && vAt.z > 0.8 - abs(vAt.y) * 0.1) lit = min(lit, 0.2);
     // Four flat tones, warm in the shade.
     c *= lit < 0.02 ? vec3(0.62, 0.45, 0.43) : lit < 0.27 ? vec3(0.84, 0.72, 0.68) : lit > 0.88 ? vec3(1.07, 1.06, 1.04) : vec3(1.0);
+  }
+  color = vec4(c * uTone, 1.0);
+}`;
+
+/** Most body meshes kept at once, at under half a megabyte each. */
+const BODIES = 90;
+
+/** Bodies, clothes and equipment up close are meshes too, wrapped in the pictures of fabric.ts. */
+const BODY_VS = `#version 300 es
+layout(location=0) in vec3 aAt;
+layout(location=1) in vec3 aFace;
+layout(location=2) in vec2 aUv;
+layout(location=3) in float aMat;
+layout(location=4) in float aSeat;
+layout(location=5) in float aMid;
+uniform vec3 uSpot;
+uniform vec2 uTurn, uLean;
+uniform float uSize, uHand;
+/** Whether these are people side by side, and whose sweater the first one wears. */
+uniform bool uRow;
+uniform float uWho;
+out vec3 vFace;
+out vec3 vUv;
+flat out int vMat;
+${PLACE}
+void main() {
+  vMat = int(aMat);
+  vFace = aFace * vec3(1.0, uHand, 1.0);
+  // Left-handed players are mirrored, but what is written on them is not.
+  float u = uHand > 0.0 ? aUv.x : vMat == ${M.Sweater} ? 1.0 - aUv.x : aMid > 0.0 ? aMid * 2.0 - aUv.x : aUv.x;
+  vUv = vec3(u, aUv.y, uWho + (uRow ? aSeat : 0.0));
+  vec3 b = aAt * vec3(1.0, uHand, 1.0) * uSize;
+  gl_Position = show(see(uSpot + vec3(b.x * uTurn.x - b.y * uTurn.y + uLean.x * b.z, b.x * uTurn.y + b.y * uTurn.x + uLean.y * b.z, b.z)));
+}`;
+
+const BODY_FS = `#version 300 es
+precision highp float;
+precision highp int;
+precision mediump sampler2DArray;
+uniform sampler2D uGear;
+uniform sampler2DArray uShirts;
+uniform vec3 uColors[${MATERIALS}];
+uniform mat3 uBack;
+uniform vec3 uTone;
+in vec3 vFace;
+in vec3 vUv;
+flat in int vMat;
+out vec4 color;
+${PATTERN}
+void main() {
+  vec3 shirt = texture(uShirts, vUv, -0.9).rgb;
+  // Each dot of the gear picture may name another colour, and how light it is.
+  vec2 gear = floor(texture(uGear, vUv.xy, -0.8).rg * 255.0 + 0.5);
+  int m = gear.x > 0.5 && vMat != ${M.Sweater} ? int(gear.x) : vMat;
+  vec3 c = m == ${M.Sweater} ? shirt : min(uColors[m] * gear.y / 128.0, 1.0);
+  vec3 n = normalize(vFace);
+  float lit = dot(n, uBack * vec3(${LIGHT.join(', ')})) + (pattern() - 0.5) * 0.12;
+  if (m == ${M.Skin}) {
+    c *= lit < 0.02 ? vec3(0.62, 0.45, 0.43) : lit < 0.27 ? vec3(0.84, 0.72, 0.68) : lit > 0.88 ? vec3(1.07, 1.06, 1.04) : vec3(1.0);
+  } else if (lit < 0.38) {
+    bool deep = lit < 0.06;
+    // White pads are never very dark. The rest is cool, from the light off the ice.
+    c *= m == ${M.Pad} || m == ${M.White} ? (deep ? vec3(0.7, 0.71, 0.82) : vec3(0.86, 0.87, 0.93)) : deep ? vec3(0.5, 0.5, 0.63) : vec3(0.76, 0.76, 0.84);
+  } else if (lit > 0.86) c = mix(c, vec3(1.0), 0.13);
+  if (m == ${M.Skate} || m == ${M.Steel}) {
+    float shine = dot(n, uBack * normalize(vec3(${LIGHT[0]}, ${LIGHT[1]}, ${LIGHT[2]} + 1.0)));
+    if (shine > 0.985) c = mix(c, vec3(1.0), 0.6);
+    else if (shine > 0.93) c = mix(c, vec3(0.85, 0.92, 1.0), 0.16);
   }
   color = vec4(c * uTone, 1.0);
 }`;
@@ -611,6 +675,9 @@ interface Shapes { vao: WebGLVertexArrayObject; count: number }
 /** One of the places outside, on the graphics card. */
 interface Set3D { meshes: Record<keyof ArenaMeshes, Shapes>; ice: WebGLTexture; boards: WebGLTexture; signs: WebGLTexture }
 
+/** A body mesh on the graphics card, and where its heads go. */
+interface Dressed extends Shapes { heads: readonly Spot[]; buffers: readonly WebGLBuffer[] }
+
 const OUTDOORS: readonly Outdoors[] = ['pond', 'backyard'];
 
 export class Stage {
@@ -626,8 +693,8 @@ export class Stage {
   private used = 0;
   private gl!: WebGL2RenderingContext;
   private meshes!: Record<keyof ArenaMeshes, Shapes>;
-  private programs!: Record<'mesh' | 'ball' | 'quad' | 'final' | 'wear' | 'head', Program>;
-  private pictures!: Record<'heads' | 'ice' | 'boards' | 'fans' | 'stuff' | 'wear' | 'outfits' | 'ribbon' | 'pennants', WebGLTexture>;
+  private programs!: Record<'mesh' | 'ball' | 'quad' | 'final' | 'wear' | 'head' | 'body', Program>;
+  private pictures!: Record<'heads' | 'ice' | 'boards' | 'fans' | 'stuff' | 'wear' | 'outfits' | 'ribbon' | 'pennants' | 'gear' | 'shirts', WebGLTexture>;
   private balls!: WebGLVertexArrayObject;
   private ballData!: WebGLBuffer;
   private quadVao!: WebGLVertexArrayObject;
@@ -698,7 +765,7 @@ export class Stage {
     this.programs = {
       mesh: this.program(MESH_VS, MESH_FS), ball: this.program(BALL_VS, BALL_FS),
       quad: this.program(QUAD_VS, QUAD_FS), final: this.program(FINAL_VS, FINAL_FS),
-      wear: this.program(WEAR_VS, WEAR_FS), head: this.program(HEAD_VS, HEAD_FS),
+      wear: this.program(WEAR_VS, WEAR_FS), head: this.program(HEAD_VS, HEAD_FS), body: this.program(BODY_VS, BODY_FS),
     };
     this.meshes = this.load(buildArena());
 
@@ -733,11 +800,12 @@ export class Stage {
       gl.vertexAttribDivisor(i + 1, 1);
     });
 
-    this.pictures = { ice: gl.createTexture()!, boards: gl.createTexture()!, ribbon: gl.createTexture()!, pennants: gl.createTexture()!, fans: gl.createTexture()!, stuff: this.stuff(), wear: gl.createTexture()!, outfits: gl.createTexture()!, heads: gl.createTexture()! };
+    this.pictures = { ice: gl.createTexture()!, boards: gl.createTexture()!, ribbon: gl.createTexture()!, pennants: gl.createTexture()!, fans: gl.createTexture()!, stuff: this.stuff(), wear: gl.createTexture()!, outfits: gl.createTexture()!, heads: gl.createTexture()!, gear: gl.createTexture()!, shirts: gl.createTexture()! };
     gl.bindTexture(gl.TEXTURE_2D, this.pictures.heads);
     gl.texStorage2D(gl.TEXTURE_2D, 3, gl.RGBA8, HEADS_WIDE * PAINT.wide, HEADS_TALL * PAINT.tall);
     gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_MIN_FILTER, gl.LINEAR_MIPMAP_NEAREST);
     gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_MAG_FILTER, gl.NEAREST);
+    this.hangClothes();
     this.sculptures.clear();
     this.cells.length = 0;
     this.corners.clear();
@@ -895,6 +963,7 @@ export class Stage {
       // The shape in one go and the paint in another.
       this.waiting.push(() => { headOf(lookOf(kits[kit], who), mood, 'helmet'); }, () => { this.headFor(kit, who, mood, 'helmet'); });
     }
+    for (const shape of this.figures.usual) if (shape.body && !this.bodies.has(shape)) this.waiting.push(() => { if (!this.bodies.has(shape)) this.bodyFor(shape); });
     this.picture(this.outfits, this.pictures.outfits);
     if (place !== 'arena') {
       this.ahead = null;
@@ -1128,6 +1197,7 @@ export class Stage {
     if (this.fancy) this.drawBalls(cam, Pass.Shadow);
     this.drawQuads(cam, this.marks);
     this.drawBalls(cam, Pass.Solid);
+    this.drawBodies(cam);
     this.drawHeads(cam);
     this.drawMesh(cam, meshes.screens, Kind.Screen);
     this.drawQuads(cam, this.bits);
@@ -1240,7 +1310,7 @@ export class Stage {
     return [this.sculpture(headOf(skin, mood, wears), HEAD), cell];
   }
 
-  /** Gets faces ready a few frames apart, while nobody is playing, so that nothing stops when somebody first shouts. */
+  /** Gets faces and poses ready a few frames apart, while nobody is playing, so that nothing stops when they are first seen. */
   private readonly waiting: (() => void)[] = [];
   private rest = 0;
   private getReady(): void {
@@ -1248,6 +1318,134 @@ export class Stage {
     const { gl } = this;
     gl.bindTexture(gl.TEXTURE_2D, this.pictures.heads);
     this.waiting.shift()!();
+    gl.bindVertexArray(null);
+  }
+
+  /** Meshes of bodies on the graphics card, and what is painted on each layer of the sweaters. */
+  private readonly bodies = new Map<Shape, Dressed>();
+  private readonly sewn: string[] = [];
+
+  /** Room for eight sweaters, and the gear that everybody shares. */
+  private hangClothes(): void {
+    const { gl } = this;
+    this.bodies.clear();
+    this.sewn.length = 0;
+    gl.bindTexture(gl.TEXTURE_2D_ARRAY, this.pictures.shirts);
+    gl.texStorage3D(gl.TEXTURE_2D_ARRAY, 3, gl.RGBA8, SHIRT.wide, SHIRT.tall, 8);
+    gl.texParameteri(gl.TEXTURE_2D_ARRAY, gl.TEXTURE_MIN_FILTER, gl.LINEAR_MIPMAP_NEAREST);
+    gl.texParameteri(gl.TEXTURE_2D_ARRAY, gl.TEXTURE_MAG_FILTER, gl.NEAREST);
+    gl.texParameteri(gl.TEXTURE_2D_ARRAY, gl.TEXTURE_WRAP_S, gl.CLAMP_TO_EDGE);
+    gl.texParameteri(gl.TEXTURE_2D_ARRAY, gl.TEXTURE_WRAP_T, gl.CLAMP_TO_EDGE);
+    gl.bindTexture(gl.TEXTURE_2D, this.pictures.gear);
+    gl.pixelStorei(gl.UNPACK_ALIGNMENT, 1);
+    let dots = paintEverything();
+    for (let level = 0, size: number = GEAR; level < 4; level++, size /= 2) {
+      gl.texImage2D(gl.TEXTURE_2D, level, gl.RG8, size, size, 0, gl.RG, gl.UNSIGNED_BYTE, dots);
+      dots = smaller(dots, size);
+    }
+    gl.pixelStorei(gl.UNPACK_ALIGNMENT, 4);
+    gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_MAX_LEVEL, 3);
+    gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_MIN_FILTER, gl.NEAREST_MIPMAP_NEAREST);
+    gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_MAG_FILTER, gl.NEAREST);
+  }
+
+  /** The mesh of a pose, made the first time somebody sees it up close. Corners are packed small, as there are many. */
+  private bodyFor(shape: Shape): Dressed {
+    let made = this.bodies.get(shape);
+    if (made) {
+      // The last ones used stay at the end of the list.
+      this.bodies.delete(shape);
+      this.bodies.set(shape, made);
+      return made;
+    }
+    const { gl } = this;
+    for (const [old, { vao, buffers }] of this.bodies) {
+      if (this.bodies.size < BODIES) break;
+      gl.deleteVertexArray(vao);
+      for (const b of buffers) gl.deleteBuffer(b);
+      this.bodies.delete(old);
+    }
+    const { data, corners, heads } = shape.body!();
+    const count = data.length / PER;
+    const bytes = new ArrayBuffer(count * 24);
+    const [far, near, small, wide] = [new Float32Array(bytes), new Int8Array(bytes), new Uint8Array(bytes), new Uint16Array(bytes)];
+    for (let i = 0; i < count; i++) {
+      const k = i * PER;
+      for (let j = 0; j < 3; j++) {
+        far[i * 6 + j] = data[k + j]!;
+        near[i * 24 + 12 + j] = Math.round(data[k + 3 + j]! * 127);
+      }
+      small[i * 24 + 15] = data[k + 8]!;
+      wide[i * 12 + 8] = Math.round(data[k + 6]! * 65535);
+      wide[i * 12 + 9] = Math.round(data[k + 7]! * 65535);
+      // Twice the middle of a picture can be more than 1.
+      wide[i * 12 + 10] = Math.round((data[k + 10]! / 2) * 65535);
+      small[i * 24 + 22] = data[k + 9]!;
+    }
+    const vao = gl.createVertexArray()!;
+    gl.bindVertexArray(vao);
+    const buffers = [gl.createBuffer()!, gl.createBuffer()!];
+    gl.bindBuffer(gl.ARRAY_BUFFER, buffers[0]!);
+    gl.bufferData(gl.ARRAY_BUFFER, bytes, gl.STATIC_DRAW);
+    gl.bindBuffer(gl.ELEMENT_ARRAY_BUFFER, buffers[1]!);
+    gl.bufferData(gl.ELEMENT_ARRAY_BUFFER, corners, gl.STATIC_DRAW);
+    ([[3, gl.FLOAT, false, 0], [3, gl.BYTE, true, 12], [2, gl.UNSIGNED_SHORT, true, 16], [1, gl.UNSIGNED_BYTE, false, 15], [1, gl.UNSIGNED_BYTE, false, 22], [1, gl.UNSIGNED_SHORT, true, 20]] as const).forEach(([n, type, whole, from], i) => {
+      gl.enableVertexAttribArray(i);
+      gl.vertexAttribPointer(i, n, type, whole, 24, from);
+    });
+    this.bodies.set(shape, (made = { vao, count: corners.length, heads, buffers }));
+    return made;
+  }
+
+  /** Makes sure that a player's sweater is ready to wear. */
+  private sewFor(side: 0 | 1, who: number): void {
+    const kit = this.kits[side];
+    const [a, b, c] = kit.players;
+    const wearer = who === 3 && this.relieved === side ? { ...kit, players: [a, b, c, kit.spare] as const } : kit;
+    const layer = side * 4 + who;
+    const name = [kit.name, kit.jersey, wearer.players[who]].join();
+    if (this.sewn[layer] === name) return;
+    this.sewn[layer] = name;
+    const { gl } = this;
+    gl.texSubImage3D(gl.TEXTURE_2D_ARRAY, 0, 0, 0, layer, SHIRT.wide, SHIRT.tall, 1, gl.RGBA, gl.UNSIGNED_BYTE, shirtFor(wearer, who));
+    gl.generateMipmap(gl.TEXTURE_2D_ARRAY);
+  }
+
+  private drawBodies(cam: Camera): void {
+    if (cam.playing || !this.fancy) return;
+    const { gl } = this;
+    const p = this.programs.body;
+    this.use(p, cam);
+    gl.uniform1i(p.at('uGear'), 0);
+    gl.uniform1i(p.at('uShirts'), 1);
+    gl.uniform3fv(p.at('uTone'), LIGHTING[this.place].tone);
+    gl.activeTexture(gl.TEXTURE0);
+    gl.bindTexture(gl.TEXTURE_2D, this.pictures.gear);
+    gl.activeTexture(gl.TEXTURE1);
+    gl.bindTexture(gl.TEXTURE_2D, null);
+    gl.bindTexture(gl.TEXTURE_2D_ARRAY, this.pictures.shirts);
+    for (let i = 0; i < this.used; i++) {
+      const f = this.list[i]!;
+      if (!f.shape.body) continue;
+      const { vao, count } = this.bodyFor(f.shape);
+      const row = f.shape === this.figures.bench;
+      if (f.kit < 2) for (const who of row ? [0, 1, 2] : [f.who]) this.sewFor(f.kit as 0 | 1, who);
+      const [cos, sin] = [Math.cos(f.angle), Math.sin(f.angle)];
+      gl.uniform3fv(p.at('uColors'), this.palettes[f.kit]![f.who]!);
+      gl.uniform3f(p.at('uSpot'), f.x, f.y, f.z);
+      gl.uniform2f(p.at('uTurn'), cos, sin);
+      gl.uniform2f(p.at('uLean'), f.leanX, f.leanY);
+      gl.uniform1f(p.at('uSize'), f.size);
+      gl.uniform1f(p.at('uHand'), f.hand);
+      gl.uniform1i(p.at('uRow'), row ? 1 : 0);
+      gl.uniform1f(p.at('uWho'), (f.kit % 2) * 4 + (row ? 0 : f.who % 4));
+      this.facing(cam, cos, sin);
+      gl.uniformMatrix3fv(p.at('uBack'), false, this.back);
+      gl.bindVertexArray(vao);
+      gl.drawElements(gl.TRIANGLES, count, gl.UNSIGNED_SHORT, 0);
+    }
+    gl.bindTexture(gl.TEXTURE_2D_ARRAY, null);
+    gl.activeTexture(gl.TEXTURE0);
     gl.bindVertexArray(null);
   }
 
@@ -1263,8 +1461,8 @@ export class Stage {
     gl.bindTexture(gl.TEXTURE_2D, this.pictures.heads);
     for (let i = 0; i < this.used; i++) {
       const f = this.list[i]!;
-      const { heads } = f.shape.fine ?? f.shape;
-      if (!heads.length) continue;
+      const heads = this.bodies.get(f.shape)?.heads;
+      if (!heads?.length) continue;
       const [cos, sin] = [Math.cos(f.angle), Math.sin(f.angle)];
       gl.uniform3f(p.at('uSpot'), f.x, f.y, f.z);
       gl.uniform2f(p.at('uTurn'), cos, sin);
@@ -1280,15 +1478,20 @@ export class Stage {
         const draw = ({ vao, count }: Shapes, from: number, shell: boolean) => {
           gl.uniform2f(p.at('uCell'), from % HEADS_WIDE, Math.floor(from / HEADS_WIDE));
           gl.uniform1i(p.at('uShell'), shell ? 1 : 0);
-          gl.uniform1i(p.at('uUnder'), wears === 'helmet' ? 1 : 0);
+          gl.uniform1i(p.at('uUnder'), wears === 'helmet' || wears === 'mask' ? 1 : 0);
           gl.bindVertexArray(vao);
           gl.drawElements(gl.TRIANGLES, count, gl.UNSIGNED_SHORT, 0);
         };
         draw(mesh, cell, false);
-        if (wears !== 'helmet' || f.kit > 1) return;
+        if ((wears !== 'helmet' && wears !== 'mask') || f.kit > 1) return;
         const kit = this.kits[f.kit as 0 | 1];
-        const number = who === 3 && this.relieved === f.kit ? shirtOf(kit, 6) : numberOf(kit, who);
         const shell = SHELLS + f.kit * 4 + who;
+        if (wears === 'mask') {
+          const colours = maskOf(kit);
+          this.paintCell(shell, `mask${colours.join('')}`, () => maskPaint(...colours));
+          return draw(this.sculpture(maskMesh(), HELMET), shell, true);
+        }
+        const number = who === 3 && this.relieved === f.kit ? shirtOf(kit, 6) : numberOf(kit, who);
         this.paintCell(shell, kit.helmet + markOn(kit) + number, () => helmetPaint(kit.helmet, markOn(kit), number));
         draw(this.sculpture(helmetMesh(), HELMET), shell, true);
       });
@@ -1334,8 +1537,9 @@ export class Stage {
     for (let i = 0; i < this.used; i++) {
       const f = this.list[i]!;
       if (!f.onIce && pass !== Pass.Solid) continue;
-      // Simpler shapes will do from far away, for shadows, and on slow devices.
-      const shape = flat || !this.fancy || pass !== Pass.Solid ? f.shape : f.shape.fine ?? f.shape;
+      const { shape } = f;
+      // Balls will do from far away, for shadows, and on slow devices.
+      if (shape.body && !flat && this.fancy && pass === Pass.Solid) continue;
       const angle = flat ? Math.round(f.angle / TURN) * TURN : f.angle;
       const [cos, sin] = [Math.cos(angle), Math.sin(angle)];
       gl.uniform3fv(p.at('uColors'), this.palettes[f.kit]![f.who]!);
@@ -1351,9 +1555,6 @@ export class Stage {
         const twist = shape.chest.turn * f.hand;
         gl.uniform2f(p.at('uTwist'), Math.cos(twist), Math.sin(twist));
         place('Head', shape.head, f.hand);
-        for (const [k, name] of (['uArmAt', 'uArmUp', 'uArmOut'] as const).entries()) {
-          gl.uniform3fv(p.at(name), shape.arms.flatMap((arm) => [arm[k]![0], arm[k]![1] * f.hand, arm[k]![2]]));
-        }
         gl.uniform1f(p.at('uSeat'), f.shape === this.figures.bench ? SEAT : 0);
         const far = flat ? 1 : 0;
         const [sweater, face] = f.kit === 2 || f.kit === 3 ? [STAFF_ROW + 1, STAFF_ROW] : [rowOf(f.kit) + far, rowOf(f.kit) + 2];

@@ -1,6 +1,6 @@
 import { dressed } from '../../src/data/teams';
 import { Brawl, drawFighter, drawSkater, Gait, Pose } from '../../src/render/body';
-import { castOf, picture } from '../../src/render/figure';
+import { bodyOf, picture } from '../../src/render/figure';
 import type { Mold } from '../../src/render/mold';
 
 /** The player model from four sides, in the poses that matter most. */
@@ -13,7 +13,7 @@ const SHEET: readonly (readonly [string, (s: Mold) => void])[] = [
 const TEAMS = ['privateers', 'hounds', 'beavers', 'motors', 'owls', 'pigeons'] as const;
 
 SHEET.forEach(([name, draw], i) => {
-  const cast = castOf(draw);
+  const cast = bodyOf(draw);
   const row = document.createElement('section');
   const title = document.createElement('h2');
   title.textContent = name;

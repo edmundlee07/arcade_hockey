@@ -10,8 +10,10 @@ import { HEAD, headOf, helmetMesh } from '../src/render/head';
 import { textWidth } from '../src/render/text';
 import { layoutFor } from '../src/render/layout';
 import { describe, expect, it } from 'vitest';
+import { bodyOf } from '../src/render/figure';
+import { PER, SHIRT } from '../src/render/weave';
 import { withoutHidden } from '../src/render/hidden';
-import { BLADE, drawSkater, Gait, joint, LIE, M, Mold, Pose, SHAFT, SHIN, SKATER, stickAt, THIGH } from '../src/render/body';
+import { BLADE, Brawl, drawBench, drawChampion, drawDog, drawFighter, drawFolk, drawGoalie, drawSkater, drawStaff, Gait, Glory, joint, LIE, M, Mold, Pose, Save, SHAFT, SHIN, SKATER, stickAt, THIGH } from '../src/render/body';
 import { SHORTS, SLEEVE } from '../src/render/player';
 import type { P3 } from '../src/render/body';
 import { GOAL_PAUSE, MATCH, NET, PUCK, RINK, STEP } from '../src/data/tuning';
@@ -610,31 +612,80 @@ describe('skating stance', () => {
 
   it('leaves the face open: no visor, cage or strap in front of it', () => {
     for (const pose of [Pose.Stand, Pose.Glide, Pose.Draw]) {
-      const mold = new Mold();
-      mold.fine = true;
-      drawSkater(mold, pose);
-      const { at, up: [uf, uu], size } = mold.head;
+      const { data, heads } = bodyOf((s) => drawSkater(s, pose));
+      const { at, up: [uf, uu], size } = heads[0]!.at;
       const over = [];
-      for (let i = 0; i < mold.balls.length; i += 5) {
-        const [x, y, z, , m] = mold.balls.slice(i, i + 5) as [number, number, number, number, number];
+      for (let i = 0; i < data.length; i += PER) {
+        const [x, y, z] = data.subarray(i, i + 3) as unknown as [number, number, number];
+        const m = data[i + 8]!;
         const [dx, dz] = [x - at[0], z - at[2]];
         const [ahead, high] = [(dx * uu - dz * uf) / size, (dx * uf + dz * uu) / size];
-        if (m !== M.Face && ahead > 1.6 && ahead < 5 && high > -4 && high < 0.7 && Math.abs(y - at[1]) / size < 2.2) over.push(m);
+        if (m !== M.Skin && ahead > 1.6 && ahead < 5 && high > -4 && high < 0.7 && Math.abs(y - at[1]) / size < 2.2) over.push(m);
       }
       expect(over).toEqual([]);
     }
   });
 
-  it('puts a number on the outside of each sleeve, the right way up', () => {
+  it('sews crests, names and numbers on the right way round', () => {
     for (const pose of [Pose.Stand, Pose.Glide]) {
-      const mold = new Mold();
-      mold.fine = true;
-      drawSkater(mold, pose);
-      for (const [i, [at, up, out]] of mold.arms.entries()) {
-        expect(at[2]).toBeGreaterThan(10);
-        expect(up[2]).toBeGreaterThan(0.5);
-        expect(out[1] * (i ? 1 : -1)).toBeGreaterThan(0.5);
+      const { data, corners } = bodyOf((s) => drawSkater(s, pose));
+      const seen = new Set<string>();
+      for (let t = 0; t < corners.length; t += 3) {
+        const [a, b, c] = [0, 1, 2].map((k) => data.subarray(corners[t + k]! * PER, corners[t + k]! * PER + PER)) as [Float32Array, Float32Array, Float32Array];
+        if (a[8] !== M.Sweater) continue;
+        const v = a[7]! * SHIRT.tall;
+        const part = v < 128 ? 'front' : v < 256 ? 'back' : 'sleeve';
+        // Only the middle of each picture, where the lettering is.
+        if (Math.abs(a[6]! - 0.5) > 0.2 || (part === 'sleeve' ? v < 290 || v > 310 : Math.abs((v % 128) - 60) > 25)) continue;
+        // Which way along the player the picture runs, across and down.
+        const [p, q] = [[0, 1, 2].map((k) => b[k]! - a[k]!), [0, 1, 2].map((k) => c[k]! - a[k]!)] as unknown as [P3, P3];
+        const [pu, pv, qu, qv] = [b[6]! - a[6]!, b[7]! - a[7]!, c[6]! - a[6]!, c[7]! - a[7]!];
+        const area = pu * qv - pv * qu;
+        if (Math.abs(area) < 1e-9) continue;
+        const across = p.map((x, k) => (x * qv - q[k]! * pv) / area) as unknown as P3;
+        const down = p.map((x, k) => (q[k]! * pu - x * qu) / area) as unknown as P3;
+        const out = [a[3]!, a[4]!, a[5]!] as const;
+        expect(down[2]).toBeLessThan(0);
+        // Which way is right for somebody reading it. (These directions are left-handed.)
+        const right = [out[2] * down[1] - out[1] * down[2], out[0] * down[2] - out[2] * down[0], out[1] * down[0] - out[0] * down[1]];
+        expect(right[0]! * across[0] + right[1]! * across[1] + right[2]! * across[2]).toBeGreaterThan(0);
+        if (part === 'front') expect(out[0]).toBeGreaterThan(-0.3);
+        if (part === 'back') expect(out[0]).toBeLessThan(0.75);
+        seen.add(part === 'sleeve' ? part + Math.sign(a[1]!) : part);
       }
+      expect([...seen].sort()).toEqual(['back', 'front', 'sleeve-1', 'sleeve1']);
+    }
+  });
+
+  it('makes sound meshes of everybody', { timeout: 60000 }, () => {
+    const all: [string, (s: Mold) => void][] = [
+      ...Object.values(Gait).flatMap((gait) => [0, 1.5, 3, 4.5].map((t) => [`gait ${gait} at ${t}`, (s: Mold) => drawSkater(s, t, gait)] as [string, (s: Mold) => void])),
+      ...Object.values(Pose).filter((p) => p >= Pose.Glide).map((p) => [`pose ${p}`, (s: Mold) => drawSkater(s, p)] as [string, (s: Mold) => void]),
+      ...Object.values(Save).map((p) => [`save ${p}`, (s: Mold) => drawGoalie(s, p)] as [string, (s: Mold) => void]),
+      ...Object.values(Brawl).map((p) => [`fight ${p}`, (s: Mold) => drawFighter(s, p)] as [string, (s: Mold) => void]),
+      ...Object.values(Glory).map((p) => [`glory ${p}`, (s: Mold) => drawChampion(s, p, -1)] as [string, (s: Mold) => void]),
+      ['bench', drawBench], ['coach', (s) => drawStaff(s, false)], ['timekeeper', (s) => drawStaff(s, true)],
+      ['onlooker', (s) => drawFolk(s, 'cheer')], ['dog', (s) => drawDog(s, true)],
+    ];
+    for (const [name, draw] of all) {
+      const { data, corners } = bodyOf(draw);
+      const count = data.length / PER;
+      expect(count, name).toBeLessThan(65536);
+      let [bad, crooked, off, long, low] = [0, 0, 0, 0, 9];
+      for (let i = 0; i < data.length; i += PER) {
+        for (let k = 0; k < PER; k++) if (!Number.isFinite(data[i + k]!)) bad++;
+        if (Math.abs(Math.hypot(data[i + 3]!, data[i + 4]!, data[i + 5]!) - 1) > 0.02) crooked++;
+        if (data[i + 6]! < 0 || data[i + 6]! > 1 || data[i + 7]! < 0 || data[i + 7]! > 1) off++;
+        low = Math.min(low, data[i + 2]!);
+      }
+      for (let t = 0; t < corners.length; t += 3) {
+        const [a, b] = [corners[t]! * PER, corners[t + 1]! * PER];
+        long = Math.max(long, Math.hypot(data[a]! - data[b]!, data[a + 1]! - data[b + 1]!, data[a + 2]! - data[b + 2]!));
+      }
+      expect([name, bad, off]).toEqual([name, 0, 0]);
+      expect(crooked / count, name).toBeLessThan(0.02);
+      expect(long, name).toBeLessThan(name === 'dog' ? 12 : 8);
+      expect(low, name).toBeGreaterThan(name === 'timekeeper' ? -10 : -1.2);
     }
   });
 
@@ -669,7 +720,6 @@ describe('skating stance', () => {
 
   it('gives everyone the build of a grown-up in hockey gear', () => {
     const mold = new Mold();
-    mold.fine = true;
     drawSkater(mold, Pose.Stand);
     const parts = Array.from({ length: mold.balls.length / 5 }, (_, i) => mold.balls.slice(i * 5, i * 5 + 5) as [number, number, number, number, number]);
     const span = (axis: 1 | 2, ...of: M[]) => {
