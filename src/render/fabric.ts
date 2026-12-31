@@ -2,7 +2,7 @@ import type { Kit } from '../data/teams';
 import { LETTERS, Sheet, span } from './lettering';
 import { logo } from './logo';
 import { M } from './mold';
-import { bright, lettering, worn } from './outfit';
+import { bright, lettering, REFEREE, worn } from './outfit';
 import { makeCanvas } from './text';
 import { Gear, GEAR, SHIRT } from './weave';
 import type { Area } from './weave';
@@ -334,7 +334,13 @@ function sew(kit: Kit, who: number): HTMLCanvasElement {
     g.drawImage(small, 64 - small.width / 2, 256 + 9);
   }
 
-  // Last, the cloth itself: a fine mesh, seams, and a double row of stitches along every edge.
+  press(g);
+  return canvas;
+}
+
+/** Last, the cloth itself: a fine mesh, seams, and a double row of stitches along every edge. */
+function press(g: CanvasRenderingContext2D): void {
+  const { wide: W, tall: H } = SHIRT;
   const all = g.getImageData(0, 0, W, H);
   const pressed = (x: number, y: number): number => {
     const sleeve = y >= 256;
@@ -361,8 +367,38 @@ function sew(kit: Kit, who: number): HTMLCanvasElement {
     for (let c = 0; c < 3; c++) all.data[i + c]! *= k;
   }
   g.putImageData(all, 0, 0);
+}
+
+/** What the referee wears: black and white stripes all the way down, a number on the back, and an orange band on each arm. */
+export function refereeShirt(): HTMLCanvasElement {
+  const { wide: W, tall: H } = SHIRT;
+  const [canvas, g] = makeCanvas(W, H);
+  const { shirt, stripe, band } = REFEREE.colours;
+  const box = (x: number, y: number, w: number, h: number, color: string): void => {
+    g.fillStyle = color;
+    g.fillRect(x, y, w, h);
+  };
+  box(0, 0, W, H, shirt);
+  // Stripes meet at the seams, with a white one down the middle.
+  for (let x = 0; x < W; x++) if (Math.floor((x + 6.5) / 13) % 2) box(x, 0, 1, H, stripe);
+  // A black yoke and side panels would be too much, so only the collar and hem are plain.
+  for (const y of [0, 128]) box(0, y + 119, W, 9, stripe);
+  box(0, 256 + 100, W, 12, stripe);
+  box(0, 256 + 41, W, 17, band);
+  // The zip.
+  box(62, 0, 4, 22, stripe);
+  for (let y = 1; y < 21; y += 2) box(63, y, 2, 1, '#b8c0cc');
+  const patch = (text: string, y: number, tall: number, squeeze: number): void => {
+    const sheet = words(text, tall, squeeze, 0);
+    const left = Math.round(64 - sheet.w / 2);
+    box(left - 6, y - 5, sheet.w + 11, sheet.h + 9, stripe);
+    sheet.dots.forEach((on, i) => { if (on) box(left + (i % sheet.w), y + Math.floor(i / sheet.w), 1, 1, shirt); });
+  };
+  patch(REFEREE.number, 128 + 30, 40, 0.9);
+  press(g);
   return canvas;
 }
+
 
 /** A picture's outline, all in black. */
 function tinted(from: HTMLCanvasElement): HTMLCanvasElement {

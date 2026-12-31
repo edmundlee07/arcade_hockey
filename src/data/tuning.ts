@@ -242,6 +242,32 @@ export const FLOOD = {
   after: 1.7,
 };
 
+/** The referee. Distances are in rink units and speeds in units a second. */
+export const REFEREE = {
+  radius: 7,
+  speed: 205,
+  /** How quickly they get going, and turn, in radians a second. */
+  push: 4.5,
+  turn: 7,
+  /** From the face-off dot, so that the puck is over it. */
+  reach: 13.2,
+  /** From the outside of the boards, and from each end, so they stay out of the corners. */
+  room: 34,
+  end: 150,
+  /** How far behind the play they skate, and how much room they give it. */
+  behind: 105,
+  clear: 42,
+  /** From the middle of the net, for a shootout or a goal. */
+  beside: 52,
+  /** A hit this hard gets a signal that it was fair. */
+  big: 0.55,
+  /** Seconds that signal lasts, and that others are held after they are over. */
+  safe: 1.15,
+  after: 0.35,
+  jump: 125,
+  gravity: 430,
+};
+
 export const DUEL = {
   /** Shots each, before it goes to one more each until somebody wins. */
   shots: 3,

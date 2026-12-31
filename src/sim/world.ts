@@ -4,6 +4,7 @@ import {
   outward, touchesMesh,
 } from './rink';
 import { drag, NO_DOG, NO_OCTOPUS } from './quirks';
+import { NO_REFEREE } from './referee';
 import { NO_INPUT } from './types';
 import type { EventType, Goalie, Input, Side, Skater, World } from './types';
 
@@ -45,7 +46,7 @@ export function createWorld(sides: readonly Side[], seed = 1): World {
     puck: { x: CENTER_X, y: CENTER_Y, vx: 0, vy: 0, z: 0, vz: 0, owner: -1, heldBy: -1, passTo: -1, shot: false, stopped: false, far: 0 },
     trail: [], seed: seed >>> 0, boards: { bounce: PUCK.boardBounce, rough: 0 }, events: [],
     goals: [0, 0], arcade: false, hot: -1, streak: { by: -1, count: 0 }, golden: false,
-    quirk: null, cracks: [], over: -1, dog: { ...NO_DOG }, squall: { wait: 0, left: 0, thick: 0, way: 1 },
+    quirk: null, cracks: [], over: -1, dog: { ...NO_DOG }, ref: { ...NO_REFEREE }, squall: { wait: 0, left: 0, thick: 0, way: 1 },
     octopi: [0, 1, 2].map(() => ({ ...NO_OCTOPUS })), thrown: 0, panes: [], flying: null,
   };
   resetPositions(w);

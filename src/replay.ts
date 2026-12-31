@@ -5,6 +5,7 @@ import type { Side, World } from './sim/types';
 /** What the picture needs to know about each player. The rest isn't kept. */
 const SKATER = ['x', 'y', 'vx', 'vy', 'facing', 'burst', 'charge', 'poke', 'swing', 'ready', 'down', 'out'] as const;
 const GOALIE = ['x', 'y', 'vx', 'holding', 'saving', 'dive'] as const;
+const REFEREE = ['x', 'y', 'z', 'vx', 'vy', 'facing', 'call', 'time'] as const;
 const PUCK = ['x', 'y', 'z', 'vx', 'vy', 'owner', 'passTo'] as const;
 /** These glide between steps. Everything else jumps, like the pose it belongs to. */
 const SMOOTH = new Set<string>(['x', 'y', 'z', 'vx', 'vy']);
@@ -63,13 +64,14 @@ export class Replay {
     // Somebody has come on or gone off: the film so far has too few people in it.
     if (this.cast !== w.skaters.length && this.goal < 0) this.count = 0;
     this.cast = w.skaters.length;
-    const size = w.skaters.length * SKATER.length + GOALIE.length * 2 + PUCK.length + 1;
+    const size = w.skaters.length * SKATER.length + GOALIE.length * 2 + PUCK.length + REFEREE.length + 1;
     let f = this.film[this.count % LENGTH];
     if (f?.length !== size) f = this.film[this.count % LENGTH] = new Float32Array(size);
     let n = 0;
     for (const s of w.skaters) for (const k of SKATER) f[n++] = s[k];
     for (const g of w.goalies) for (const k of GOALIE) f[n++] = g[k];
     for (const k of PUCK) f[n++] = w.puck[k];
+    for (const k of REFEREE) f[n++] = w.ref[k];
     f[n] = w.puck.shot ? 1 : 0;
     this.count++;
   }
@@ -139,6 +141,7 @@ export class Replay {
     for (const s of w.skaters) for (const k of SKATER) s[k] = next(k);
     for (const g of w.goalies) for (const k of GOALIE) g[k] = next(k);
     for (const k of PUCK) w.puck[k] = next(k);
+    for (const k of REFEREE) w.ref[k] = next(k);
     w.puck.shot = a[n]! > 0;
     w.phase = this.scored ? 'goal' : 'play';
   }

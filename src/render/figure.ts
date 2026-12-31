@@ -4,7 +4,8 @@ import { BODY, drawBench, drawChampion, drawCup, drawDog, drawFighter, drawFolk,
 import type { Frame } from './body';
 import { HEAD, headOf, headPaint, HELMET, helmetMesh, helmetPaint, PAINT } from './head';
 import type { Grid, Surface } from './head';
-import { lookOf, STAFF, worn } from './outfit';
+import { drawReferee, DUTIES } from './official';
+import { lookOf, REFEREE, STAFF, worn } from './outfit';
 import { shirtFor } from './fabric';
 import { atOnce } from './slowly';
 import { gearFor, goalieColours } from './goalie';
@@ -50,6 +51,8 @@ export class Figures {
   readonly seated: Shape;
   /** People watching outside, and their dog. */
   readonly folk: Record<'stand' | 'sit' | 'cheer' | 'dog' | 'leap', Shape>;
+  /** The referee: at work, skating, and going backwards. */
+  readonly referee: { duties: Shape[]; ahead: Shape[]; back: Shape[] };
   /** The strides of each way of skating. */
   private readonly gaits: Shape[][] = [];
   private readonly skaters: Shape[] = [];
@@ -76,6 +79,11 @@ export class Figures {
     this.octopus = once((s) => drawOctopus(s), 0.4);
     this.standing = add((s) => drawStaff(s, false));
     this.seated = add((s) => drawStaff(s, true));
+    this.referee = {
+      duties: Array.from({ length: DUTIES }, (_, i) => add((s) => drawReferee(s, i), true)),
+      ahead: Array.from({ length: STRIDES }, (_, i) => add((s) => drawReferee(s, -1, i / STRIDES), true)),
+      back: Array.from({ length: TURNS }, (_, i) => add((s) => drawReferee(s, -1, i / TURNS, true), true)),
+    };
     this.folk = {
       stand: add((s) => drawFolk(s, 'stand')), sit: add((s) => drawFolk(s, 'sit')), cheer: add((s) => drawFolk(s, 'cheer')),
       dog: add((s) => drawDog(s, false)), leap: add((s) => drawDog(s, true)),
@@ -159,7 +167,7 @@ export class Figures {
 
   /** What a replay is most likely to show, most likely first. */
   get usual(): Shape[] {
-    return [...this.gaits[Gait.Both]!, ...this.goalies, ...Object.values(this.skaters), ...this.gaits.slice(1).flat()];
+    return [...this.gaits[Gait.Both]!, ...this.goalies, ...Object.values(this.skaters), ...this.gaits.slice(1).flat(), ...Object.values(this.referee).flat()];
   }
 
   goalie(pose: number): Shape {
@@ -206,13 +214,22 @@ const FOLK: readonly (readonly [coat: string, scarf: string, hat: string, trouse
   ['#d09858', '#c83848', '#d09858', '#a06c38'], ['#e8dcc4', '#4078c0', '#e8dcc4', '#8c6440'],
 ];
 
+const refereeColours = (): Float32Array[] => {
+  const { colours: { shirt, stripe, band, trousers }, look } = REFEREE;
+  return [packed({
+    ...SHARED, [M.Jersey]: shirt, [M.Sweater]: shirt, [M.Trim]: stripe, [M.Third]: trousers, [M.Pants]: trousers, [M.Helmet]: stripe,
+    // They have no gloves, so that colour is for the bands on their arms.
+    [M.Glove]: band, [M.Skin]: look.skin, [M.Face]: look.skin, [M.Hair]: look.hair,
+  })];
+};
+
 /** For each side, one palette per player. */
 export const palettesOf = (kits: readonly [Kit, Kit]): Float32Array[][] => [
   ...kits.map((kit) => [0, 1, 2, 3].map((who) => packed(colorsOf(kit, who)))),
   STAFF.map(({ suit, trousers, look }, who) => packed({
     ...SHARED, [M.Jersey]: suit, [M.Trim]: suit, [M.Third]: plate(kits[who % 2]!), [M.Pants]: trousers, [M.Sweater]: suit, [M.Helmet]: suit, [M.Glove]: suit,
     [M.Skin]: look.skin, [M.Face]: look.skin, [M.Hair]: look.hair,
-  })),
+  })).concat(refereeColours()),
   [...FOLK.map(([coat, scarf, hat, trousers], who) => {
     const { look } = STAFF[who % STAFF.length]!;
     return packed({ ...SHARED, [M.Jersey]: coat, [M.Trim]: scarf, [M.Pants]: trousers, [M.Helmet]: hat, [M.Glove]: scarf, [M.Skin]: look.skin, [M.Face]: look.skin, [M.Hair]: look.hair });

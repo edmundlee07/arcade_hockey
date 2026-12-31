@@ -35,7 +35,7 @@ const smooth = (t: number): number => t * t * (3 - 2 * t);
  * more than back, until the leg is straight. It comes in behind the body just
  * over the ice, then glides under the hips while the other leg pushes.
  */
-function stride(t: number, side: number): Foot {
+export function stride(t: number, side: number): Foot {
   t -= Math.floor(t);
   if (t < 0.46) {
     const out = smooth(t / 0.46);
@@ -67,7 +67,7 @@ function crossover(t: number, way: number): readonly [left: Foot, right: Foot] {
 }
 
 /** One leg going backwards: it carves a C out to the side and back in, and the skate never leaves the ice. */
-function carve(t: number, side: number): Foot {
+export function carve(t: number, side: number): Foot {
   t -= Math.floor(t);
   const out = t < 0.6 ? Math.sin((t / 0.6) * Math.PI) : 0;
   const swing = t < 0.6 ? Math.sin((t / 0.6) * Math.PI * 2) : 0;
@@ -492,7 +492,7 @@ const coat = (rows: readonly (readonly [up: number, wide: number, deep: number, 
   rows.map(([up, wide, deep, v]) => ({ at: [f, 0, up + z], across: [0, 1, 0], wide, deep, v, up: [0, 0, 1] }));
 
 /** A trouser leg, with a crease down the front, breaking over the shoe. */
-function trouser(w: Weave, socket: P3, knee: P3, foot: P3, size: number): void {
+export function trouser(w: Weave, socket: P3, knee: P3, foot: P3, size: number): void {
   const line = bent([socket, knee, foot], 2);
   const rows = 18;
   w.loft(Array.from({ length: rows + 1 }, (_, y): Ring => {

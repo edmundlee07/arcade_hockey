@@ -9,6 +9,7 @@ import { createFlood, stepFlood, swept } from './flood';
 import type { Flood } from './flood';
 import { freshIce, shoo, stepQuirks } from './quirks';
 import { CENTER_X, CENTER_Y, clamp } from './rink';
+import { stepReferee } from './referee';
 import { stepDuel } from './shootout';
 import type { Duel } from './shootout';
 import { NO_INPUT } from './types';
@@ -109,6 +110,8 @@ export function createMatch(
   });
   for (const g of world.goalies) g.quick *= bonus(kitOf(teams[g.side]).goalie, STRENGTH.goalie);
   lineUp(m, MATCH.opening);
+  world.ref.on = true;
+  stepReferee(m);
   return m;
 }
 
@@ -150,6 +153,11 @@ function lineUp(m: Match, wait: number = MATCH.lineup): void {
 
 /** Advances the match by one step. `players` is one input for each side. */
 export function stepMatch(m: Match, players: readonly [Input, Input]): void {
+  advance(m, players);
+  stepReferee(m);
+}
+
+function advance(m: Match, players: readonly [Input, Input]): void {
   const w = m.world;
   if (m.duel) return stepDuel(m, players);
   switch (w.phase) {

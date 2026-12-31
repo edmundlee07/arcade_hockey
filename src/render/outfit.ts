@@ -12,6 +12,8 @@ import { drawText, makeCanvas, textWidth } from './text';
  * high playing view, where a whole player is only thirty dots tall.
  */
 export const ATLAS = 512;
+/** One more row at the bottom, for the referee. */
+export const ATLAS_TALL = 576;
 export const CELL = 64;
 /** Rink units covered by a sweater picture, across and up. */
 export const CLOTH = 20;
@@ -82,6 +84,15 @@ export const STAFF: readonly { suit: string; trousers: string; look: Look }[] = 
 ];
 /** Which row of the big picture has their faces. Their clothes are on the next one. */
 export const STAFF_ROW = 6;
+
+/** The referee is the fifth of the staff. Their face is after the others, and their shirt is on the bottom row. */
+export const REFEREE: { who: number; number: string; colours: { shirt: string; stripe: string; band: string; trousers: string }; look: Look } = {
+  who: 4, number: '7', colours: { shirt: '#f2f4f8', stripe: '#16171e', band: '#f07420', trousers: '#1e2029' },
+  look: { skin: SKIN.fair, hair: HAIR.grey, eyes: EYES.blue, beard: 'moustache', face: { jaw: 0.5, chin: 0.4, brow: 0.7, nose: 0.5, bridge: 0.4, cheeks: 0.3 }, hairy: 0.6 },
+};
+export const REFEREE_ROW = 8;
+/** Whoever is not on a team. */
+export const staffLook = (who: number): Look => (who === REFEREE.who ? REFEREE.look : STAFF[who % 4]!.look);
 
 /** Which side a player holds the stick on: 1 is the right, -1 the left. */
 export const handOf = (kit: Kit, who: number): 1 | -1 => (lookOf(kit, who).shoots === 'right' ? 1 : -1);
@@ -468,7 +479,7 @@ export function paintRelief(canvas: HTMLCanvasElement, kit: Kit, side: 0 | 1, on
 
 /** Everything both teams wear, on one picture. */
 export function paintOutfits(kits: readonly [Kit, Kit]): HTMLCanvasElement {
-  const [canvas, g] = makeCanvas(ATLAS, ATLAS);
+  const [canvas, g] = makeCanvas(ATLAS, ATLAS_TALL);
   g.imageSmoothingEnabled = false;
   const at = painter(g);
   kits.forEach((kit, side) => {
@@ -477,6 +488,11 @@ export function paintOutfits(kits: readonly [Kit, Kit]): HTMLCanvasElement {
   STAFF.forEach((person, who) => {
     for (let mood = 0; mood < 4; mood++) at(who + (mood % 2) / 2, STAFF_ROW + (mood >> 1) / 2, SMALL, () => face(g, person.look, Mood.Calm));
     for (const behind of [false, true]) at(who + (behind ? 4 : 0), STAFF_ROW + 1, CELL, () => suit(g, person, kits[who % 2]!, behind));
+  });
+  // Few, wide stripes, as only the high camera uses these.
+  for (let mood = 0; mood < 4; mood++) at(REFEREE.who + (mood % 2) / 2, STAFF_ROW + (mood >> 1) / 2, SMALL, () => simpleFace(g, REFEREE.look, mood));
+  for (const behind of [0, 4]) at(behind, REFEREE_ROW, CELL, () => {
+    for (let x = 0; x < CELL; x++) boxOn(g)(x, 0, 1, CELL, (x + 7) % 11 < 4.5 ? REFEREE.colours.stripe : REFEREE.colours.shirt);
   });
   return canvas;
 }

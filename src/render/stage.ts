@@ -19,7 +19,7 @@ import type { Outdoors } from './outdoors';
 import { CHIMNEY, FIRE, STOVE } from './pond';
 import { BULBS, HANG, WORK_LAMPS, YARD_SMOKE } from './yard';
 import type { Camera } from './camera';
-import { shirtFor, smaller } from './fabric';
+import { refereeShirt, shirtFor, smaller } from './fabric';
 import { CLOTH_TOP, FACE_TOP, Figures, M, markOn, maskOf, MATERIALS, palettesOf, SEAT } from './figure';
 import type { Frame, Shape } from './figure';
 import { gearFor, gearing } from './goalie';
@@ -27,7 +27,7 @@ import { atOnce } from './slowly';
 import { HEAD, headOf, headPaint, HELMET, helmetMesh, helmetPaint, PAINT } from './head';
 import type { Grid, Skin, Surface, Wears } from './head';
 import type { Spot } from './mold';
-import { ATLAS, CELL, CLOTH, FACE, lookOf, Mood, paintOutfits, paintRelief, rowOf, STAFF, STAFF_ROW } from './outfit';
+import { ATLAS, ATLAS_TALL, CELL, CLOTH, FACE, lookOf, Mood, paintOutfits, paintRelief, REFEREE, REFEREE_ROW, rowOf, STAFF_ROW, staffLook } from './outfit';
 import { MASK, MASK_CELLS, maskMesh, maskPaint, maskPainting } from './mask';
 import { GEAR, PER, SHIRT } from './weave';
 
@@ -261,6 +261,10 @@ const CUTS = 512;
 const HEADS_WIDE = 8;
 const HEADS_TALL = 11;
 const SHELLS = 48;
+/** The referee's four faces, and then a helmet. */
+const REF_CELLS = 56;
+/** Their sweater comes after both teams'. */
+const REF_LAYER = 8;
 /** Masks have more on them, and take three squares each way. */
 const MASKS = 64;
 
@@ -360,7 +364,7 @@ vec3 without(vec3 b, vec2 up) { return vec3(b.y * up.x + b.z * up.y, b.x, b.y * 
 vec3 look(vec2 from, vec2 at, float size, float units) {
   // Smaller copies of the picture are used from further away.
   float lod = uClose ? clamp(floor(log2(size / units / vFine) + 0.6), 0.0, 2.0) : 0.0;
-  return textureLod(uOutfit, (from + clamp(at, 0.04, 0.96) * size) / ${ATLAS}.0, lod).rgb;
+  return textureLod(uOutfit, (from + clamp(at, 0.04, 0.96) * size) / vec2(${ATLAS}.0, ${ATLAS_TALL}.0), lod).rgb;
 }
 void main() {
   float d = dot(vAt, vAt);
@@ -1629,8 +1633,9 @@ export class Stage {
   /** The mesh and picture of somebody's head, made the first time it is needed. */
   private headFor(kit: 0 | 1 | 2 | 3, who: number, mood: number, wears: Wears): readonly [Shapes, number] {
     const staff = kit > 1;
-    const skin: Skin = staff ? STAFF[who % 4]!.look : lookOf(this.kits[kit as 0 | 1], who);
-    const cell = ((staff ? 8 : kit * 4) + (who % 4)) * 4 + mood;
+    const official = kit === 2 && who === REFEREE.who;
+    const skin: Skin = official ? REFEREE.look : staff ? staffLook(who % 4) : lookOf(this.kits[kit as 0 | 1], who);
+    const cell = official ? REF_CELLS + mood : ((staff ? 8 : kit * 4) + (who % 4)) * 4 + mood;
     this.paintCell(cell, staff ? 'staff' : this.kits[kit as 0 | 1].name, () => headPaint(skin, mood));
     return [this.sculpture(headOf(skin, mood, wears), HEAD), cell];
   }
@@ -1649,13 +1654,14 @@ export class Stage {
   private readonly bodies = new Map<Shape, Dressed>();
   private readonly sewn: string[] = [];
 
-  /** Room for eight sweaters, and the gear that everybody shares. */
+  /** Room for eight sweaters and the referee's, and the gear that everybody shares. */
   private hangClothes(): void {
     const { gl } = this;
     this.bodies.clear();
     this.sewn.length = 0;
+    this.striped = false;
     gl.bindTexture(gl.TEXTURE_2D_ARRAY, this.pictures.shirts);
-    gl.texStorage3D(gl.TEXTURE_2D_ARRAY, 3, gl.RGBA8, SHIRT.wide, SHIRT.tall, 8);
+    gl.texStorage3D(gl.TEXTURE_2D_ARRAY, 3, gl.RGBA8, SHIRT.wide, SHIRT.tall, REF_LAYER + 1);
     gl.texParameteri(gl.TEXTURE_2D_ARRAY, gl.TEXTURE_MIN_FILTER, gl.LINEAR_MIPMAP_NEAREST);
     gl.texParameteri(gl.TEXTURE_2D_ARRAY, gl.TEXTURE_MAG_FILTER, gl.NEAREST);
     gl.texParameteri(gl.TEXTURE_2D_ARRAY, gl.TEXTURE_WRAP_S, gl.CLAMP_TO_EDGE);
@@ -1745,6 +1751,8 @@ export class Stage {
   }
   /** The same for sweaters. */
   private creased = false;
+  /** Whether the referee's is there. */
+  private striped = false;
 
   private drawBodies(cam: Camera): void {
     if (cam.playing || !this.fancy) return;
@@ -1766,6 +1774,10 @@ export class Stage {
       const f = this.list[i]!;
       if (f.seen && f.shape.body && f.kit < 2) for (const who of f.shape === this.figures.bench ? [0, 1, 2] : [f.who]) this.sewFor(f.kit as 0 | 1, who);
     }
+    if (!this.striped && this.list.some((f, i) => i < this.used && f.seen && f.kit === 2 && f.who === REFEREE.who)) {
+      this.striped = this.creased = true;
+      gl.texSubImage3D(gl.TEXTURE_2D_ARRAY, 0, 0, 0, REF_LAYER, SHIRT.wide, SHIRT.tall, 1, gl.RGBA, gl.UNSIGNED_BYTE, refereeShirt());
+    }
     if (this.creased) gl.generateMipmap(gl.TEXTURE_2D_ARRAY);
     this.creased = false;
     for (let i = 0; i < this.used; i++) {
@@ -1782,7 +1794,7 @@ export class Stage {
       gl.uniform1f(p.at('uHand'), f.hand);
       gl.uniform1f(p.at('uSide'), f.kit % 2);
       gl.uniform1i(p.at('uRow'), row ? 1 : 0);
-      gl.uniform1f(p.at('uWho'), (f.kit % 2) * 4 + (row ? 0 : f.who % 4));
+      gl.uniform1f(p.at('uWho'), f.kit === 2 && f.who === REFEREE.who ? REF_LAYER : (f.kit % 2) * 4 + (row ? 0 : f.who % 4));
       this.facing(cam, cos, sin);
       gl.uniformMatrix3fv(p.at('uBack'), false, this.back);
       gl.bindVertexArray(vao);
@@ -1797,6 +1809,7 @@ export class Stage {
   /** Paints somebody's face, and whatever is on their head, unless that has been done. */
   private wearOn(side: 0 | 1 | 2 | 3, who: number, mood: number, wears: Wears): void {
     this.headFor(side, who, mood, wears);
+    if (side === 2 && who === REFEREE.who) return this.paintCell(REF_CELLS + 4, 'referee', () => helmetPaint(REFEREE.colours.stripe, '#ffffff', REFEREE.number));
     if ((wears !== 'helmet' && wears !== 'mask') || side > 1) return;
     const kit = this.kits[side as 0 | 1];
     if (wears === 'mask') {
@@ -1848,8 +1861,9 @@ export class Stage {
           gl.drawElements(gl.TRIANGLES, count, gl.UNSIGNED_SHORT, 0);
         };
         draw(mesh, cell, false);
-        if ((wears !== 'helmet' && wears !== 'mask') || f.kit > 1) return;
-        const shell = SHELLS + f.kit * 4 + who;
+        const official = f.kit === 2 && who === REFEREE.who;
+        if ((wears !== 'helmet' && wears !== 'mask') || (f.kit > 1 && !official)) return;
+        const shell = official ? REF_CELLS + 4 : SHELLS + f.kit * 4 + who;
         if (wears === 'mask') {
           const mine = MASKS + f.kit * MASK_CELLS;
           return draw(this.sculpture(maskMesh(), MASK), mine, true, MASK_CELLS);
@@ -1918,9 +1932,10 @@ export class Stage {
         place('Head', shape.head, f.hand);
         gl.uniform1f(p.at('uSeat'), f.shape === this.figures.bench ? SEAT : 0);
         const far = flat ? 1 : 0;
-        const [sweater, face] = f.kit === 2 || f.kit === 3 ? [STAFF_ROW + 1, STAFF_ROW] : [rowOf(f.kit) + far, rowOf(f.kit) + 2];
+        const official = f.kit === 2 && f.who === REFEREE.who;
+        const [sweater, face] = official ? [REFEREE_ROW, STAFF_ROW] : f.kit === 2 || f.kit === 3 ? [STAFF_ROW + 1, STAFF_ROW] : [rowOf(f.kit) + far, rowOf(f.kit) + 2];
         const col = f.kit === 3 ? f.who % 4 : f.who + (f.kit === 2 ? 0 : far * 4);
-        gl.uniform4f(p.at('uCells'), f.who * CELL, sweater * CELL, (col + (f.mood % 2) / 2) * CELL, (face + (f.mood >> 1) / 2) * CELL);
+        gl.uniform4f(p.at('uCells'), (official ? 0 : f.who) * CELL, sweater * CELL, (col + (f.mood % 2) / 2) * CELL, (face + (f.mood >> 1) / 2) * CELL);
       }
       const from = shape.first * 20;
       gl.vertexAttribPointer(1, 4, gl.FLOAT, false, 20, from);

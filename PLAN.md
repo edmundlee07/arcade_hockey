@@ -109,6 +109,8 @@ leave them out. All the numbers are in `src/data/tuning.ts`.
   and shoot 12% harder until the other team scores. A flame and an orange ring show who.
 - **Golden puck.** In the last 20 seconds of the third period the puck turns gold and the next goal counts double.
 - **Breakable glass.** A big enough hit along the boards shatters the pane. There is a new one next period.
+- **A referee** (`src/sim/referee.ts`, drawn by `src/render/official.ts`). They only watch: nothing bounces off them
+  and they never use the match's random numbers, so a match goes exactly the same way with or without one.
 - **Every place has a surprise** (`src/sim/quirks.ts`). Pond: big hits crack the ice, and the puck hops over the
   cracks. Backyard: the dog runs out, takes the puck and has to be caught. Outdoor Classic: snow squalls slow the
   puck and blow it to one side. Arena: octopuses land on the ice, and skating into one slows you down.

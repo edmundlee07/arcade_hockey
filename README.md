@@ -21,6 +21,8 @@ the odd fight. See [PLAN.md](PLAN.md) for the thinking behind it.
 - **On fire:** score twice in a row with the same player and they are faster, with a harder shot, until
   the other team scores.
 - **Golden puck:** in the last 20 seconds the next goal counts double.
+- **A referee:** drops the puck, keeps up with the play from beside the boards, points at the net on a goal,
+  waves off posts and hard, fair hits, and stands by when gloves come off. They never get in the way of anybody.
 - **Every place has a trick:** the pond cracks under big hits, a dog steals the puck in the backyard, snow
   squalls blow it about at the Outdoor Classic, and octopuses land on the ice in the arena.
 - **Breakable glass:** a big enough hit along the boards shatters the pane.

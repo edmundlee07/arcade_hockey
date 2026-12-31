@@ -15,6 +15,7 @@ import { isOvertime } from '../sim/match';
 import type { Fight, Match } from '../sim/match';
 import { isSudden } from '../sim/shootout';
 import type { Duel } from '../sim/shootout';
+import { Call } from '../sim/referee';
 import { CENTER_X, CENTER_Y, clamp, goalLineY, outward } from '../sim/rink';
 import { PADS } from '../input/gamepad';
 import type { Brand } from '../input/gamepad';
@@ -34,7 +35,8 @@ import { Ceremony, LIFTED } from './ceremony';
 import type { Scene } from './ceremony';
 import { Camera, dotsFor, LENS } from './camera';
 import { Effects, paperFor } from './effects';
-import { handOf, Mood } from './outfit';
+import { Duty, HELD } from './official';
+import { handOf, Mood, REFEREE } from './outfit';
 import { BODY, Brawl, cardFoot, cardSize, CARRY, FOLK_EXTRAS, Gait, Glory, Pose, portrait, portraying, rgb, Save } from './figure';
 import { layoutFor, TOP_BAR } from './layout';
 import type { Insets, Layout, Rect } from './layout';
@@ -230,6 +232,7 @@ export class Renderer {
   private prevSkaters: Spot[] = [];
   private readonly prevGoalies: Spot[] = [{ x: 0, y: 0 }, { x: 0, y: 0 }];
   private readonly prevPuck: Spot = { x: 0, y: 0 };
+  private readonly prevRef: Spot = { x: 0, y: 0 };
 
   /** The 3D picture goes on `rink`. Everything flat is drawn over it on `canvas`. */
   constructor(
@@ -431,6 +434,7 @@ export class Renderer {
     w.skaters.forEach((s, i) => copy(this.prevSkaters[i]!, s));
     w.goalies.forEach((q, i) => copy(this.prevGoalies[i]!, q));
     copy(this.prevPuck, w.puck);
+    copy(this.prevRef, w.ref);
   }
 
   /** `ours` is false when a goal is scored against the only person playing. */
@@ -689,7 +693,7 @@ export class Renderer {
     this.stage.puckAt[1] = puck.y;
     if (scene) this.ceremony.act(scene, real, this.kits, this.calm.matches);
     else if (m?.flood) drawFlood(this.stage, m.flood, blend, this.clock, this.calm.matches);
-    else this.addPlayers(w, m, puck, spots, guards, dt, o);
+    else this.addPlayers(w, m, puck, spots, guards, film ? w.ref : mix(this.prevRef, w.ref, blend), dt, o);
     this.fadeBoard([puck, spots[m ? Math.max(0, m.control[0]) : 0]!], !!m?.fight, dt);
     if (!film) this.show.lay(this.stage.bits, over || m?.fight ? [] : w.skaters);
     this.effects.draw(this.stage.bits, this.stage.papers);
@@ -1063,7 +1067,7 @@ export class Renderer {
   }
 
   /** Everybody on the ice, the puck, and the marks under them. */
-  private addPlayers(w: World, m: Match | null, puck: Spot, spots: readonly Spot[], guards: readonly Spot[], dt: number, o: Overlay): void {
+  private addPlayers(w: World, m: Match | null, puck: Spot, spots: readonly Spot[], guards: readonly Spot[], referee: Spot, dt: number, o: Overlay): void {
     const { stage } = this;
     const { figures, marks, bits } = stage;
     const control = this.film ? [-1, -1] : m ? m.control : [0, -1];
@@ -1159,11 +1163,14 @@ export class Renderer {
       stage.add(figures.goalie(pose), q.side, 3, p.x, p.y, 0, angle, { size: f ? BODY : BODY * bulk, onIce: p.x > 0 });
       if (m?.duel && m.people[q.side] && m.duel.side !== q.side && !this.menus && !this.film) marks.star(p.x, p.y, 21 * bulk, unit(q.side ? C.two : C.one));
     });
+    if (w.ref.on) this.addReferee(w, f, at, referee, dt);
     if (f && at) this.addFight(f, at);
     else if (w.puck.z < 60) {
+      // Before a face-off it is in the referee's hand.
+      const high = w.ref.on && w.ref.call === Call.Drop ? Math.min(w.puck.z, (HELD[2] - 1.6) * BODY * bulk) : w.puck.z;
       // It is still gold on its way into the net.
       const double = w.golden || (w.goal.worth > 1 && (w.phase === 'goal' || !!this.film));
-      stage.add(figures.puck, this.goldPuck || double ? 3 : 0, this.goldPuck || double ? FOLK_EXTRAS.gold : 0, puck.x, puck.y, w.puck.z, 0, { size: BODY * bulk * (double ? 1.25 : 1) });
+      stage.add(figures.puck, this.goldPuck || double ? 3 : 0, this.goldPuck || double ? FOLK_EXTRAS.gold : 0, puck.x, puck.y, high, 0, { size: BODY * bulk * (double ? 1.25 : 1) });
       if (double && !ending) glow(stage, puck.x, puck.y, w.puck.z, this.clock, this.calm.matches);
     }
     if (!f) drawSurprises(stage, w, this.clock, this.calm.matches, !!this.film);
@@ -1219,6 +1226,35 @@ export class Renderer {
     push[2] = Math.abs(swing) * 0.25;
   }
   private netted = 0;
+
+  /** The referee, wherever they are, and whatever they are signalling. */
+  private addReferee(w: World, f: Fight | null, ring: Spot | null, at: Spot, dt: number): void {
+    const { stage } = this;
+    const { referee } = stage.figures;
+    const r = w.ref;
+    if (f && ring) {
+      // Behind the fighters, watching, until there is a winner.
+      const done = f.stage === 'done';
+      const way = Math.sin(this.clock * 0.7);
+      stage.add(referee.duties[done ? Duty.Wide : Duty.Watch]!, 2, REFEREE.who, ring.x + (done ? 0 : way * 7), ring.y - 30, 0, Math.PI / 2 - way * 0.2, { mood: done ? Mood.Shout : Mood.Grit });
+      return;
+    }
+    const speed = Math.hypot(r.vx, r.vy);
+    const back = speed > 1 && r.vx * Math.cos(r.facing) + r.vy * Math.sin(r.facing) < 0;
+    this.refStride = (this.refStride + dt * (0.45 + speed * 0.0062)) % 1;
+    const { duties, ahead, back: behind } = referee;
+    const t = this.refStride;
+    const shape = r.z > 1 ? duties[Duty.Hop]!
+      : r.call === Call.Drop ? duties[w.phase === 'lineup' ? Duty.Drop : Duty.Open]!
+        : r.call === Call.Goal ? duties[Duty.Point]!
+          // Swept out, across, and out again.
+          : r.call === Call.Safe ? duties[r.time % 0.56 < 0.36 ? Duty.Wide : Duty.Cross]!
+            : r.call === Call.Arm ? duties[Duty.Arm]!
+              : speed < 22 ? duties[Duty.Watch]!
+                : back ? behind[Math.floor(t * behind.length)]! : ahead[Math.floor(t * ahead.length)]!;
+    stage.add(shape, 2, REFEREE.who, at.x, at.y, r.z, r.facing, { size: BODY * bulk, mood: r.call === Call.Drop ? Mood.Grit : Mood.Calm });
+  }
+  private refStride = 0;
 
   /** The two fighters, and whatever is flying off them. */
   private addFight(f: Fight, at: Spot): void {

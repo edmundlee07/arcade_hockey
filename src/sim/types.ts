@@ -178,6 +178,25 @@ export interface Dog {
   ty: number;
 }
 
+/** Watches, and never gets in the way: see referee.ts. */
+export interface Referee {
+  /** Whether there is one. Not in practice. */
+  on: boolean;
+  x: number;
+  y: number;
+  /** Height above the ice, for hopping over a puck. */
+  z: number;
+  vx: number;
+  vy: number;
+  vz: number;
+  facing: number;
+  /** What they are signalling, from `Call`, and for how many seconds so far. */
+  call: number;
+  time: number;
+  /** Which side of the rink they are keeping to: -1 is the left. */
+  wall: -1 | 1;
+}
+
 /** An octopus somebody has thrown. They are used again, so there are always as many. */
 export interface Octopus {
   on: boolean;
@@ -233,6 +252,7 @@ export interface World {
   /** The crack the puck is going over, or -1, so it only hops once. */
   over: number;
   dog: Dog;
+  ref: Referee;
   /** Seconds until the next squall and left of this one, how thick it is from 0 to 1, and which way it blows. */
   squall: { wait: number; left: number; thick: number; way: number };
   octopi: Octopus[];
