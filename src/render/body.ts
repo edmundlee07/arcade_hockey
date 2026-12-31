@@ -605,6 +605,23 @@ export function drawDog(s: Mold, leap: boolean): void {
   s.limb([-9, 0, 12], [-12.4, leap ? 2 : 0, 17.6], 1.3, 1, M.Jersey);
 }
 
+/** Somebody brought it in under their coat. */
+export function drawOctopus(s: Mold): void {
+  s.limb([-1.5, 0, 4.4], [1.6, 0, 5.4], 3.9, 3.3, M.Jersey);
+  for (const side of [-1, 1]) {
+    s.ball([4.3, side * 1.6, 5.9], 1.2, M.White);
+    s.ball([5.3, side * 1.6, 5.9], 0.6, M.Tape);
+  }
+  for (let i = 0; i < 8; i++) {
+    // Every arm lies in a curl of its own.
+    const a = ((i + 0.5) / 8) * Math.PI * 2;
+    const bend = i % 2 ? 0.42 : -0.38;
+    const at = (r: number, k: number): P3 => [Math.cos(a + bend * k) * r, Math.sin(a + bend * k) * r, 1.3];
+    s.limb(at(3, 0), at(6.4, 0.5), 1.7, 1.35, M.Jersey);
+    s.limb(at(6.4, 0.5), at(9.2 + (i % 3) * 0.7, 1.7), 1.3, 0.75, i % 2 ? M.Jersey : M.Trim);
+  }
+}
+
 export function drawPuck(s: Mold): void {
   // Flat on top with a round edge: a ring of balls, filled in level with them.
   for (let i = 0; i < 24; i++) {

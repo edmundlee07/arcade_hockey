@@ -1,5 +1,5 @@
 import type { Kit } from '../data/teams';
-import { SHOT } from '../data/tuning';
+import { bulk, SHOT } from '../data/tuning';
 import { CENTER_X, clamp } from '../sim/rink';
 import type { Skater, World } from '../sim/types';
 import type { Effects } from './effects';
@@ -27,6 +27,11 @@ const WORDS = {
   timer: ['ONE-TIMER!'],
   payback: ['PAYBACK!', 'EVEN!'],
   punch: ['POW!', 'BIFF!', 'SOCK!'],
+  crack: ['CRACK!', 'KRRK!'],
+  splat: ['SPLAT!', 'SQUISH!'],
+  glass: ['CRASH!', 'SMASH!'],
+  dog: ['YOINK!', 'FETCH!'],
+  honk: ['HONK!'],
 } as const;
 type Word = keyof typeof WORDS;
 
@@ -122,7 +127,7 @@ export class Show {
     this.bursts = this.bursts.filter((b) => b.wait > 0);
   }
 
-  /** Flames behind hard shots, and sparks off anyone with two goals or more. */
+  /** Flames behind hard shots, and all over whoever is on fire. */
   burn(w: World, puck: { x: number; y: number }, dt: number, fx: Effects): void {
     if (dt <= 0 || this.calm) return;
     const { vx, vy, owner } = w.puck;
@@ -135,10 +140,13 @@ export class Show {
       }
     }
     if (w.phase !== 'play') return;
-    w.skaters.forEach((s, i) => {
-      if (w.tally[i]! < 2 || s.out > 0 || s.down > 0 || Math.random() > dt * 26) return;
-      fx.add(s.x + rnd(5), s.y + rnd(3), 2 + Math.random() * 8, s.vx * 0.3, s.vy * 0.3, 24 + Math.random() * 26, 0.3 + Math.random() * 0.25, 0.9, FLAMES[Math.floor(Math.random() * 4)]!);
-    });
+    const s = w.skaters[w.hot];
+    if (!s || s.out > 0) return;
+    for (let i = 0; i < 2; i++) {
+      if (Math.random() > dt * 70) continue;
+      const high = Math.random();
+      fx.add(s.x + rnd(7 * bulk), s.y + rnd(4 * bulk), (3 + high * 26) * bulk, s.vx * 0.35 + rnd(8), s.vy * 0.35 + rnd(8), 30 + Math.random() * 34, 0.22 + Math.random() * 0.28, (2.1 - high) * bulk, FLAMES[Math.floor(Math.random() * 4)]!);
+    }
   }
 
   /** Everything that lies on the ice or floats over it. */

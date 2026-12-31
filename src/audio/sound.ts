@@ -336,6 +336,7 @@ export class Sound {
     this.walls.gain.setTargetAtTime({ arena: 1, classic: 0.6, pond: 0.12, backyard: 0.12 }[this.venue], t, 0.1);
     // It comes and goes in gusts. The lake is more open than the yard.
     this.wind.gain.setTargetAtTime({ arena: 0, classic: 0.03, pond: 0.085, backyard: 0.035 }[this.venue] * (1 + Math.max(-0.7, Math.min(0.9, this.mood))), t, 0.7);
+    if (this.gust > 0) this.wind.gain.setTargetAtTime(0.03 + this.gust * 0.17, t, 0.3);
     if (t > this.swelling) this.crowd.gain.setTargetAtTime(this.base, t, 0.4);
     if ((this.lone -= dt) <= 0) {
       this.lone = 2.5 + Math.random() * 5;
@@ -393,6 +394,15 @@ export class Sound {
       this.tone('sawtooth', 420, 190, 0.11, volume, { at: at + late, attack: 0.012 });
       this.hiss(0.09, 900, volume * 1.4, { at: at + late, attack: 0.01 });
     }
+  }
+
+  /** How hard it is snowing, from 0 to 1. */
+  gust = 0;
+
+  /** Air brakes and a two-note horn, or whatever is on a tractor. */
+  private honk(): void {
+    const notes = this.full ? [311, 392] : [466];
+    for (const at of this.full ? [0] : [0, 0.2]) for (const f of notes) this.tone('square', f, f * 0.985, this.full ? 0.42 : 0.13, 0.13, { at, attack: 0.02, wet: 0.35 });
   }
 
   /** What a handful of people do: shout, clap in their mittens, and ring a bell. */
@@ -570,6 +580,63 @@ export class Sound {
       case 'hold':
         this.whistle(0.5);
         break;
+      case 'hot':
+        // Going up like a match, and then a roar.
+        this.hiss(0.5, 2600, 0.3, { at: 0.55, attack: 0.02, wet: 0.3 });
+        this.hiss(1.3, 420, 0.42, { at: 0.65, attack: 0.25, wet: 0.4 });
+        this.tone('sawtooth', 90, 240, 0.7, 0.12, { at: 0.55, attack: 0.3 });
+        break;
+      case 'golden':
+        this.side = 0;
+        [784, 988, 1175, 1568].forEach((f, i) => {
+          this.tone('triangle', f, f, 0.5, 0.2, { at: i * 0.085, wet: 0.5 });
+          this.tone('sine', f * 3, f * 3, 0.3, 0.05, { at: i * 0.085, wet: 0.6 });
+        });
+        this.react('ooh', 0.6);
+        break;
+      case 'crack':
+        // Lake ice sings when it goes.
+        this.hiss(0.05, 3400, p * 0.7 * near, { wet: 0.4 });
+        if (p < 0.3) break;
+        this.tone('triangle', 1900, 160, 0.16, 0.5 * near, { wet: 0.7 });
+        this.tone('sine', 620, 90, 0.7, 0.3 * near, { at: 0.05, wet: 0.8 });
+        for (let i = 0; i < 5; i++) this.hiss(0.03, 2400 + i * 500, 0.24 * near, { at: 0.06 + i * 0.05 + Math.random() * 0.04, wet: 0.4 });
+        break;
+      case 'dog':
+        this.bark(p === 1 ? 0.3 : 0.2, p === 1 ? 0 : 0.1);
+        if (p === 1) this.bark(0.26, 0.6);
+        this.side = 0;
+        if (p > 0.6) this.few('yeah', 0.4);
+        break;
+      case 'squall':
+        this.hiss(2.6, 520, 0.3, { attack: 1.1 });
+        break;
+      case 'splat':
+        this.sample('crunch', 0.5 * p * near, { rate: 0.55 });
+        this.tone('sine', 260, 70, 0.16, 0.5 * p * near);
+        this.hiss(0.12, 620, 0.5 * p * near, { attack: 0.01 });
+        if (p === 1) this.react('ooh', 0.4);
+        break;
+      case 'glass':
+        this.sample('boards', 1.2, { wet: 0.5, rate: 0.8 });
+        this.hiss(0.09, 5200, 0.9, { wet: 0.4 });
+        this.hiss(0.5, 7200, 0.4, { at: 0.04, wet: 0.5 });
+        // Everything that hasn't landed yet.
+        for (let i = 0; i < 26; i++) {
+          const f = 2300 + Math.random() * 4600;
+          this.tone('sine', f, f * 0.97, 0.09 + Math.random() * 0.14, 0.13 * (1 - i / 34), { at: 0.05 + Math.random() ** 1.6 * 0.95, wet: 0.4 });
+        }
+        this.react('yeah', 0.7, 3);
+        break;
+      case 'swept':
+        // Another step up for each patch.
+        this.hiss(0.22, 1800, 0.22, { attack: 0.04 });
+        this.tone('triangle', 440 * 2 ** (p * 1.25), 440 * 2 ** (p * 1.25), 0.14, 0.26, { wet: 0.2 });
+        if (p === 1) [880, 1109, 1319, 1760].forEach((f, i) => this.tone('triangle', f, f, 0.35, 0.2, { at: 0.12 + i * 0.09, wet: 0.4 }));
+        break;
+      case 'honk':
+        this.honk();
+        break;
     }
   }
 
@@ -601,6 +668,15 @@ export class Sound {
     if (!this.full) return this.few(how, volume);
     this.around(how, volume, 0.07);
     this.swell(0.3 + volume * 0.45, seconds, how === 'yeah' ? 0.45 : 0.12);
+  }
+
+  /** Something has been won: a box opening, and what is in it. */
+  unlock(): void {
+    if (!this.ctx || this.muted) return;
+    this.side = 0;
+    this.hiss(0.5, 1200, 0.16, { attack: 0.3 });
+    [523, 659, 784, 1047, 1319].forEach((f, i) => this.tone('triangle', f, f, i === 4 ? 0.9 : 0.22, 0.24, { at: 0.25 + i * 0.1, wet: 0.5 }));
+    [1047, 1319, 1568].forEach((f) => this.tone('sine', f, f, 1.1, 0.09, { at: 0.75, wet: 0.7 }));
   }
 
   /** The last seconds of a period. */

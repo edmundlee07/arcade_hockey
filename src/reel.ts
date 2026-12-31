@@ -1,12 +1,12 @@
 import { TEAM_IDS, WEARS, wearsFor } from './data/teams';
 import type { TeamId, Wear } from './data/teams';
-import { PLACES } from './data/places';
 import type { Place } from './data/places';
 import { STEP } from './data/tuning';
 import type { Scene } from './render/ceremony';
 import { WIPE } from './replay';
 import { createMatch, stepMatch } from './sim/match';
 import type { Match } from './sim/match';
+import { settle } from './sim/quirks';
 import { startDuel } from './sim/shootout';
 import { CENTER_Y, clamp, goalLineY } from './sim/rink';
 import type { GameEvent, Input, Side } from './sim/types';
@@ -141,7 +141,7 @@ export class Reel {
     const kinds = HUNTS.reduce((a, b) => (have(b) < have(a) ? b : a));
     const match = createMatch([false, false], 'normal', seed(), 'normal', teams);
     if (kinds[0] === 'shootout') startDuel(match);
-    match.world.boards = PLACES[placeOf(kinds[0]!)].boards;
+    settle(match.world, placeOf(kinds[0]!));
     return { match, teams, wears, steps: 0, copies: [], kinds, had: new Set<Moment>() };
   }
 

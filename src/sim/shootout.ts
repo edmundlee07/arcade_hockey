@@ -34,6 +34,7 @@ export function startDuel(m: Match): Match {
   m.duel = {
     side: 1, shooter: 0, shots: [[], []], how: '', loose: 0, plan: { from: 80, way: 1, fake: false }, idle: 9, rest: 0, quick: [1, 1], held: true,
   };
+  m.world.arcade = false;
   // Everyone can see this one coming.
   for (const g of m.world.goalies) m.duel.quick[g.side] = m.people[g.side] ? DUEL.idle : g.quick * DUEL.keen;
   next(m, DUEL.opening);

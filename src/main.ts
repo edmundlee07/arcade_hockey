@@ -6,7 +6,7 @@ import { Sticks } from './audio/sticks';
 import { seasonOf } from './data/cup';
 import { PLACE_IDS, PLACES } from './data/places';
 import type { Place } from './data/places';
-import { TEAM_IDS, WEARS, wearsFor } from './data/teams';
+import { ALL_WEARS, TEAM_IDS, WEARS, wearsFor } from './data/teams';
 import type { TeamId, Wear } from './data/teams';
 import { enlarge, LOADING, ON_PHONES, STEP, TWO_PLAYERS } from './data/tuning';
 import type { Level } from './data/tuning';
@@ -19,10 +19,13 @@ import { BOARDS } from './render/scoreboard';
 import type { Overlay, Sweep } from './render/renderer';
 import { HONOURS, LASTS, LIFTED, OPENING, THEIRS } from './render/ceremony';
 import type { SceneKind } from './render/ceremony';
+import { loadPrizes, savePrizes, win } from './prizes';
+import type { Prize } from './prizes';
 import { Reel } from './reel';
 import { Replay, WIPE } from './replay';
 import { createMatch, isOvertime, passComing, stepMatch } from './sim/match';
 import type { Match } from './sim/match';
+import { settle } from './sim/quirks';
 import { duelWinner, startDuel } from './sim/shootout';
 import { CENTER_X, clamp, goalLineY } from './sim/rink';
 import type { Input, World } from './sim/types';
@@ -64,8 +67,13 @@ let venue: Place = 'arena';
 /** Who is on the ice. */
 let teams: [TeamId, TeamId] = ['privateers', 'owls'];
 let picks: [TeamId, TeamId] = [known(load('team')) ?? 'privateers', 'owls'];
+/** What has been won so far, and anything new still to be shown off. */
+let prizes = loadPrizes();
+let fresh: Prize[] = [];
+/** What a team can wear: the old sweater only once it has been won. */
+const closet = (team: TeamId): readonly Wear[] => (prizes.retro.includes(team) ? ALL_WEARS : WEARS);
 /** The sweaters asked for: yours, and the other team's. */
-let wears: [Wear, Wear] = [WEARS.find((w) => w === load('wear')) ?? 'home', 'home'];
+let wears: [Wear, Wear] = [closet(picks[0]).find((w) => w === load('wear')) ?? 'home', 'home'];
 let match: Match | null = createMatch([false, false], 'normal', seed(), 'normal', ['privateers', 'owls']);
 let world: World = match!.world;
 const players: [Input, Input] = [blank(), blank()];
@@ -75,6 +83,7 @@ const canvas = document.querySelector<HTMLCanvasElement>('#game')!;
 const replay = new Replay();
 const renderer = new Renderer(canvas, document.querySelector<HTMLCanvasElement>('#rink')!, match!.teams, replay);
 const touch = new Touch();
+renderer.goldPuck = prizes.golden;
 renderer.setBoard(Math.max(0, BOARDS.findIndex((b) => b.name === load('board'))));
 
 /** Tips already acted on, so each is only shown until it has been used. */
@@ -93,6 +102,7 @@ let looking = true;
 const overlay: Overlay = {
   screen: 'start', menu: null, touch: matchMedia('(pointer: coarse)').matches, hints: [null, null], soloSet: 0,
   loaded: 0, stats: null, held: new Set(), picks, wears, two: false, asking: null, note: '', shot: null, cup: '', scene: null, place, pad: null, buttons: { b1: false, b2: false }, quiet: false,
+  retro: prizes.retro, prize: null, goldWon: prizes.gold,
 };
 renderer.setTouch(overlay.touch);
 renderer.onBlade = (x, y, power, stopping, who) => {
@@ -164,6 +174,7 @@ function menuItems(): Item[] {
       { text: 'PRACTICE', pick: () => start('practice') },
       ...changing,
       audio,
+      ...(prizes.gold ? [{ text: `PUCK: ${prizes.golden ? 'GOLD' : 'BLACK'}`, pick: () => usePuck(!prizes.golden) }] : []),
     ];
     case 'places': return [
       ...PLACE_IDS.map((id) => ({ text: PLACES[id].name, pick: () => {
@@ -190,8 +201,10 @@ function menuItems(): Item[] {
         { text: 'FACE OFF!', pick: begin },
         { text: 'BACK', pick: backToTeams },
         // Every jersey can be clicked too. Keys never land on these.
-        ...([0, 1] as const).flatMap((side) => WEARS.map((wear) => ({ text: '', step: (by: -1 | 1) => changeWear(side, by), pick: () => {
-          if (side === 0) wearMine(wear);
+        ...([0, 1] as const).flatMap((side) => (side ? WEARS : ALL_WEARS).map((wear) => ({ text: '', step: (by: -1 | 1) => changeWear(side, by), pick: () => {
+          overlay.note = '';
+          if (side === 0 && !closet(picks[0]).includes(wear)) overlay.note = 'LOCKED';
+          else if (side === 0) wearMine(wear);
           else overlay.wears = wears = [wears[0], wear];
           // On a phone, the start button stays lit.
           menuIndex = side && !overlay.touch ? 1 : 2;
@@ -205,6 +218,14 @@ function menuItems(): Item[] {
       ...changing,
       audio,
       main,
+    ];
+    case 'prize': return [
+      { text: overlay.prize?.kind === 'gold' ? 'PLAY WITH IT' : 'WEAR IT NEXT', pick: () => {
+        if (overlay.prize?.kind === 'gold') usePuck(true);
+        else wearMine('retro');
+        showPrizes();
+      } },
+      { text: 'LATER', pick: showPrizes },
     ];
     case 'over': return [
       { text: 'REMATCH', pick: () => start(mode) },
@@ -236,6 +257,7 @@ function showMenu(): void {
 
 function go(screen: Overlay['screen'], index = 0): void {
   overlay.screen = screen;
+  overlay.note = '';
   menuIndex = index;
   arrived = performance.now();
   touch.clear();
@@ -293,8 +315,33 @@ function wearMine(wear: Wear): void {
   save('wear', wear);
 }
 
+function usePuck(golden: boolean): void {
+  prizes = { ...prizes, golden };
+  savePrizes(prizes);
+  renderer.goldPuck = golden;
+}
+
+/** Shows whatever was won with the cup, one thing at a time, and then the result. */
+function showPrizes(): void {
+  overlay.prize = fresh.shift() ?? null;
+  if (!overlay.prize) return go('over');
+  go('prize');
+  sound.unlock();
+}
+
+/** The cup is won. */
+function collect(): void {
+  const won = win(prizes, teams[0], level);
+  ({ prizes, fresh } = won);
+  savePrizes(prizes);
+  overlay.retro = prizes.retro;
+  overlay.goldWon = prizes.gold;
+}
+
 function changeWear(side: Side, by: -1 | 1): void {
-  if (side === 0) return wearMine(WEARS[(WEARS.indexOf(wears[0]) + by + WEARS.length) % WEARS.length]!);
+  overlay.note = '';
+  const mine = closet(picks[0]);
+  if (side === 0) return wearMine(mine[(mine.indexOf(wears[0]) + by + mine.length) % mine.length]!);
   // The other team can only change into something that stands out from yours.
   const free = wearsFor(picks, wears[0]);
   const at = Math.max(0, free.indexOf(wears[1]));
@@ -308,7 +355,10 @@ function changeTeam(side: Side, by: -1 | 1): void {
   do at = (at + by + TEAM_IDS.length) % TEAM_IDS.length; while (TEAM_IDS[at] === other);
   picks = picks.with(side, TEAM_IDS[at]!) as [TeamId, TeamId];
   overlay.picks = picks;
-  if (side === 0) save('team', picks[0]);
+  if (side !== 0) return;
+  save('team', picks[0]);
+  // Not every team has found its old ones yet.
+  if (!closet(picks[0]).includes(wears[0])) wearMine('home');
 }
 
 function changeLevel(by: -1 | 1): void {
@@ -389,7 +439,9 @@ function start(next: Mode, stay = false, quick = false): void {
   if (match && next === 'shootout') startDuel(match);
   world = match ? match.world : createWorld([0], seed());
   venue = sound.venue = next === 'one' || next === 'two' || next === 'shootout' ? place : 'arena';
-  world.boards = PLACES[venue].boards;
+  settle(world, venue);
+  // Somebody has to clean the ice, and it may as well be you.
+  if (match) match.chores = next === 'one' || next === 'cup';
   if (PLACES[venue].full) sound.still();
   learned = [{ puck: false, chase: false }, { puck: false, chase: false }];
   // Everyone sees the controls before a match. Practice has them beside the rink.
@@ -558,6 +610,7 @@ function press(code: string): void {
   if (overlay.screen === 'play') {
     if (pause) go('paused');
     // Enter or either player's buttons move on from a replay.
+    else if (code === 'Enter' && match?.flood) match.flood.skip = true;
     else if (code === 'Enter' || PLAYER_KEYS.some((set) => code === set.b1 || code === set.b2)) skipReplay();
     noteKeys(code);
     return;
@@ -589,7 +642,7 @@ function press(code: string): void {
   } else if (side && picking && overlay.two) nudge(code.startsWith('Arrow') ? 1 : 0, side);
   else if (side) nudge(items[menuIndex]?.step ? menuIndex : 0, side);
   // Space also shoots, and nobody mashing it at the horn wants a rematch yet.
-  else if (code === 'Enter' || (code === 'Space' && (overlay.screen !== 'over' || performance.now() - arrived > 1200))) choose(menuIndex);
+  else if (code === 'Enter' || (code === 'Space' && ((overlay.screen !== 'over' && overlay.screen !== 'prize') || performance.now() - arrived > 1200))) choose(menuIndex);
   else if (pause && overlay.screen === 'paused') go('play');
   else if (pause && dressing) backToTeams();
   else if (pause && picking) leaveTeams();
@@ -729,6 +782,7 @@ function tick(): void {
   renderer.aim[0] = players[0].x;
   renderer.aim[1] = players[1].x;
 
+  sound.gust = world.squall.thick;
   if (showAgain()) {
     keys.endStep();
     touch.endStep();
@@ -777,13 +831,17 @@ function tick(): void {
   }
   teach();
   if (match && world.phase === 'over' && overlay.screen === 'play') {
-    if (overlay.cup) playScenes(world.score[0] > world.score[1] ? HONOURS : THEIRS, () => go('over'));
+    if (overlay.cup) {
+      const mine = world.score[0] > world.score[1];
+      if (mine) collect();
+      playScenes(mine ? HONOURS : THEIRS, showPrizes);
+    }
     else go('over');
   }
 }
 
 /** A short buzz for the big moments, on phones that can. */
-const BUZZ: Record<string, number> = { hit: 35, goal: 90, punch: 12, post: 20, gloves: 40 };
+const BUZZ: Record<string, number> = { glass: 60, hot: 30, golden: 30, honk: 15, hit: 35, goal: 90, punch: 12, post: 20, gloves: 40 };
 
 /** The organ fills the gaps between plays. */
 function stoppage(before: World['phase']): void {

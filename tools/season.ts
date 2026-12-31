@@ -38,7 +38,7 @@ for (const [bottom, top] of only) {
       }
     }
     const w = m.world;
-    t.goals += w.score[0] + w.score[1];
+    t.goals += w.goals[0] + w.goals[1];
     t.shots += w.shots[0] + w.shots[1];
     t.hits += m.hits[0] + m.hits[1];
     t.one += m.oneTimers[0] + m.oneTimers[1];

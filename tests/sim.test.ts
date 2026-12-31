@@ -522,7 +522,7 @@ describe('after a goal', () => {
     const w = m.world;
     while (w.phase !== 'play') stepMatch(m, [NO_INPUT, NO_INPUT]);
     w.skaters.forEach((s, i) => Object.assign(s, { x: 120 + i * 45, y: 300 + (i % 2) * 90, vx: 0, vy: 0 }));
-    w.goal = { by: 1, assists: [], soft: false, empty: false };
+    w.goal = { by: 1, assists: [], soft: false, empty: false, worth: 1, lit: false };
     w.phase = 'goal';
     w.phaseTime = 2;
     w.puck.owner = -1;
@@ -838,10 +838,12 @@ describe('scoring', () => {
     for (let seed = 1; seed <= 6; seed++) {
       const m = createMatch([false, false], 'normal', seed * 31);
       while (m.world.phase !== 'over') stepMatch(m, [input(), input()]);
-      const { shots, score, tally } = m.world;
-      expect(shots[0]).toBeGreaterThanOrEqual(score[0]);
-      expect(shots[1]).toBeGreaterThanOrEqual(score[1]);
-      expect(tally.reduce((a, b) => a + b, 0)).toBe(score[0] + score[1]);
+      const { shots, goals, score, tally } = m.world;
+      expect(shots[0]).toBeGreaterThanOrEqual(goals[0]);
+      expect(shots[1]).toBeGreaterThanOrEqual(goals[1]);
+      expect(tally.reduce((a, b) => a + b, 0)).toBe(goals[0] + goals[1]);
+      // Only one goal a match can count double.
+      expect(score[0] + score[1] - goals[0] - goals[1]).toBeLessThanOrEqual(1);
     }
   });
 });

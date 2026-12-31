@@ -100,6 +100,26 @@ face-off instead.
   head drops. A goalie also stands up out of the crouch while the puck is far away.
 - **Target score:** 6 to 10 goals a match between both teams.
 
+### Arcade rules *(Built)*
+
+These do change how a match goes, a little, and the same for both teams. Practice and shootouts
+leave them out. All the numbers are in `src/data/tuning.ts`.
+
+- **On fire.** Two goals in a row by one player, with nobody else scoring in between, and they skate 10% faster
+  and shoot 12% harder until the other team scores. A flame and an orange ring show who.
+- **Golden puck.** In the last 20 seconds of the third period the puck turns gold and the next goal counts double.
+- **Breakable glass.** A big enough hit along the boards shatters the pane. There is a new one next period.
+- **Every place has a surprise** (`src/sim/quirks.ts`). Pond: big hits crack the ice, and the puck hops over the
+  cracks. Backyard: the dog runs out, takes the puck and has to be caught. Outdoor Classic: snow squalls slow the
+  puck and blow it to one side. Arena: octopuses land on the ice, and skating into one slows you down.
+- **Clean the ice.** Between periods whoever is playing alone drives the ice resurfacer (a tractor outdoors) for
+  11 seconds. Every patch of snow cleaned makes their team faster next period, 5% at most. One button skips it.
+- **Prizes** (`src/prizes.ts`). Win the Cup Final with a team and its retro jersey is yours to wear. Win it on hard
+  for a gold puck, which only looks better. Both are kept in the browser.
+
+Simulated players win about as often with all of this as without it: about 97, 82 and 45 matches in 100 on easy,
+normal and hard.
+
 ### Arcade polish *(Built)*
 
 Everything here is only for show. None of it can change how a match goes.
@@ -111,7 +131,7 @@ Everything here is only for show. None of it can change how a match goes.
   ring the dot.
 - **Goals.** The letters of GOAL! slam down one at a time, with fireworks,
   spotlights and confetti in team colours. A third goal brings hats onto the ice.
-- **Fire.** Full-power shots burn. So does anyone with two goals in a match.
+- **Fire.** Full-power shots burn. So does anyone who is on fire.
 - **Sounds of a real rink.** Worked out by the game as it starts, so there is
   still nothing to download. The skating, crowd and horns were shaped to match
   measurements of real ones; only the skating and crowd are recordings. A stride is a hard bite,

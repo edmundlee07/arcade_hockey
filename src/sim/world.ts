@@ -1,8 +1,9 @@
-import { bulk, DUEL, GOAL_PAUSE, GOALIE, NET, PUCK, RINK, SHOT, SKATER, STEP, STICK } from '../data/tuning';
+import { bulk, DUEL, GOAL_PAUSE, GOALIE, GOLDEN, HOT, NET, PUCK, RINK, SHOT, SKATER, STEP, STICK } from '../data/tuning';
 import {
   CENTER_X, CENTER_Y, clamp, collideBoards, collideNet, collideNetBox, crossesGoal, goalLineY,
   outward, touchesMesh,
 } from './rink';
+import { drag, NO_DOG, NO_OCTOPUS } from './quirks';
 import { NO_INPUT } from './types';
 import type { EventType, Goalie, Input, Side, Skater, World } from './types';
 
@@ -38,11 +39,14 @@ function makeGoalie(side: Side): Goalie {
 export function createWorld(sides: readonly Side[], seed = 1): World {
   const w: World = {
     time: 0, phase: 'play', phaseTime: 0, score: [0, 0], shots: [0, 0],
-    chain: [], last: [-1, -1], goal: { by: -1, assists: [], soft: false, empty: false }, tally: sides.map(() => 0),
+    chain: [], last: [-1, -1], goal: { by: -1, assists: [], soft: false, empty: false, worth: 1, lit: false }, tally: sides.map(() => 0),
     skaters: sides.map(makeSkater),
     goalies: [makeGoalie(0), makeGoalie(1)],
     puck: { x: CENTER_X, y: CENTER_Y, vx: 0, vy: 0, z: 0, vz: 0, owner: -1, heldBy: -1, passTo: -1, shot: false, stopped: false, far: 0 },
     trail: [], seed: seed >>> 0, boards: { bounce: PUCK.boardBounce, rough: 0 }, events: [],
+    goals: [0, 0], arcade: false, hot: -1, streak: { by: -1, count: 0 }, golden: false,
+    quirk: null, cracks: [], over: -1, dog: { ...NO_DOG }, squall: { wait: 0, left: 0, thick: 0, way: 1 },
+    octopi: [0, 1, 2].map(() => ({ ...NO_OCTOPUS })), thrown: 0, panes: [], flying: null,
   };
   resetPositions(w);
   return w;
@@ -186,6 +190,7 @@ function stepSkater(w: World, index: number, input: Input): void {
   }
 
   let push = SKATER.accel * s.speed;
+  if (w.hot === index) push *= HOT.speed;
   if (s.down > 0) push = 0;
   if (puck.owner === index) push *= SKATER.withPuck;
   if (s.charge > SHOT.tapTime || s.ready > 0) push *= SKATER.charging;
@@ -358,7 +363,7 @@ function flatten(w: World, by: number, on: number, nx: number, ny: number, force
 function shoot(w: World, s: Skater, input: Input, oneTimer: boolean): void {
   const p = w.puck;
   const power = clamp((s.charge - SHOT.tapTime) / (SHOT.chargeTime - SHOT.tapTime), 0, 1);
-  const speed = s.shot * (oneTimer ? SHOT.oneTimerSpeed : SHOT.quickSpeed + (SHOT.slapSpeed - SHOT.quickSpeed) * power);
+  const speed = s.shot * (w.skaters[w.hot] === s ? HOT.shot : 1) * (oneTimer ? SHOT.oneTimerSpeed : SHOT.quickSpeed + (SHOT.slapSpeed - SHOT.quickSpeed) * power);
   s.charge = -1;
 
   let angle = s.facing;
@@ -523,7 +528,8 @@ function toBench(g: Goalie): void {
 
 function stepPuck(w: World): void {
   const p = w.puck;
-  if (p.heldBy >= 0) return;
+  // Nobody gets a puck off a dog until it lets go.
+  if (p.heldBy >= 0 || w.dog.way === 'carry') return;
 
   p.vz -= PUCK.gravity * STEP;
   p.z = Math.max(0, p.z + p.vz * STEP);
@@ -582,7 +588,7 @@ function carry(w: World, s: Skater): void {
 
 function slide(w: World): void {
   const p = w.puck;
-  const keep = Math.exp(-PUCK.drag * STEP);
+  const keep = Math.exp(-(PUCK.drag + drag(w)) * STEP);
   p.vx *= keep;
   p.vy *= keep;
   const dt = STEP / PUCK_SUBSTEPS;
@@ -729,7 +735,10 @@ export function touch(w: World, index: number): void {
 /** The puck went into the net that `net` defends. */
 function score(w: World, net: Side): void {
   const by = other(net);
-  w.score[by]++;
+  const worth = w.golden ? GOLDEN.worth : 1;
+  w.score[by] += worth;
+  w.goals[by]++;
+  w.golden = false;
   // Every goal is a shot on goal, unless it trickled in off a save already counted.
   if (!w.puck.stopped) w.shots[by]++;
   w.puck.stopped = false;
@@ -738,7 +747,7 @@ function score(w: World, net: Side): void {
   const clean = w.chain[0] === scorer;
   const keeper = w.goalies[net];
   const soft = !keeper.gone && w.puck.shot && w.puck.far > SOFT;
-  w.goal = { by: scorer, assists: clean ? w.chain.slice(1) : [], soft, empty: keeper.gone };
+  w.goal = { by: scorer, assists: clean ? w.chain.slice(1) : [], soft, empty: keeper.gone, worth, lit: false };
   if (scorer >= 0) w.tally[scorer]!++;
   w.phase = 'goal';
   w.phaseTime = GOAL_PAUSE;
@@ -748,5 +757,21 @@ function score(w: World, net: Side): void {
   w.puck.vx *= 0.35;
   w.puck.vy *= 0.35;
   emit(w, 'goal', w.puck.x, w.puck.y, 1, by);
+  heatUp(w, by, scorer);
+}
+
+/** The same player twice running is on fire. The other team scoring puts it out. */
+function heatUp(w: World, by: Side, scorer: number): void {
+  if (!w.arcade) return;
+  if (w.skaters[w.hot]?.side !== by) w.hot = -1;
+  const { streak } = w;
+  if (streak.by === scorer) streak.count++;
+  else Object.assign(streak, { by: scorer, count: 1 });
+  // An extra skater is back on the bench by the next face-off.
+  if (scorer < 0 || scorer > 5 || scorer === w.hot || streak.count < HOT.goals) return;
+  w.hot = scorer;
+  w.goal.lit = true;
+  const s = w.skaters[scorer]!;
+  emit(w, 'hot', s.x, s.y, 1, by, scorer);
 }
 

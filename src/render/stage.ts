@@ -1,11 +1,12 @@
 import { numberOf, shirtOf } from '../data/teams';
 import type { Kit } from '../data/teams';
-import { RINK } from '../data/tuning';
+import { bulk, RINK } from '../data/tuning';
 import { CENTER_Y } from '../sim/rink';
 import {
-  buildArena, CHEER_SHIFT, CORNER, ICE_ROWS, paintBoards, paintCrowd, paintHome, paintIce, paintPennants, paintRibbon, paintStuff, RIBBON_WIDE, seatsAt,
+  blankMeshes, buildArena, CHEER_SHIFT, CORNER, ICE_ROWS, paintBoards, paintCrowd, paintHome, paintIce, paintPennants, paintRibbon, paintStuff, RIBBON_WIDE, seatsAt,
 } from './arena';
 import type { ArenaMeshes } from './arena';
+import { buildMachine, holes } from './surprises';
 import { PLACE_IDS, PLACES } from '../data/places';
 import type { Place } from '../data/places';
 import { ONLOOKERS } from './onlookers';
@@ -67,6 +68,8 @@ layout(location=0) in vec3 aAt;
 layout(location=1) in vec2 aUv;
 layout(location=2) in vec4 aColor;
 uniform float uHop, uTime, uWave;
+/** Where something that moves is, and which way it faces: 1 long, or bigger. */
+uniform vec4 uMove;
 uniform vec2 uShift;
 /** Where a puck has gone into the netting, and which way it is pushing. */
 uniform vec3 uHit, uPush;
@@ -90,6 +93,8 @@ void main() {
   // Netting gives where the puck is, and swings back.
   vec3 from = p - uHit;
   p += uPush * exp(-dot(from, from) / 130.0);
+  float grown = length(uMove.zw);
+  p = vec3(uMove.xy + vec2(p.x * uMove.z - p.y * uMove.w, p.x * uMove.w + p.y * uMove.z), p.z * grown);
   vAt = aAt;
   vUv = aUv + uShift;
   vColor = aColor;
@@ -109,6 +114,8 @@ uniform bool uFancy;
 uniform vec2 uPuck;
 uniform vec3 uAt;
 uniform vec4 uLamp;
+/** Panes of glass that are gone: where, and how wide the hole is. */
+uniform vec3 uBroken[4];
 in vec3 vAt;
 in vec2 vUv;
 in vec4 vColor;
@@ -122,6 +129,18 @@ float glint(float wide) {
 void main() {
   float dither = pattern();
   if (uKind == ${Kind.Screen}) {
+    for (int i = 0; i < 4; i++) {
+      // A few teeth are left standing along the bottom, and hanging from the top.
+      vec2 off = vAt.xy - uBroken[i].xy;
+      float along = length(off);
+      float jag = abs(fract((off.x + off.y) * 0.13) - 0.5) * 2.0;
+      if (along < uBroken[i].z - jag * 3.0 && vAt.z > 27.0 + jag * 6.0) discard;
+      // What is left of the pane has a bright broken edge, so the hole shows from high up.
+      if (along < uBroken[i].z + 1.5 && (vAt.z < 30.0 + jag * 6.0 || along > uBroken[i].z - jag * 3.0 - 1.5)) {
+        color = vec4(0.93, 0.98, 1.0, 0.0);
+        return;
+      }
+    }
     // Glass and netting thin out around the puck, so it can always be found.
     bool clear = distance(gl_FragCoord.xy, uPuck) < 15.0;
     float shine = uFancy && uPlace <= ${AT.classic} && !clear && abs(vAt.x - ${(RINK.width / 2).toFixed(1)}) + abs(vAt.y - ${CENTER_Y.toFixed(1)}) * 0.6 > 300.0 ? glint(0.09) : 0.0;
@@ -650,7 +669,7 @@ void main() {
 /** Small flat shapes, gathered afresh each frame. */
 export class Quads {
   static readonly SIZE = 11;
-  static readonly MAX = 900;
+  static readonly MAX = 1500;
   readonly data = new Float32Array(Quads.SIZE * Quads.MAX);
   count = 0;
 
@@ -714,6 +733,7 @@ const TURN = Math.PI / 8;
 const EMBERS = [[1, 0.95, 0.62], [1, 0.72, 0.2], [0.95, 0.45, 0.12], [0.75, 0.22, 0.1]] as const;
 const LAMPLIGHT = [1, 0.86, 0.56] as const;
 const FLOOD = [1, 1, 0.94] as const;
+const DRIFT = [0.56, 0.67, 0.9] as const;
 const FLAKE = [1, 1, 1] as const;
 
 interface Program { id: WebGLProgram; at: (name: string) => WebGLUniformLocation | null }
@@ -728,6 +748,7 @@ const lookFor = (kits: readonly [Kit, Kit], season: string): string => `${kits[0
 interface Dressed extends Shapes { heads: readonly Spot[]; buffers: readonly WebGLBuffer[] }
 
 const STILL = [0, 0, 0];
+const HERE = [0, 0, 1, 0];
 const OUTDOORS: readonly Outdoors[] = ['pond', 'classic', 'backyard'];
 /** Places by number, for the shaders. */
 const AT = Object.fromEntries(PLACE_IDS.map((id, i) => [id, i])) as Record<Place, number>;
@@ -741,6 +762,14 @@ export class Stage {
   /** Marks on the ice, drawn under the players, and loose bits drawn over them. */
   readonly marks = new Quads();
   readonly bits = new Quads();
+  /** The machine cleaning the ice, if it is out. */
+  machine: { x: number; y: number; facing: number } | null = null;
+  private machines!: readonly [Shapes, Shapes];
+  /** Set while the dog isn't where it usually is. */
+  dogOut = false;
+  /** How thick the snow is in a squall, which way it blows, and how far it has got. */
+  readonly gust = { thick: 0, way: 1, blown: 0 };
+  private readonly broken = new Float32Array(12);
   private readonly list: Figure[] = [];
   private used = 0;
   private gl!: WebGL2RenderingContext;
@@ -817,6 +846,16 @@ export class Stage {
     return !this.works || (!this.chores && !this.ahead && this.figures.tidy);
   }
 
+  /** Whether this place has a tractor rather than a proper machine. */
+  get outdoors(): boolean {
+    return this.place === 'pond' || this.place === 'backyard';
+  }
+
+  /** Takes panes of glass out. */
+  smash(panes: readonly { x: number; y: number }[]): void {
+    holes(panes, this.broken);
+  }
+
   /** False if this browser can't draw in 3D. */
   get works(): boolean {
     return this.gl !== undefined;
@@ -830,6 +869,8 @@ export class Stage {
       wear: this.program(WEAR_VS, WEAR_FS), head: this.program(HEAD_VS, HEAD_FS), body: this.program(BODY_VS, BODY_FS),
     };
     this.meshes = this.load(buildArena());
+    const { ice, boards } = this.load({ ...blankMeshes(), ice: buildMachine(false), boards: buildMachine(true) });
+    this.machines = [ice, boards];
 
 
     const corners = gl.createBuffer()!;
@@ -1165,6 +1206,7 @@ export class Stage {
   begin(time = 0, joy = 0): void {
     this.used = 0;
     this.marks.count = this.bits.count = 0;
+    this.machine = null;
     if (this.place !== 'arena') this.gather(this.place, time, joy);
     if (!PLACES[this.place].full) return;
     for (const team of [0, 1] as const) {
@@ -1192,6 +1234,7 @@ export class Stage {
   private gather(place: Outdoors, time: number, joy: number): void {
     const { folk } = this.figures;
     ONLOOKERS[place].forEach((p, i) => {
+      if (p.way === 'dog' && this.dogOut) return;
       const up = joy > 0.15 && (p.way === 'dog' || (i * 7) % 5 < 4);
       const shape = p.way === 'dog' ? (up ? folk.leap : folk.dog) : up && p.way === 'stand' ? folk.cheer : folk[p.way];
       const hop = up && !this.calm ? Math.abs(Math.sin(time * (7 + (i % 3)) + i * 1.7)) * 5 * Math.min(1, joy * 2) : 0;
@@ -1228,14 +1271,26 @@ export class Stage {
       for (const [x, y, z] of WORK_LAMPS) bits.glow(x, y, z, 24, LAMPLIGHT, 0.8);
       smoke(YARD_SMOKE, 1.6, [0.5, 0.52, 0.76]);
     }
-    if (still) return;
     // Snow, always the same flakes, falling past wherever the camera is.
-    const many = { pond: 150, classic: 230, backyard: 90 }[place] / (this.fancy ? 1 : 2);
+    const many = still ? 0 : { pond: 150, classic: 230, backyard: 90 }[place] / (this.fancy ? 1 : 2);
     for (let i = 0; i < many; i++) {
       const [a, b, c] = [(i * 0.61803) % 1, (i * 0.754877) % 1, (i * 0.56984) % 1];
       const z = 150 - ((c * 150 + time * (17 + (i % 5) * 5)) % 150);
       const x = ((a * 720 + time * (7 + (i % 3) * 4) + Math.sin(time * 0.9 + i) * 7) % 720) - 120;
       bits.dot(x, b * 1100 - 90, z, 0.75 + (i % 3) * 0.3, FLAKE, 1);
+    }
+    const { thick, way, blown } = this.gust;
+    // A squall comes in sideways, in streaks. It changes how the puck slides, so it always shows.
+    for (let i = 0; i < thick * (this.fancy ? 330 : 150); i++) {
+      const [a, b, c] = [(i * 0.61803) % 1, (i * 0.754877) % 1, (i * 0.56984) % 1];
+      const fast = 1 + (i % 4) * 0.22;
+      const x = (((a * 760 + way * blown * fast) % 760) + 760) % 760 - 140;
+      const z = 110 - ((c * 110 + blown * 0.3 * fast) % 110);
+      // Only as far up and down the ice as anybody can see.
+      const far = this.puckAt[1] + ((((b * 760 - this.puckAt[1]) % 760) + 760) % 760) - 440;
+      for (let k = 0; k < 3; k++) bits.dot(x - way * k * 4.5, far, z + k * 1.4, 1.7 - k * 0.4, FLAKE, 1);
+      // Drifts racing along the ice, which is as white as they are.
+      if (i % 3 === 0) this.marks.tile(x, far, 11 + (i % 5) * 3, 0.9, way * 0.08, DRIFT, 1);
     }
   }
 
@@ -1312,6 +1367,10 @@ export class Stage {
     }
     if (this.fancy) this.drawBalls(cam, Pass.Shadow);
     this.drawQuads(cam, this.marks);
+    if (this.machine) {
+      const { x, y, facing } = this.machine;
+      this.drawMesh(cam, this.machines[this.outdoors ? 1 : 0], Kind.Solid, { move: [x, y, Math.cos(facing) * bulk, Math.sin(facing) * bulk] });
+    }
     this.drawBalls(cam, Pass.Solid);
     this.drawBodies(cam);
     this.drawHeads(cam);
@@ -1361,7 +1420,7 @@ export class Stage {
     gl.uniform2f(p.at('uGrid'), cam.grid[0], cam.grid[1]);
   }
 
-  private drawMesh(cam: Camera, shapes: Shapes, kind: number, o: { image?: WebGLTexture; hop?: number; time?: number; shift?: number; slide?: number; wave?: number } = {}): void {
+  private drawMesh(cam: Camera, shapes: Shapes, kind: number, o: { image?: WebGLTexture; hop?: number; time?: number; shift?: number; slide?: number; wave?: number; move?: readonly number[] } = {}): void {
     if (!shapes.count) return;
     const { gl } = this;
     const p = this.programs.mesh;
@@ -1375,6 +1434,8 @@ export class Stage {
     gl.uniform2f(p.at('uPuck'), this.puck[0], this.puck[1]);
     gl.uniform1f(p.at('uWave'), o.wave ?? 0);
     gl.uniform2f(p.at('uShift'), o.slide ?? 0, o.shift ?? 0);
+    gl.uniform4fv(p.at('uMove'), o.move ?? HERE);
+    if (kind === Kind.Screen) gl.uniform3fv(p.at('uBroken'), this.broken);
     gl.uniform3fv(p.at('uHit'), this.bulge.at);
     gl.uniform3fv(p.at('uPush'), kind === Kind.Net ? this.bulge.push : STILL);
     // Each kind of sampler needs its own place, used or not.

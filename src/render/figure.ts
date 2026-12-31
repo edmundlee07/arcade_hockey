@@ -1,6 +1,6 @@
 import { plate } from '../data/teams';
 import type { Kit } from '../data/teams';
-import { BODY, drawBench, drawChampion, drawCup, drawDog, drawFighter, drawFolk, drawGoalie, drawPuck, drawSkater, drawStaff, drawTable, drawThrown, Gait, Glory, M, MATERIALS, Mold, Pose, Save, SEAT } from './body';
+import { BODY, drawBench, drawChampion, drawCup, drawDog, drawFighter, drawFolk, drawGoalie, drawOctopus, drawPuck, drawSkater, drawStaff, drawTable, drawThrown, Gait, Glory, M, MATERIALS, Mold, Pose, Save, SEAT } from './body';
 import type { Frame } from './body';
 import { HEAD, headOf, headPaint, HELMET, helmetMesh, helmetPaint, PAINT } from './head';
 import type { Grid, Surface } from './head';
@@ -43,6 +43,7 @@ export class Figures {
   glory!: { cup: Shape; table: Shape; sticks: Shape[]; people: Shape[][] };
   readonly bench: Shape;
   readonly puck: Shape;
+  readonly octopus: Shape;
   readonly standing: Shape;
   readonly seated: Shape;
   /** People watching outside, and their dog. */
@@ -70,6 +71,7 @@ export class Figures {
     for (let pose = 0; pose < 6; pose++) this.fighters.push(add((s) => drawFighter(s, pose), true));
     this.bench = add((s) => drawBench(s));
     this.puck = once((s) => drawPuck(s), 0.45);
+    this.octopus = once((s) => drawOctopus(s), 0.4);
     this.standing = add((s) => drawStaff(s, false));
     this.seated = add((s) => drawStaff(s, true));
     this.folk = {
@@ -208,11 +210,14 @@ export const palettesOf = (kits: readonly [Kit, Kit]): Float32Array[][] => [
     ...SHARED, [M.Jersey]: suit, [M.Trim]: suit, [M.Third]: plate(kits[who % 2]!), [M.Pants]: trousers, [M.Sweater]: suit, [M.Helmet]: suit, [M.Glove]: suit,
     [M.Skin]: look.skin, [M.Face]: look.skin, [M.Hair]: look.hair,
   })),
-  FOLK.map(([coat, scarf, hat, trousers], who) => {
+  [...FOLK.map(([coat, scarf, hat, trousers], who) => {
     const { look } = STAFF[who % STAFF.length]!;
     return packed({ ...SHARED, [M.Jersey]: coat, [M.Trim]: scarf, [M.Pants]: trousers, [M.Helmet]: hat, [M.Glove]: scarf, [M.Skin]: look.skin, [M.Face]: look.skin, [M.Hair]: look.hair });
-  }),
+  }), packed({ ...SHARED, [M.Jersey]: '#d84868', [M.Trim]: '#f08898' }), packed({ ...SHARED, [M.Tape]: '#f8bc28' })],
 ];
+
+/** Things that are nobody, after the people outside. */
+export const FOLK_EXTRAS = { octopus: FOLK.length, gold: FOLK.length + 1 };
 
 /** Size of a team card picture in dots, and where the feet are in it. */
 export const cardSize = (fine: number): number => fine * 64;

@@ -3,8 +3,11 @@ import { ROLES, STYLES } from '../data/styles';
 import type { Style } from '../data/styles';
 import { kitOf, slotOf } from '../data/teams';
 import type { TeamId } from '../data/teams';
-import { bulk, FIGHT, GOAL_PAUSE, GRUDGE, LEVELS, MATCH, PULL, RINK, SKATER, STEP, STRENGTH } from '../data/tuning';
+import { bulk, FIGHT, FLOOD, GOAL_PAUSE, GOLDEN, GRUDGE, LEVELS, MATCH, PULL, RINK, SKATER, STEP, STRENGTH } from '../data/tuning';
 import type { Level } from '../data/tuning';
+import { createFlood, stepFlood, swept } from './flood';
+import type { Flood } from './flood';
+import { freshIce, shoo, stepQuirks } from './quirks';
 import { CENTER_X, CENTER_Y, clamp } from './rink';
 import { stepDuel } from './shootout';
 import type { Duel } from './shootout';
@@ -59,6 +62,13 @@ export interface Match {
   /** How each side plays, and the one with an extra skater instead of a goalie, or -1. */
   styles: readonly [Style, Style];
   empty: Side | -1;
+  /** Whether the puck has already had its turn at being gold. */
+  gilded: boolean;
+  /** Whether somebody cleans the ice between periods, and the cleaning going on now. */
+  chores: boolean;
+  flood: Flood | null;
+  /** How much faster the first side skates this period, for a job well done. */
+  fresh: number;
 }
 
 const SIDES = [0, 1] as const;
@@ -79,8 +89,10 @@ export function createMatch(
     control: [-1, -1], early: [0, 0], react: [0, 0], oneTimers: [0, 0], hits: [0, 0],
     centre: [0, 3], fight: null, fightsLeft: FIGHT.perPeriod, brewing: null, duel: null,
     styles: [STYLES[teams[0]], STYLES[teams[1]]], empty: -1,
+    gilded: false, chores: false, flood: null, fresh: 0,
     inputs: world.skaters.map(() => ({ x: 0, y: 0, b1: false, b2: false })),
   };
+  world.arcade = true;
   for (const s of world.skaters) s.speed = people[s.side] ? 1 : LEVELS[levels[s.side]].speed;
   for (const g of world.goalies) g.quick = people[g.side] ? (people[0] && people[1] ? 1 : LEVELS[level].yourGoalie) : LEVELS[levels[g.side]].goalie;
   const bonus = (points: number, each: number) => 1 + (points - 3) * each;
@@ -108,6 +120,7 @@ function lineUp(m: Match, wait: number = MATCH.lineup): void {
   m.empty = -1;
   w.skaters.length = m.inputs.length = w.tally.length = Math.min(6, w.skaters.length);
   resetPositions(w);
+  shoo(w);
   m.brewing = null;
   for (const side of SIDES) {
     // Whoever is available takes the draw, so a short-handed team can line up.
@@ -150,7 +163,17 @@ export function stepMatch(m: Match, players: readonly [Input, Input]): void {
     case 'break':
       w.events.length = 0;
       w.phaseTime -= STEP;
-      if (w.phaseTime <= 0) {
+      if (m.flood && !m.flood.done) {
+        const { flood } = m;
+        stepFlood(w, flood, players[0]);
+        w.phaseTime = !flood.done ? flood.time + FLOOD.after : flood.skip ? 0.3 : FLOOD.after;
+      } else if (w.phaseTime <= 0 && m.chores && !m.flood && m.period < MATCH.periods) {
+        m.flood = createFlood(w);
+        w.phaseTime = FLOOD.time + FLOOD.after;
+      } else if (w.phaseTime <= 0) {
+        freshen(m, m.flood ? swept(m.flood) * FLOOD.boost : 0);
+        m.flood = null;
+        freshIce(w);
         m.period++;
         m.fightsLeft = FIGHT.perPeriod;
         m.clock = isOvertime(m) ? 0 : MATCH.periodTime;
@@ -239,6 +262,7 @@ function play(m: Match, players: readonly [Input, Input]): void {
   if (w.phase === 'goal') celebrate(m);
   const ready = w.puck.owner >= 0 && w.skaters[w.puck.owner]!.ready > 0 ? w.skaters[w.puck.owner]!.side : -1;
   step(w, m.inputs);
+  stepQuirks(w);
   // A button held since the pass isn't a new press once the pass is over.
   for (const side of SIDES) {
     const me = w.skaters[m.control[side]];
@@ -259,6 +283,10 @@ function play(m: Match, players: readonly [Input, Input]): void {
   if (w.phase !== 'play') return;
   pull(m);
   m.clock += isOvertime(m) ? STEP : -STEP;
+  if (w.arcade && !m.gilded && m.period === MATCH.periods && m.clock <= GOLDEN.from) {
+    m.gilded = w.golden = true;
+    emit(w, 'golden', w.puck.x, w.puck.y, 1);
+  }
   // As in real hockey, the whole puck has to be in before the horn.
   if (!isOvertime(m) && m.clock <= 0) {
     m.clock = 0;
@@ -419,6 +447,7 @@ function brawl(m: Match, players: readonly [Input, Input]): void {
 function endPeriod(m: Match): void {
   const w = m.world;
   m.brewing = null;
+  w.golden = false;
   emit(w, 'horn', CENTER_X, CENTER_Y, 1);
   if (m.period >= MATCH.periods && w.score[0] !== w.score[1]) {
     finish(m);
@@ -426,6 +455,12 @@ function endPeriod(m: Match): void {
   }
   w.phase = 'break';
   w.phaseTime = MATCH.breakTime;
+}
+
+/** Fresh legs for a person's team, in place of whatever they had last period. */
+function freshen(m: Match, by: number): void {
+  for (const s of m.world.skaters) if (s.side === 0) s.speed *= (1 + by) / (1 + m.fresh);
+  m.fresh = by;
 }
 
 function finish(m: Match): void {

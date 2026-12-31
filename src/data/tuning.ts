@@ -206,6 +206,42 @@ export const FIGHT = {
   sitOut: 10,
 };
 
+/** Two goals running by the same player sets them on fire, until the other team scores. These multiply how fast they skate and how hard they shoot. */
+export const HOT = { goals: 2, speed: 1.1, shot: 1.12 };
+
+/** This late in the last period the puck turns to gold, and the next goal counts for more. */
+export const GOLDEN = { from: 20, worth: 2 };
+
+/** What goes on at each place. Times are seconds of play. */
+export const QUIRKS = {
+  /** Hits this hard crack the pond. The puck hops off line over a crack, by up to this many radians. */
+  crack: { power: 0.78, size: 17, most: 6, hop: 0.45, keep: 0.86 },
+  /** A dog runs out, takes the puck, and keeps it until it is caught or gets bored. */
+  dog: { first: 9, spread: 30, again: 45, chase: 255, carry: 172, dash: 0.7, keeps: 3.4, gives: 7, reach: 13 },
+  /** A squall slows the puck and blows it sideways. */
+  squall: { first: 8, spread: 22, again: 22, lasts: 8, drag: 0.75, push: 46 },
+  /** Thrown from the stands: how high from, and how much a skater loses running into one. */
+  octopus: { first: 10, spread: 34, again: 30, from: 150, radius: 7, trip: 0.55, bounce: 0.5 },
+  /** Hits this hard, near enough to the boards, put somebody through the glass. */
+  glass: { power: 0.78, time: 0.55, most: 4 },
+};
+
+/** Cleaning the ice between periods. */
+export const FLOOD = {
+  time: 11,
+  /** Patches of snow to clear, and how wide the machine sweeps. */
+  patches: 10,
+  patch: 21,
+  sweep: 17,
+  /** Its speed with and without a direction held, and how fast it turns, in radians a second. */
+  speed: 212,
+  idle: 90,
+  turn: 3.7,
+  /** How much faster a team skates for the next period after a perfect job. */
+  boost: 0.05,
+  after: 1.7,
+};
+
 export const DUEL = {
   /** Shots each, before it goes to one more each until somebody wins. */
   shots: 3,

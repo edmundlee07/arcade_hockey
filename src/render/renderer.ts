@@ -1,14 +1,16 @@
 import { ROLES, STYLES } from '../data/styles';
-import { coloursFor, dressed, kitOf, kitsFor, nameOf, numberOf, plate, shirtOf, slotOf, TEAM_IDS, WEARS, wearsFor } from '../data/teams';
+import { ALL_WEARS, coloursFor, dressed, kitOf, kitsFor, nameOf, numberOf, plate, shirtOf, slotOf, TEAM_IDS, WEARS, wearsFor } from '../data/teams';
 import type { Kit, TeamId, Wear } from '../data/teams';
 import { BLURBS, EMPTY, GOALS, lossLine, NEWS, pick, RESULTS, SOFT, SPECS, WAITING, WINS } from '../data/words';
-import { bulk, DUEL, FIGHT, GOAL_PAUSE, LOADING, MATCH, NET, RINK, SHOT, SKATER, STEP, TWO_PLAYERS } from '../data/tuning';
+import { bulk, DUEL, FIGHT, FLOOD, GOAL_PAUSE, LOADING, MATCH, NET, RINK, SHOT, SKATER, STEP, TWO_PLAYERS } from '../data/tuning';
 import { ACTIONS, keyLabel as label, PLAYER_KEYS } from '../input/keyboard';
 import type { Action } from '../input/keyboard';
 import type { Touch } from '../input/touch';
+import type { Prize } from '../prizes';
 import { WIPE } from '../replay';
 import type { Replay } from '../replay';
 import type { Kind, Shot } from '../reel';
+import type { Flood } from '../sim/flood';
 import { isOvertime } from '../sim/match';
 import type { Fight, Match } from '../sim/match';
 import { isSudden } from '../sim/shootout';
@@ -33,7 +35,7 @@ import type { Scene } from './ceremony';
 import { Camera, dotsFor, LENS } from './camera';
 import { Effects } from './effects';
 import { handOf, Mood } from './outfit';
-import { BODY, Brawl, cardFoot, cardSize, CARRY, Gait, Glory, Pose, portrait, rgb, Save } from './figure';
+import { BODY, Brawl, cardFoot, cardSize, CARRY, FOLK_EXTRAS, Gait, Glory, Pose, portrait, rgb, Save } from './figure';
 import { layoutFor, TOP_BAR } from './layout';
 import type { Insets, Layout, Rect } from './layout';
 import { B, board, chevrons, dusk, icon, iconFor, lean, meter, shade, slab, strip, tile } from './broadcast';
@@ -43,6 +45,7 @@ import { C } from './palette';
 import { BOARDS, CLASSIC, goalBar, lineup } from './scoreboard';
 import { Show } from './show';
 import { Stage } from './stage';
+import { drawFlood, drawSurprises, glow } from './surprises';
 import { drawLabel, drawText, makeCanvas, textWidth } from './text';
 import { nameline, SHAPE, wordmark } from './wordmark';
 
@@ -60,7 +63,7 @@ interface Tap extends Rect {
 }
 
 export interface Overlay {
-  screen: 'start' | 'title' | 'places' | 'teams' | 'jerseys' | 'loading' | 'scene' | 'play' | 'paused' | 'keys' | 'over';
+  screen: 'start' | 'title' | 'places' | 'teams' | 'jerseys' | 'loading' | 'scene' | 'play' | 'paused' | 'keys' | 'prize' | 'over';
   menu: Menu | null;
   touch: boolean;
   /** First-time tips shown under each person's skater. */
@@ -79,6 +82,10 @@ export interface Overlay {
   /** The square of the controls screen that is waiting for a key, and what just happened there. */
   asking: number | null;
   note: string;
+  /** Teams whose old sweaters have been earned, and something just won that is being shown off. */
+  retro: readonly TeamId[];
+  prize: Prize | null;
+  goldWon: boolean;
   /** The highlight behind the first screens, or null for people who asked for less movement. */
   shot: Shot | null;
   /** The season, if this is the Cup Final, and the scene from it being shown. */
@@ -104,6 +111,18 @@ export const ACTION_NAMES: Record<Action, string> = {
 
 /** What the two sets of keys are called. */
 export const KEY_SETS = TWO_PLAYERS ? ['PLAYER 1', 'PLAYER 2'] : ['MAIN KEYS', 'SPARE KEYS'];
+
+/** A small flame, in one of two shapes. */
+function flame(g: CanvasRenderingContext2D, x: number, y: number, size: number, way: number): void {
+  const rows = way ? ['...o...', '..oo.o.', '.oyo.oo', 'ooyyooo', 'oyywyoo', 'oywwyyo', '.oywyo.', '..ooo..'] : ['....o..', '.o.oo..', 'oo.oyo.', 'oooyyoo', 'ooywyyo', 'oyywwyo', '.oywyo.', '..ooo..'];
+  const put = (dx: number, dy: number, only: string) => rows.forEach((row, j) => [...row].forEach((c, i) => {
+    if (c === '.') return;
+    g.fillStyle = only || (c === 'o' ? '#f06818' : c === 'y' ? '#f8c030' : '#fff4b0');
+    g.fillRect(x + (i + dx) * size, y + (j + dy) * size, size, size);
+  }));
+  for (const [dx, dy] of [[-1, 0], [1, 0], [0, -1], [0, 1]] as const) put(dx, dy, C.ink);
+  put(0, 0, '');
+}
 
 /** How wide a key is drawn. Keys with long names get longer caps. */
 const capWidth = (code: string): number => (label(code).length > 2 ? textWidth(label(code)) + 8 : 15);
@@ -360,6 +379,7 @@ export class Renderer {
   /** The same, but any swipe carries on. */
   newShot(): void {
     this.goalFlash = this.cheer = this.shake = 0;
+    this.bulletin = null;
     this.aimed.tall = 0;
     this.effects.clear();
     this.lastPhase = this.phase = '';
@@ -474,7 +494,67 @@ export class Renderer {
       fx.spray(e.x, e.y, 0, 0, 5);
     } else if (e.type === 'drop') {
       show.punch(0.05);
-    }
+    } else this.onSurprise(e, w);
+  }
+
+  /** What the arcade rules and each place get up to. */
+  private onSurprise(e: GameEvent, w: World): void {
+    const { effects: fx, show } = this;
+    if (e.type === 'hot') {
+      const kit = this.kits[e.side ?? 0];
+      this.tell({ text: `${nameOf(kit, e.by!)} IS ON FIRE!`, sub: `FASTER AND HARDER UNTIL ${this.kits[e.side ? 0 : 1].short} SCORE`, kit, flame: true, big: true });
+      show.ring(e.x, e.y, 70, '#f08020');
+      for (let i = 0; i < 40; i++) {
+        const a = i * 2.4;
+        fx.add(e.x, e.y, 6 + (i % 5) * 5, Math.cos(a) * 120, Math.sin(a) * 120, 60 + (i % 7) * 14, 0.5, 2, i % 3 ? '#f8c030' : '#f08020', 40);
+      }
+    } else if (e.type === 'golden') {
+      this.tell({ text: 'GOLDEN PUCK!', sub: 'THE NEXT GOAL COUNTS DOUBLE', kit: null, flame: false, big: true });
+      show.punch(0.08);
+      for (const r of [40, 80]) show.ring(e.x, e.y, r, C.gold);
+      fx.confetti(e.x, e.y, [C.gold, '#ffe070', C.white]);
+    } else if (e.type === 'crack') {
+      if (e.power < 0.3) return fx.spray(e.x, e.y, 0, 0, 5);
+      this.shake = 7;
+      fx.spray(e.x, e.y, 0, 0, 26);
+    } else if (e.type === 'dog') {
+      if (e.power === 1) this.tell({ text: 'LOOSE DOG!', sub: 'HE WANTS THE PUCK. GO AND CATCH HIM', kit: null, flame: false, big: false });
+      else if (e.power > 0.6) {
+        show.word('dog', e.x, e.y, '#a86c30');
+        fx.spray(e.x, e.y, 0, 0, 10);
+      }
+    } else if (e.type === 'squall') {
+      this.tell({ text: 'SNOW SQUALL!', sub: `THE PUCK IS SLOW, AND BLOWING ${w.squall.way > 0 ? 'RIGHT' : 'LEFT'}`, kit: null, flame: false, big: false });
+    } else if (e.type === 'splat') {
+      const n = Math.round(e.power * 22);
+      for (let i = 0; i < n; i++) fx.add(e.x, e.y, 3, Math.cos(i * 2.4) * (30 + (i % 4) * 25), Math.sin(i * 2.4) * (30 + (i % 4) * 25), 40 + (i % 5) * 16, 0.4, 1.1, i % 3 ? '#e86880' : C.white, 240);
+      if (e.power < 1) return;
+      show.word('splat', e.x, e.y, '#d84868');
+      show.ring(e.x, e.y, 34, '#f08898');
+    } else if (e.type === 'glass') {
+      this.shake = 9;
+      show.word('glass', e.x, e.y, C.blue, 3);
+      show.punch(0.12);
+      // Most of it comes back over the boards.
+      const [dx, dy] = [CENTER_X - e.x, clamp(CENTER_Y - e.y, -120, 120)];
+      const far = Math.hypot(dx, dy) || 1;
+      for (let i = 0; i < 70; i++) {
+        const v = 20 + Math.random() * 130;
+        fx.add(e.x - (dx / far) * 18 + (Math.random() - 0.5) * 26, e.y - (dy / far) * 18 + (Math.random() - 0.5) * 26, 26 + Math.random() * 24, (dx / far) * v + (Math.random() - 0.5) * 110, (dy / far) * v + (Math.random() - 0.5) * 110,
+          40 + Math.random() * 90, 0.7 + Math.random() * 0.7, 0.8 + Math.random() * 1.3, i % 3 ? '#d8f0ff' : C.white, 240);
+      }
+    } else if (e.type === 'swept') {
+      fx.spray(e.x, e.y, 0, 0, 22);
+      show.ring(e.x, e.y, 44, e.power === 1 ? C.gold : C.white);
+    } else if (e.type === 'honk') show.word('honk', e.x, e.y, C.red);
+  }
+
+  /** News for the top of the screen, once there is a moment for it. */
+  private bulletin: { text: string; sub: string; kit: Kit | null; flame: boolean; big: boolean } | null = null;
+  private newsAge = 0;
+  private tell(news: NonNullable<Renderer['bulletin']>): void {
+    this.bulletin = news;
+    this.newsAge = 0;
   }
 
   /** Ice thrown up by hard turns and bursts. Called once per step. */
@@ -544,8 +624,9 @@ export class Renderer {
     // The crowd stays lively behind the first screens.
     this.clock += o.screen === 'start' || o.screen === 'loading' || o.scene ? real : dt;
     this.menuClock += real;
+    this.realTime = dt > 0 ? real : 0;
     const scene = o.scene ?? o.shot?.scene ?? null;
-    const over = o.screen === 'over' || !!scene;
+    const over = o.screen === 'over' || o.screen === 'prize' || !!scene;
     this.show.calm = this.calm.matches;
     if (o.screen !== this.screen) [this.screen, this.screenAge] = [o.screen, 0];
     this.screenAge += real;
@@ -566,6 +647,11 @@ export class Renderer {
     this.cam.zoom = film || menus ? 0 : this.show.zoom;
     this.shake = Math.max(0, this.shake - dt * 18);
     this.pulledFor = Math.max(0, this.pulledFor - dt);
+    const { gust } = this.stage;
+    [gust.thick, gust.way] = [this.place === 'classic' ? w.squall.thick : 0, w.squall.way];
+    gust.blown += dt * (this.calm.matches ? 14 : 240);
+    this.stage.dogOut = w.dog.way !== 'home' && !film;
+    this.stage.smash(w.panes);
     this.stage.relieve(m && w.skaters.length > 6 ? m.empty : -1);
     this.goalFlash = Math.max(0, this.goalFlash - (scene ? real : dt) * 1.6);
     this.cheer = Math.max(0, this.cheer - (scene ? real : dt));
@@ -592,6 +678,7 @@ export class Renderer {
     this.stage.puckAt[0] = puck.x;
     this.stage.puckAt[1] = puck.y;
     if (scene) this.ceremony.act(scene, real, this.kits, this.calm.matches);
+    else if (m?.flood) drawFlood(this.stage, m.flood, blend, this.clock, this.calm.matches);
     else this.addPlayers(w, m, puck, spots, guards, dt, o);
     this.fadeBoard([puck, spots[m ? Math.max(0, m.control[0]) : 0]!], !!m?.fight, dt);
     if (!film) this.show.lay(this.stage.bits, over || m?.fight ? [] : w.skaters);
@@ -647,6 +734,9 @@ export class Renderer {
     this.cheer = 1.6;
     this.effects.confetti(p.x, p.y);
   }
+
+  /** Whether the puck is the gold one you get for winning the cup on hard. */
+  goldPuck = false;
 
   /** The replay camera: down by the ice, in front of the net or behind it. */
   private follow(w: World, side: Side, scorer: number, puck: Spot, dt: number): void {
@@ -806,6 +896,12 @@ export class Renderer {
       if (this.lastPhase === 'break') this.stage.resurface();
     }
     this.lastPhase = phase;
+    if (m?.flood) {
+      if (!this.flooding) cam.cut();
+      this.flooding = true;
+      return cam.track(m.flood.x, m.flood.y + m.flood.vy * 0.2, 4, dt);
+    }
+    this.flooding = false;
     const rattle = this.calm.matches || o.screen === 'paused' ? 0 : this.shake * (m?.fight ? 0.25 : 0.5);
     const [dx, dy] = [(Math.random() * 2 - 1) * rattle, (Math.random() * 2 - 1) * rattle];
     if (m?.fight) {
@@ -826,7 +922,7 @@ export class Renderer {
       cam.closeup({ x: CENTER_X, y: CENTER_Y, z: 30, tall: 120, pitch: 0.4, yaw: 0.5 - o.loaded * 0.5 }, 0, 0);
       return;
     }
-    if (m && phase === 'over' && o.screen === 'over') {
+    if (m && phase === 'over' && (o.screen === 'over' || o.screen === 'prize')) {
       const yaw = Math.sin(this.menuClock * 0.4) * 0.12;
       if (this.beside) cam.closeup({ x: CENTER_X + 24, y: CENTER_Y, z: 25, tall: 54, pitch: 0.2, yaw }, 0, 0);
       else {
@@ -843,6 +939,8 @@ export class Renderer {
     const lead = clamp(w.puck.vy * 0.22, -50, 50);
     cam.track(puck.x + (me.x - puck.x) * share, puck.y + (me.y - puck.y) * share + lead, 4.5, dt, dx, dy);
   }
+
+  private flooding = false;
 
   /** A shootout: the usual view, but closing in on the shooter and the goalie as they meet. */
   private followDuel(d: Duel, puck: Spot, dt: number, dx: number, dy: number): void {
@@ -958,7 +1056,7 @@ export class Renderer {
     const control = this.film ? [-1, -1] : m ? m.control : [0, -1];
     const f = m?.fight ?? null;
     const at = f ? this.ring(w, f) : null;
-    const ending = w.phase === 'over' && o.screen === 'over';
+    const ending = w.phase === 'over' && (o.screen === 'over' || o.screen === 'prize');
     w.skaters.forEach((s, i) => {
       const p = spots[i]!;
       // The left wings would stand in front of the opening picture.
@@ -1049,7 +1147,13 @@ export class Renderer {
       if (m?.duel && m.people[q.side] && m.duel.side !== q.side && !this.menus && !this.film) marks.star(p.x, p.y, 21 * bulk, unit(q.side ? C.two : C.one));
     });
     if (f && at) this.addFight(f, at);
-    else if (w.puck.z < 60) stage.add(figures.puck, 0, 0, puck.x, puck.y, w.puck.z, 0, { size: BODY * bulk });
+    else if (w.puck.z < 60) {
+      // It is still gold on its way into the net.
+      const double = w.golden || (w.goal.worth > 1 && (w.phase === 'goal' || !!this.film));
+      stage.add(figures.puck, this.goldPuck || double ? 3 : 0, this.goldPuck || double ? FOLK_EXTRAS.gold : 0, puck.x, puck.y, w.puck.z, 0, { size: BODY * bulk * (double ? 1.25 : 1) });
+      if (double && !ending) glow(stage, puck.x, puck.y, w.puck.z, this.clock, this.calm.matches);
+    }
+    if (!f) drawSurprises(stage, w, this.clock, this.calm.matches, !!this.film);
     this.billow(puck, w.puck.z, dt);
     const lamp = stage.lamp;
     lamp[3] = 0;
@@ -1256,6 +1360,10 @@ export class Renderer {
         }
         drawText(this.g, '!', left + 2, top + 2, C.white, { size: 2 });
       }
+      if (w.hot === i && s.out <= 0 && s.mad <= 0 && o.screen === 'play') {
+        const [x, y] = this.onScreen(spots[i]!.x, spots[i]!.y, 46 * BODY * bulk);
+        flame(this.g, Math.round(x) - 6, Math.round(y) - 22, 2, this.calm.matches ? 0 : Math.floor(this.clock * 9) % 2);
+      }
       const lining = !m?.duel && m?.people[s.side] && (w.phase === 'lineup' || w.phase === 'drop');
       const mine = control[s.side] === i && active(s);
       if ((!mine && !lining) || o.screen === 'title') return;
@@ -1409,6 +1517,7 @@ export class Renderer {
     if (o.screen === 'jerseys') this.drawJerseys(o);
     if (o.screen === 'paused') this.drawPaused(o);
     if (o.screen === 'over' && m) this.drawFinal(m, o);
+    if (o.screen === 'prize' && o.prize) this.drawPrize(o.prize, o);
     if (o.screen === 'keys') this.drawKeys(o);
     if (o.quiet && o.screen !== 'play' && o.screen !== 'scene') {
       const text = 'FOR SOUND, CLICK OR PRESS ANY KEY ONCE';
@@ -1528,6 +1637,11 @@ export class Renderer {
     const [home, away] = this.kits;
     if (isOvertime(m)) return 'OVERTIME - NEXT GOAL WINS';
     if (m.duel && isSudden(m.duel)) return 'SUDDEN DEATH';
+    if (m.world.golden) return 'GOLDEN PUCK - NEXT GOAL X2';
+    const hot = m.world.skaters[m.world.hot];
+    if (hot) return `${nameOf(this.kits[hot.side], m.world.hot)} IS ON FIRE`;
+    if (m.world.squall.thick > 0) return 'SNOW SQUALL';
+    if (m.fresh > 0 && m.clock > MATCH.periodTime - 12) return `FRESH ICE: +${Math.round(m.fresh * 100)}% SPEED`;
     if (m.duel) return `SHOOTOUT AT ${this.rinkName}`;
     if (a === 0 && b === 0) return m.period > 1 ? 'STILL NO GOALS' : this.place === 'arena' ? `${home.rink}, ${home.city}` : this.rinkName;
     if (a === b) return `TIED ${a}-${b}`;
@@ -1679,6 +1793,7 @@ export class Renderer {
       const kit = this.kits[m.empty as Side];
       this.slip(`${kit.city} PULLS THE GOALIE`, mid, layout.view.y + (layout.upright ? 86 : 14), 0.5, kit, 2.6 - this.pulledFor);
     }
+    if (w.phase === 'play' || w.phase === 'lineup' || w.phase === 'drop') this.drawNews(layout.view.y + (layout.upright ? 86 : 14) + (this.pulledFor > 0 ? 28 : 0));
     if (m.duel && w.phase !== 'goal') return this.announceDuel(m, m.duel, o);
     if (w.phase === 'fight' && m.fight) this.drawFight(m, m.fight, o);
     else if (w.phase === 'goal') {
@@ -1687,7 +1802,8 @@ export class Renderer {
       if (ours) this.banner('GOAL!', color, 7, this.kits[this.scored]);
       else this.banner(`${this.kits[this.scored].name} SCORE`, color, 3, this.kits[this.scored]);
       this.credits(w, ours ? 7 : 3);
-    } else if (w.phase === 'break') {
+    } else if (w.phase === 'break' && m.flood) this.floodSigns(m.flood, m, o);
+    else if (w.phase === 'break') {
       const tied = m.period >= MATCH.periods;
       const top = layout.view.y + Math.round(layout.view.h * 0.3);
       this.boxScore(m, top + 44);
@@ -1715,6 +1831,84 @@ export class Renderer {
       if (w.phase === 'drop') letter(g, text, mid, y, size * 7, { top: '#fff0a0', low: '#f8b428', edge: B.ink, thick: 2, side: '#580818', deep: 3 }, 0.5);
       else drawText(g, text, mid, y, C.white, { align: 0.5 });
     }
+  }
+
+  /** Something has happened that changes how to play. It opens, waits long enough to be read, and closes. */
+  private drawNews(top: number): void {
+    const { bulletin: news, layout } = this;
+    if (!news) return;
+    this.newsAge += this.realTime;
+    const lasts = news.big ? 3.4 : 2.8;
+    if (this.newsAge > lasts) {
+      this.bulletin = null;
+      return;
+    }
+    const { g } = this;
+    const open = this.calm.matches ? 1 : Math.min(1, this.newsAge / 0.14, (lasts - this.newsAge) / 0.12);
+    const room = layout.width - 24;
+    const tall = fitting(news.text, news.big ? 22 : 17, room - 56);
+    const wide = Math.min(room, Math.max(wideAt(news.text, tall) + (news.flame ? 74 : 44), textWidth(news.sub) + 36));
+    const h = tall + 30;
+    // Clear of the score box, where that leaves enough room.
+    const box = this.boardAt;
+    const mid = Math.max(Math.round(layout.width / 2), !layout.upright && box.x + box.w + wide + 16 < layout.width ? box.x + box.w + Math.round(wide / 2) + 12 : 0);
+    const y = Math.max(top, !layout.upright && mid - wide / 2 < box.x + box.w ? box.y + box.h + 8 : 0);
+    const x = Math.round(mid - wide / 2);
+    g.save();
+    g.beginPath();
+    g.rect(x - 4, y - 4 + ((h + 10) * (1 - open)) / 2, wide + 12, (h + 10) * open);
+    g.clip();
+    board(g, x, y, wide, h, tall + 11, news.kit ? (news.kit.trim === '#101014' ? plate(news.kit) : news.kit.trim) : C.gold);
+    const start = news.flame ? 12 : 0;
+    if (news.flame) flame(g, Math.round(mid - wideAt(news.text, tall) / 2) - 16, y + 3, 2, this.calm.matches ? 0 : Math.floor(this.clock * 9) % 2);
+    letter(g, news.text, mid + start, y + 5, tall, { top: '#ffe890', low: '#f8a820', edge: B.ink }, 0.5);
+    drawText(g, news.sub, mid, y + tall + 16, B.white, { align: 0.5 });
+    g.restore();
+  }
+  /** Seconds since the last picture, however fast the match is going. */
+  private realTime = 0;
+
+  /** Cleaning the ice: what to do, how much is left, and how it went. */
+  private floodSigns(f: Flood, m: Match, o: Overlay): void {
+    const { g, layout, view } = this;
+    const mid = Math.round(layout.width / 2);
+    const done = f.patches.filter((p) => p.done).length;
+    const age = FLOOD.time - f.time;
+    if (f.done) {
+      if (f.skip) return;
+      // Where the card was, so the machine is left to be seen.
+      const y = view.y + (layout.upright ? 86 : Math.max(14, this.boardAt.y + this.boardAt.h + 10));
+      const all = done === f.patches.length;
+      this.heading(all ? 'SPOTLESS!' : done > f.patches.length / 2 ? 'GOOD ENOUGH' : 'MISSED A BIT', mid, y, all ? 30 : 22);
+      const by = Math.round((done / f.patches.length) * FLOOD.boost * 100);
+      const text = by ? `${this.kits[0].name} SKATE ${by}% FASTER NEXT PERIOD` : 'NO FRESH LEGS THIS TIME';
+      const wide = textWidth(text) + 20;
+      tile(g, Math.round(mid - wide / 2), y + 46, wide, 17, C.gold);
+      drawText(g, text, mid, y + 51, by ? B.gold : B.white, { align: 0.5 });
+      return;
+    }
+    const wide = Math.min(layout.width - 24, 250);
+    const x = Math.round(mid - wide / 2);
+    const y = view.y + (layout.upright ? 86 : this.boardAt.x + this.boardAt.w + 10 > x ? this.boardAt.y + this.boardAt.h + 10 : 14);
+    board(g, x, y, wide, 48, 22, C.gold);
+    letter(g, 'CLEAN THE ICE', x + 14, y + 5, 13, { top: '#ffe890', low: '#f8a820', edge: B.ink });
+    const hurry = f.time < 3 && Math.floor(this.menuClock * 5) % 2 === 0;
+    letter(g, String(Math.max(0, Math.ceil(f.time))), x + wide - 14, y + 5, 13, { top: hurry ? '#ff8060' : B.white, low: hurry ? '#e01c34' : '#c4d4f8', edge: B.ink }, 1);
+    // One light for each patch.
+    const each = (wide - 26) / f.patches.length;
+    f.patches.forEach((_, i) => {
+      g.fillStyle = B.ink;
+      g.fillRect(Math.round(x + 13 + i * each), y + 29, Math.round(each) - 3, 10);
+      g.fillStyle = i < done ? C.gold : '#34488c';
+      g.fillRect(Math.round(x + 13 + i * each) + 1, y + 30, Math.round(each) - 5, 8);
+    });
+    // How to, until they have had time to read it, and how to get out of it.
+    const k = PLAYER_KEYS[m.people[0] ? o.soloSet : 1];
+    const [b1, b2] = o.touch ? ['PASS', 'SHOOT'] : o.pad ? [PADS[o.pad].b1, PADS[o.pad].b2] : [label(k.b1), label(k.b2)];
+    const how = done === 0 && age < 4 ? 'DRIVE OVER THE SNOW' : o.touch ? 'CLEAN ICE MAKES YOU FASTER' : `${b2} HONKS   ${b1} SKIPS`;
+    const long = textWidth(how) + 18;
+    tile(g, Math.round(mid - long / 2), y + 56, long, 15);
+    drawText(g, how, mid, y + 60, B.white, { align: 0.5 });
   }
 
   /** Whose turn it is, what to do about it, and how it went. */
@@ -1808,13 +2002,13 @@ export class Renderer {
   /** Both teams' numbers. Returns how wide it is. It is 90 tall. */
   private boxScore(m: Match, y: number, mid = this.layout.width / 2): number {
     const { g, layout } = this;
-    const { score, shots } = m.world;
+    const { goals, score, shots } = m.world;
     const wide = Math.min(layout.width - 24, 330);
     const x = Math.round(mid - wide / 2);
     const name = 104;
     board(g, x, y, wide, 90, 18);
     drawText(g, m.world.phase === 'break' ? `AFTER ${m.period}` : 'FINAL', x + 13, y + 6, B.gold, { shadow: B.ink });
-    const all: (readonly [string, readonly [number, number]])[] = [['GOALS', score], ['SHOTS', shots], ['SAVES', [shots[1] - score[1], shots[0] - score[0]]], ['HITS', m.hits]];
+    const all: (readonly [string, readonly [number, number]])[] = [['GOALS', score], ['SHOTS', shots], ['SAVES', [shots[1] - goals[1], shots[0] - goals[0]]], ['HITS', m.hits]];
     // Narrow phones only have room for three, and nobody hits anybody in a shootout.
     const columns = m.duel || wide < name + 4 * 48 ? all.slice(0, 3) : all;
     const each = (wide - name - 14) / columns.length;
@@ -1924,7 +2118,7 @@ export class Renderer {
     const kit = this.kits[this.scored];
     const name = (i: number) => `${shirtOf(kit, i)} ${nameOf(kit, i)}`;
     const goals = w.tally[by]!;
-    const nth = goals === 3 ? 'HAT TRICK!' : goals === 2 ? '2ND TONIGHT' : goals > 3 ? `${goals}TH TONIGHT` : '1ST TONIGHT';
+    const nth = w.goal.worth > 1 ? 'COUNTS DOUBLE!' : w.goal.lit ? 'ON FIRE!' : goals === 3 ? 'HAT TRICK!' : goals === 2 ? '2ND TONIGHT' : goals > 3 ? `${goals}TH TONIGHT` : '1ST TONIGHT';
     const help = this.solo ? kit.name : assists.length ? `ASSISTS: ${assists.map(name).join(', ')}` : 'UNASSISTED';
     const line = w.goal.empty ? EMPTY : w.goal.soft ? SOFT : this.solo ? '' : pick(GOALS[this.teams[this.scored]], w.score[0] + w.score[1] + w.shots[0] + w.shots[1]);
     const wide = Math.min(layout.width - 16, Math.max(wideAt(name(by), 18) + 24 + textWidth(nth), textWidth(help), textWidth(line)) + 78);
@@ -1938,7 +2132,7 @@ export class Renderer {
     const badge = logo(kit, tall > 50 ? 30 : 24, C.white);
     g.drawImage(badge, x + 36 - Math.round(badge.width / 2), Math.round(y + tall / 2 - badge.height / 2));
     letter(g, name(by), x + 62, y + 6, fitting(name(by), 17, wide - 88 - textWidth(nth)), { top: '#ffe890', low: '#f8b428', edge: B.ink });
-    drawText(g, nth, x + wide - 12, y + 11, goals === 3 && this.menuClock % 0.4 < 0.2 ? B.gold : B.white, { align: 1, shadow: B.ink });
+    drawText(g, nth, x + wide - 12, y + 11, (goals === 3 || w.goal.lit || w.goal.worth > 1) && this.menuClock % 0.4 < 0.2 ? B.gold : B.white, { align: 1, shadow: B.ink });
     drawText(g, help, x + 60, y + 34, B.white);
     if (line) drawText(g, line, x + 60, y + 47, B.pale);
   }
@@ -2915,7 +3109,7 @@ export class Renderer {
       tile(g, mid - textWidth(tip) / 2 - 8, inset.top + 40, textWidth(tip) + 18, 13);
       drawText(g, tip, mid + 1, inset.top + 43, B.pale, { align: 0.5 });
     }
-    extra(upright ? { x: 6, y: foot - need - 8, w: width - 12, h: need } : { x: mid - 124, y: inset.top + (leveled ? 62 : 46), w: 248, h: name - inset.top - (leveled ? 66 : 50) });
+    extra(upright ? { x: 6, y: foot - need - 8, w: width - 12, h: need } : { x: mid - (leveled ? 124 : 138), y: inset.top + (leveled ? 62 : 46), w: leveled ? 248 : 276, h: name - inset.top - (leveled ? 66 : 50) });
 
     for (const side of [0, 1] as const) {
       const kit = kits[side];
@@ -2935,7 +3129,7 @@ export class Renderer {
       letter(g, big[side], at, name + 18 + (21 - tall) / 2, tall, lit ? { top: B.navy, low: '#1c2c64' } : { top: B.white, low: '#d0dcf8' }, side);
       // The arrows either side of whoever can be changed.
       const y = Math.round((top + floor) / 2);
-      const near = cut(y) + (side ? 1 : -1) * (upright ? 8 : 132);
+      const near = cut(y) + (side ? 1 : -1) * (upright ? 8 : leveled ? 132 : 146);
       const far = side ? width - inset.right - 6 : inset.left + 6;
       const beat = lit && !this.calm.matches ? Math.round(Math.sin(this.menuClock * 5) * 1.5) : 0;
       for (const way of [-1, 1] as const) {
@@ -3171,21 +3365,22 @@ export class Renderer {
       if (was.now !== now) Object.assign(was, { now, at: this.menuClock });
     }
     const index = o.menu?.index ?? -1;
-    const theirs = index === 1 || index >= 4 + WEARS.length;
+    const theirs = index === 1 || index >= 4 + ALL_WEARS.length;
     const tip = o.two ? 'A D AND < > CHANGE JERSEYS   ENTER STARTS' : o.pad ? `STICK TO CHANGE   ${PADS[o.pad].pick} STARTS` : 'ARROWS TO CHANGE   ENTER STARTS';
-    const names = [0, 1].map((side) => NAMES[kits[side as Side].name]![WEARS.indexOf(worn[side as Side])]!) as [string, string];
+    const names = [0, 1].map((side) => NAMES[kits[side as Side].name]![ALL_WEARS.indexOf(worn[side as Side])]!) as [string, string];
     const { upright } = this.layout;
     const brief = upright && this.layout.height < 600;
     this.faceOff(o, o.two ? 'PICK YOUR JERSEYS' : 'PICK YOUR JERSEY', tip, kits, names, [o.two || !theirs, o.two || theirs], [this.screenAge, this.screenAge], (r) => {
       for (const side of [0, 1] as const) {
-        const w = Math.floor(r.w / 2) - 3;
+        // Yours has one more jersey in it.
+        const mine = Math.floor(r.w * (upright ? 0.5 : 0.55)) - 3;
         const h = upright ? r.h : Math.min(r.h, 284);
-        this.locker({ x: r.x + side * (w + 6), y: r.y, w, h }, side, o, kits[side], worn[side], side ? free : WEARS);
+        this.locker({ x: r.x + side * (mine + 6), y: r.y, w: side ? r.w - mine - 6 : mine, h }, side, o, kits[side], worn[side], side ? free : o.retro.includes(o.picks[0]) ? ALL_WEARS : WEARS);
       }
     }, brief ? 58 : 154);
   }
 
-  /** One team's jerseys: the one picked, from the back, and all three to choose from. */
+  /** One team's jerseys: the one picked, from the back, and all of them to choose from. Yours has a place for the old one, won or not. */
   private locker(r: Rect, side: Side, o: Overlay, kit: Kit, worn: Wear, free: readonly Wear[]): void {
     const { g } = this;
     const { upright } = this.layout;
@@ -3206,13 +3401,16 @@ export class Renderer {
       this.shadow(cx, floor - 5, 8 * fine, 3);
       this.figure(kit, cx, floor - 3 + this.nod(this.worn[side]!.at), TURN / 2 + (side ? -4 : 4), fine);
     }
-    WEARS.forEach((wear, i) => {
+    const all = side ? WEARS : ALL_WEARS;
+    const n = all.length;
+    all.forEach((wear, i) => {
       const tab = upright && !brief
-        ? { x: r.x + r.w * 0.57, y: r.y + head + 5 + i * ((r.h - head - 9) / 3), w: r.w * 0.41, h: (r.h - head - 12) / 3 }
-        : { x: r.x + 6 + i * ((r.w - 12) / 3), y: r.y + r.h - (brief ? 54 : 72), w: (r.w - 14) / 3, h: brief ? 48 : 64 };
+        ? { x: r.x + r.w * 0.57, y: r.y + head + 5 + i * ((r.h - head - 9) / n), w: r.w * 0.41, h: (r.h - head - 12) / n }
+        : { x: r.x + 6 + i * ((r.w - 12) / n), y: r.y + r.h - (brief ? 54 : 72), w: (r.w - 14) / n, h: brief ? 48 : 64 };
       const [open, on] = [free.includes(wear), wear === worn];
+      const locked = wear === 'retro' && !open;
       const { jersey, trim } = dressed(o.picks[side], wear);
-      g.globalAlpha = open ? 1 : 0.3;
+      g.globalAlpha = open || locked ? 1 : 0.3;
       if (on) {
         g.fillStyle = B.red;
         g.fillRect(Math.round(tab.x), Math.round(tab.y), Math.round(tab.w), Math.round(tab.h));
@@ -3220,16 +3418,28 @@ export class Renderer {
       g.fillStyle = on ? B.paper : '#24366c';
       g.fillRect(Math.round(tab.x) + 2, Math.round(tab.y) + 2, Math.round(tab.w) - 4, Math.round(tab.h) - 4);
       const beside = upright && !brief;
-      const [sx, sy] = beside ? [tab.x + 7, tab.y + tab.h / 2 - 13] : [tab.x + tab.w / 2 - 13, tab.y + (brief ? 5 : 11)];
+      const [sx, sy] = beside ? [tab.x + (n > 3 ? 3 : 7), tab.y + tab.h / 2 - 13] : [tab.x + tab.w / 2 - 13, tab.y + (brief ? 5 : 11)];
       for (const [dx, dy] of [[-1, 0], [1, 0], [0, -1], [0, 1]] as const) icon(g, 'shirt', sx + dx, sy + dy, B.ink, B.ink, 2);
-      icon(g, 'shirt', sx, sy, jersey, trim, 2);
-      const label = wear === 'alternate' ? 'ALT' : wear.toUpperCase();
-      const color = on ? B.navy : B.white;
-      if (beside) drawText(g, label, tab.x + 38, tab.y + tab.h / 2 - 3, color);
+      if (locked) {
+        // Only its shape can be seen until it is won.
+        icon(g, 'shirt', sx, sy, '#101a40', '#1c2c5c', 2);
+        icon(g, 'lock', sx + 7, sy + 7, B.gold, B.ink);
+      } else icon(g, 'shirt', sx, sy, jersey, trim, 2);
+      const label = locked ? (beside ? 'WIN CUP' : 'WIN') : wear === 'alternate' ? 'ALT' : wear.toUpperCase();
+      const color = on ? B.navy : locked ? B.gold : B.white;
+      if (beside) drawText(g, label, tab.x + (n > 3 ? 32 : 38), tab.y + tab.h / 2 - 3, color);
       else drawText(g, label, tab.x + tab.w / 2 + 1, tab.y + tab.h - 13, color, { align: 0.5 });
       g.globalAlpha = 1;
-      if (open) this.tappable(tab, 4 + side * WEARS.length + i, false);
+      if (open || locked) this.tappable(tab, 4 + side * ALL_WEARS.length + i, false);
     });
+    if (side || !o.note) return;
+    // What it takes, for anyone who has tried to put it on.
+    const at = brief ? r.y - 14 : r.y + head + 8;
+    const lines = ['WIN THE CUP FINAL', `WITH THE ${kitOf(o.picks[0]).name}`];
+    const long = Math.max(...lines.map((l) => textWidth(l))) + 14;
+    const left = Math.round(clamp(r.x + (upright ? r.w * 0.29 : r.w / 2) - long / 2, r.x + 2, 9999));
+    tile(g, left, at, long, 27, C.gold);
+    lines.forEach((l, i) => drawText(g, l, left + long / 2 + 1, at + 5 + i * 11, i ? B.gold : B.white, { align: 0.5 }));
   }
 
   private drawPaused(o: Overlay): void {
@@ -3305,6 +3515,12 @@ export class Renderer {
     const lone = m?.duel ? (m.duel.side === 0 ? 'SHOOT' : 'DIVE') : '';
     const ready = me ? me.burstWait <= 0 : true;
     if (fight) button(b2, 'PUNCH', C.red, touch.holding(2), true);
+    else if (m?.flood) {
+      if (!m.flood.done) {
+        button(b2, 'HONK', C.red, touch.holding(2), true);
+        button(b1, 'SKIP', C.blue, touch.holding(1), true);
+      }
+    }
     else if (!hidden) {
       button(b2, lone || (has ? 'SHOOT' : 'HIT'), C.red, touch.holding(2), !!lone || (!facing && (has || ready)));
       button(b1, lone || (has || facing) ? lone || 'PASS' : m ? 'SWAP' : 'POKE', C.blue, touch.holding(1), true);
@@ -3323,6 +3539,58 @@ export class Renderer {
     g.fillStyle = C.white;
     g.fillRect(px + 2, py + 1, 4, 14);
     g.fillRect(px + 9, py + 1, 4, 14);
+  }
+
+  /** Something won with the cup, shown off under the lights. */
+  private drawPrize(prize: Prize, o: Overlay): void {
+    const { g, layout } = this;
+    const { width, height, inset, upright } = layout;
+    const mid = Math.round(width / 2);
+    this.dim(0.8);
+    const kit = prize.kind === 'retro' ? dressed(prize.team, 'retro') : null;
+    const menu = (o.menu?.items.length ?? 0) * (this.row + 4);
+    const tall = clamp(height - inset.top - inset.bottom - menu - 92, 96, upright ? 250 : 220);
+    const total = 50 + tall + 12 + menu;
+    const top = Math.max(inset.top + 6, Math.round((height - inset.bottom - total) / 2));
+    const wide = Math.min(width - 16, 400);
+    const x = Math.round(mid - wide / 2);
+    const y = top + 42;
+    this.heading('UNLOCKED!', mid, top + 4, fitting('UNLOCKED!', 26, width - 60));
+    board(g, x, y, wide, tall, 22, C.gold);
+    drawText(g, prize.kind === 'retro' ? 'FROM THE ATTIC' : 'WON ON HARD', x + 14, y + 8, B.gold);
+    // Beams of light, turning slowly behind it.
+    const [cx, cy] = [x + Math.round(wide * 0.27), y + Math.round((tall + 22) / 2)];
+    const r = { x: x + 8, y: y + 27, w: Math.round(wide * 0.5), h: tall - 35 };
+    g.save();
+    g.beginPath();
+    g.rect(r.x, r.y, r.w, r.h);
+    g.clip();
+    g.fillStyle = '#24387c';
+    g.fillRect(r.x, r.y, r.w, r.h);
+    const spin = this.calm.matches ? 0 : this.menuClock * 0.25;
+    for (let i = 0; i < 12; i += 1) {
+      g.fillStyle = i % 2 ? '#34509c' : '#5070bc';
+      g.beginPath();
+      g.moveTo(cx, cy);
+      for (const d of [-0.1, 0.1]) g.lineTo(cx + Math.cos((i / 12) * Math.PI * 2 + spin + d) * 400, cy + Math.sin((i / 12) * Math.PI * 2 + spin + d) * 400);
+      g.fill();
+    }
+    if (kit) {
+      const fine = tall > 180 ? 4 : tall > 130 ? 3 : 2;
+      this.shadow(cx, r.y + r.h - 6, 8 * fine, 3);
+      this.figure(kit, cx, r.y + r.h - 5, this.calm.matches ? 3 : Math.floor(this.menuClock * 7) % TURN, fine);
+    } else icon(g, 'puck', cx - 39, cy - 39 + (this.calm.matches ? 0 : Math.round(Math.sin(this.menuClock * 2.4) * 4)), '#b87808', '#ffd848', 6);
+    g.restore();
+    const [tx, room] = [x + Math.round(wide * 0.5) + 20, Math.round(wide * 0.5) - 34];
+    const name = kit ? NAMES[kit.name]![3] : 'GOLD PUCK';
+    const lines = kit ? [`THE ${kit.name}`, 'RETRO JERSEY'] : ['FOR WINNING', 'THE CUP ON HARD'];
+    letter(g, name, tx, y + 36, fitting(name, 18, room), { top: '#ffe890', low: '#f8a820', edge: B.ink });
+    lines.forEach((l, i) => drawText(g, l, tx, y + 62 + i * 13, B.white));
+    const where = kit ? ["IT'S WITH YOUR", 'OTHER JERSEYS'] : ["IT'S ON THE", 'MAIN MENU'];
+    if (tall > 110) where.forEach((l, i) => drawText(g, l, tx, y + 96 + i * 13, B.pale));
+    // What is still to be won.
+    if (kit && !o.goldWon && tall > 150) ['WIN ON HARD FOR', 'THE GOLD PUCK'].forEach((l, i) => drawText(g, l, tx, y + tall - 36 + i * 13, B.gold));
+    if (o.menu) this.drawMenu(o.menu, y + tall + 14, 0, x + 6, wide - 26);
   }
 
   private drawFinal(m: Match, o: Overlay): void {
@@ -3426,14 +3694,14 @@ const CAPTIONS: Partial<Record<Kind, string>> = {
   goal: 'TOP SHELF', hit: 'KEEP YOUR HEAD UP', save: 'STOOD ON HIS HEAD', fight: 'FIVE FOR FIGHTING', rush: 'ROOM TO SKATE', teams: 'PICK A SIDE', jerseys: '18 JERSEYS',
   pond: 'BRING A SHOVEL', shootout: 'JUST YOU AND HIM', backyard: 'DAD BUILT THIS ONE', cup: 'WIN THE CUP',
 };
-/** What each team calls its home, away and alternate sweaters. */
-const NAMES: Record<string, readonly [string, string, string]> = {
-  PRIVATEERS: ['HARBOR BLACK', 'ROAD WHITE', 'TREASURE GOLD'],
-  HOUNDS: ['LAKEFRONT RED', 'ROAD WHITE', 'MIDNIGHT'],
-  MOTORS: ['FOUNDRY RED', 'ROAD WHITE', 'BARE STEEL'],
-  OWLS: ['FORUM RED', 'ROAD WHITE', 'WINTER SKY'],
-  PIGEONS: ['UPTOWN BLUE', 'ROAD WHITE', 'OLD COPPER'],
-  BEAVERS: ['SKYLINE BLUE', 'ROAD WHITE', 'DEEP WOODS'],
+/** What each team calls its home, away, alternate and old sweaters. */
+const NAMES: Record<string, readonly [string, string, string, string]> = {
+  PRIVATEERS: ['HARBOR BLACK', 'ROAD WHITE', 'TREASURE GOLD', 'ROPE AND TAR'],
+  HOUNDS: ['LAKEFRONT RED', 'ROAD WHITE', 'MIDNIGHT', 'BARBER SHOP'],
+  MOTORS: ['FOUNDRY RED', 'ROAD WHITE', 'BARE STEEL', 'MODEL ONE'],
+  OWLS: ['FORUM RED', 'ROAD WHITE', 'WINTER SKY', "AUNTIE'S KNIT"],
+  PIGEONS: ['UPTOWN BLUE', 'ROAD WHITE', 'OLD COPPER', 'ROOFTOP GREY'],
+  BEAVERS: ['SKYLINE BLUE', 'ROAD WHITE', 'DEEP WOODS', 'LUMBERJACK'],
 };
 
 /** Size of the corner picture, in dots. */

@@ -72,41 +72,55 @@ export const kitOf = (id: TeamId): Kit => TEAMS[id];
 export const plate = (kit: Kit): string => kit.plate ?? kit.jersey;
 
 export const WEARS = ['home', 'away', 'alternate'] as const;
-export type Wear = (typeof WEARS)[number];
+/** The ones everybody has, and one that has to be earned. */
+export const ALL_WEARS = [...WEARS, 'retro'] as const;
+export type Wear = (typeof ALL_WEARS)[number];
 type Uniform = Pick<Kit, 'jersey' | 'trim' | 'third' | 'cut' | 'pants' | 'helmet' | 'gloves' | 'ink'>;
 
 const WHITE = '#f4f4f8';
-/** The other two sweaters of each team. The usual one is worn at home. */
+/** The other sweaters of each team. The usual one is worn at home. The old one is from the attic. */
 const UNIFORMS: Record<TeamId, Record<Exclude<Wear, 'home'>, Uniform>> = {
   privateers: {
     away: { jersey: WHITE, trim: '#f8b818', third: '#24242c', cut: 'yoke', pants: '#101014', helmet: WHITE, gloves: '#24242c' },
     // Treasure gold, with old leather.
     alternate: { jersey: '#eca820', trim: '#4c2c18', third: '#f4e8c8', cut: 'barber', pants: '#4c2c18', helmet: '#4c2c18', gloves: '#4c2c18', ink: ['#4c2c18', '#f4e8c8'] },
+    // What the dockers played in: rope, tar and tobacco.
+    retro: { jersey: '#6c4426', trim: '#f0c860', third: '#201814', cut: 'hoops', pants: '#c8a468', helmet: '#6c4426', gloves: '#c8a468', ink: ['#f8ecc8', '#201814'] },
   },
   hounds: {
     away: { jersey: WHITE, trim: '#b80c20', third: '#101014', cut: 'shoulders', pants: '#101014', helmet: WHITE, gloves: '#b80c20' },
     // Out at midnight.
     alternate: { jersey: '#1c1c24', trim: '#c01024', third: '#e8dcb8', cut: 'chevron', pants: '#101014', helmet: '#1c1c24', gloves: '#c01024', ink: ['#e8dcb8', '#c01024'] },
+    // Striped like the pole outside a barber's.
+    retro: { jersey: '#e4cc98', trim: '#a01020', third: '#101014', cut: 'barber', pants: '#6c4426', helmet: '#a01020', gloves: '#8c5c34', ink: ['#101014', '#f4e8c8'] },
   },
   motors: {
     away: { jersey: WHITE, trim: '#e01828', third: '#20222c', cut: 'racing', pants: '#c01020', helmet: WHITE, gloves: '#e01828' },
     // Bare steel, before the paint goes on.
     alternate: { jersey: '#8c98a8', trim: '#20222c', third: '#e01828', cut: 'racing', pants: '#20222c', helmet: '#20222c', gloves: '#e01828', ink: ['#f4f4f0', '#20222c'] },
+    // The first one off the line.
+    retro: { jersey: '#e6d09a', trim: '#30343c', third: '#b01824', cut: 'hoops', pants: '#30343c', helmet: '#e6d09a', gloves: '#8c5c34', ink: ['#b01824', '#f0e4c4'] },
   },
   owls: {
     away: { jersey: WHITE, trim: '#d01830', third: '#2848b8', cut: 'plain', pants: '#182c80', helmet: WHITE, gloves: '#d01830', ink: ['#182c80', WHITE] },
     // A clear winter sky.
     alternate: { jersey: '#84b4e8', trim: '#d01830', third: '#f4f4f0', cut: 'barber', pants: '#182c80', helmet: '#84b4e8', gloves: '#d01830' },
+    // Knitted by somebody's aunt, in stripes.
+    retro: { jersey: '#24347c', trim: '#c82030', third: '#f0e8d0', cut: 'barber', pants: '#e8dcb8', helmet: '#24347c', gloves: '#8c5c34', ink: ['#f0e8d0', '#24347c'] },
   },
   pigeons: {
     away: { jersey: WHITE, trim: '#1c4cc8', third: '#e02838', cut: 'sash', pants: '#1c4cc8', helmet: WHITE, gloves: '#1c4cc8', ink: ['#1c4cc8', WHITE] },
     // The green of an old copper statue.
     alternate: { jersey: '#349880', trim: '#142850', third: '#e8a060', cut: 'sash', pants: '#142850', helmet: '#142850', gloves: '#142850', ink: ['#f4f4f0', '#142850'] },
+    // Rooftops and rain.
+    retro: { jersey: '#7c848c', trim: '#c02838', third: '#f0e8d0', cut: 'chevron', pants: '#4c3828', helmet: '#7c848c', gloves: '#8c5c34', ink: ['#f0e8d0', '#30343c'] },
   },
   beavers: {
     away: { jersey: WHITE, trim: '#14389c', third: '#90b0e0', cut: 'hoops', pants: '#14389c', helmet: WHITE, gloves: '#14389c' },
     // Deep woods and cut timber.
     alternate: { jersey: '#1c5c34', trim: '#ecdcb4', third: '#7c4c28', cut: 'chevron', pants: '#54341c', helmet: '#1c5c34', gloves: '#7c4c28' },
+    // A lumberjack's shirt.
+    retro: { jersey: '#a82c28', trim: '#1c1c20', third: '#f0e4c8', cut: 'hoops', pants: '#4c3420', helmet: '#1c1c20', gloves: '#8c5c34', ink: ['#f0e4c8', '#1c1c20'] },
   },
 };
 

@@ -1,3 +1,5 @@
+import type { Place } from '../data/places';
+
 /** What a player is asking for this step. The same for keys, touch and AI. */
 export interface Input {
   /** Direction, each from -1 to 1. Up the screen is -1 on y. */
@@ -133,7 +135,16 @@ export type EventType =
   | 'fumble'
   | 'slam'
   | 'pulled'
-  | 'horn';
+  | 'horn'
+  | 'hot'
+  | 'golden'
+  | 'crack'
+  | 'dog'
+  | 'squall'
+  | 'splat'
+  | 'glass'
+  | 'swept'
+  | 'honk';
 
 /** Something worth a sound or an effect. The simulation never reads these. */
 export interface GameEvent {
@@ -150,6 +161,37 @@ export interface GameEvent {
   /** A hit that somebody had been waiting to give back. */
   payback?: boolean;
 }
+
+/** The dog from the backyard. Coordinates outside the boards are where it waits. */
+export interface Dog {
+  x: number;
+  y: number;
+  vx: number;
+  vy: number;
+  facing: number;
+  way: 'home' | 'chase' | 'carry' | 'leave';
+  /** Seconds until it next runs out, and spent on what it is doing now. */
+  wait: number;
+  time: number;
+  /** Where it is running to with the puck. */
+  tx: number;
+  ty: number;
+}
+
+/** An octopus somebody has thrown. They are used again, so there are always as many. */
+export interface Octopus {
+  on: boolean;
+  x: number;
+  y: number;
+  z: number;
+  vx: number;
+  vy: number;
+  turn: number;
+  /** Seconds until it can trip somebody again. */
+  rest: number;
+}
+
+export interface Crack { x: number; y: number; size: number; turn: number }
 
 export interface World {
   time: number;
@@ -173,7 +215,31 @@ export interface World {
     by: number; assists: number[];
     /** One the goalie should have had, or one into an empty net. */
     soft: boolean; empty: boolean;
+    /** What it counted for, and whether it set the scorer on fire. */
+    worth: number; lit: boolean;
   };
+  /** Goals scored, whatever they counted for. */
+  goals: [number, number];
+  /** Whether players can catch fire. Not in practice or a shootout. */
+  arcade: boolean;
+  /** Who is on fire, or -1, who scored last, and how many times running. */
+  hot: number;
+  streak: { by: number; count: number };
+  /** Set while the next goal counts double. */
+  golden: boolean;
+  /** Which place's surprises to expect, if any. */
+  quirk: Place | null;
+  cracks: Crack[];
+  /** The crack the puck is going over, or -1, so it only hops once. */
+  over: number;
+  dog: Dog;
+  /** Seconds until the next squall and left of this one, how thick it is from 0 to 1, and which way it blows. */
+  squall: { wait: number; left: number; thick: number; way: number };
+  octopi: Octopus[];
+  thrown: number;
+  /** Where the glass has been broken, and who is on their way into it. */
+  panes: { x: number; y: number }[];
+  flying: { who: number; time: number } | null;
   /** Goals by each skater. */
   tally: number[];
   skaters: Skater[];
