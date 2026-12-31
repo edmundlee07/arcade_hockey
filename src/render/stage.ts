@@ -366,7 +366,11 @@ void main() {
   vColor = aColor;
   vKind = vec2(aShape.w, aShape.x);
   vec3 v;
-  if (aShape.w < 0.5 || (aShape.w > 3.5 && aShape.w < 4.5)) v = see(aAt) + vec3(aCorner * aShape.xy, 0.0);
+  if (aShape.w < 0.5 || (aShape.w > 3.5 && aShape.w < 4.5)) {
+    v = see(aAt);
+    // Loose bits that drift right up to the camera don't fill the picture.
+    v.xy += aCorner * (aShape.w < 0.5 ? min(aShape.xy, vec2(max(v.z, 0.0) * uSpread.y * 0.05)) : aShape.xy);
+  }
   else {
     vec2 c = aCorner * aShape.xy;
     float s = sin(aShape.z), k = cos(aShape.z);
