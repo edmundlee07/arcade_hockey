@@ -2,7 +2,7 @@ import { makeCanvas } from './text';
 
 /**
  * The name of the game, drawn rather than typed: slanted sweater lettering
- * with a stick laid under it and the puck already gone.
+ * with a stick behind it, blade flat on the ice, and a puck off the toe.
  *
  * Letters are outlines, 12 units tall. An outline inside another is a hole.
  */
@@ -20,8 +20,6 @@ const LETTERS: Record<string, { wide: number; lines: readonly (readonly number[]
 /** How far the tops of letters lean ahead of their feet. */
 const LEAN = 0.24;
 const GAP = 1.15;
-/** Room in front of the big word for the blade and the puck. */
-const AHEAD = 8;
 
 const INK = 1;
 const RED = 2;
@@ -102,6 +100,11 @@ class Sheet {
 const done = new Map<string, HTMLCanvasElement>();
 const span = (word: string): number => [...word].reduce((sum, c) => sum + LETTERS[c]!.wide + GAP, -GAP);
 
+/** Where the heel of the stick is, and how high the butt end reaches above it. */
+interface Stick { x: number; up: number }
+/** A shaft meets its blade at about 135 degrees, so it rises as fast as it goes along. */
+const LIE = 1;
+
 interface Row { text: string; x: number; y: number; size: number; tag: number }
 const [WHITE, GOLD, WOOD, TAPE, PUCK] = [100, 101, 102, 103, 104];
 
@@ -116,8 +119,8 @@ export function wordmark(tall: number, one = false): HTMLCanvasElement {
   if (!canvas) {
     const next = span('ARCADE') + 5;
     canvas = one
-      ? compose([{ text: 'ARCADE', x: 0, y: 0, size: 1, tag: WHITE }, { text: 'HOCKEY', x: next, y: 0, size: 1, tag: GOLD }], tall, 0)
-      : compose([{ text: 'ARCADE', x: 0.4, y: 0, size: 0.7, tag: WHITE }, { text: 'HOCKEY', x: 0, y: 9.8, size: 1, tag: GOLD }], tall, span('HOCKEY') - 5);
+      ? compose([{ text: 'ARCADE', x: 0, y: 0, size: 1, tag: WHITE }, { text: 'HOCKEY', x: next, y: 0, size: 1, tag: GOLD }], tall, null)
+      : compose([{ text: 'ARCADE', x: 0.4, y: 0, size: 0.7, tag: WHITE }, { text: 'HOCKEY', x: 0, y: 9.8, size: 1, tag: GOLD }], tall, { x: 26, up: 34.5 });
     done.set(key, canvas);
   }
   return canvas;
@@ -125,10 +128,10 @@ export function wordmark(tall: number, one = false): HTMLCanvasElement {
 
 /** Just the initials, for the app's icon. */
 export const initials = (tall: number): HTMLCanvasElement =>
-  compose([{ text: 'A', x: 0, y: 0, size: 1, tag: WHITE }, { text: 'H', x: span('A') + GAP, y: 0, size: 1, tag: GOLD }], tall, span('AH') - 3);
+  compose([{ text: 'A', x: 0, y: 0, size: 1, tag: WHITE }, { text: 'H', x: span('A') + GAP, y: 0, size: 1, tag: GOLD }], tall, { x: 7.5, up: 20.5 });
 
-/** Lays out rows of letters, with a stick this long underneath if there is one. */
-function compose(rows: readonly Row[], tall: number, stick: number): HTMLCanvasElement {
+/** Lays out rows of letters, over a stick if there is one. */
+function compose(rows: readonly Row[], tall: number, stick: Stick | null): HTMLCanvasElement {
   const unit = tall / 12;
   const line = Math.max(1, Math.round(tall / 16));
   const rim = stick ? Math.max(1, Math.round(tall / 15)) : 0;
@@ -136,13 +139,27 @@ function compose(rows: readonly Row[], tall: number, stick: number): HTMLCanvasE
   const pad = line * 2 + rim + 2;
   const base = Math.max(...rows.map((r) => r.y + 12 * r.size));
   const wide = Math.max(...rows.map((r) => r.x + span(r.text) * r.size));
-  const ahead = stick ? AHEAD : 0;
-  const sheet = new Sheet(Math.ceil((wide + base * LEAN + ahead) * unit + pad * 2 + deep), Math.ceil((base + (stick ? 6.6 : 0)) * unit + pad * 2 + deep));
+  // The blade sits just below the letters. The butt end can stick out above them, and the toe in front.
+  const ice = base + 6.4;
+  const over = stick ? Math.max(0, stick.up - ice) : 0;
+  const ahead = stick ? Math.max(0, 19 - stick.x) : 0;
+  const right = Math.max(wide + base * LEAN, stick ? stick.x + stick.up * LIE + 1 : 0);
+  const sheet = new Sheet(Math.ceil((right + ahead) * unit + pad * 2 + deep), Math.ceil(((stick ? ice : base) + over) * unit + pad * 2 + deep));
+  if (stick) {
+    const at = (...p: number[]) => [p.map((v, i) => pad + (i % 2 ? over + ice - v : ahead + stick.x + v) * unit)];
+    // Along the shaft, `n` up from the ice, on both its edges.
+    const shaft = (from: number, to: number, color: number) => sheet.fill(at(from * LIE - 1.5, from, to * LIE - 1.5, to, to * LIE + 1.5, to - 0.4, from * LIE + 1.5, from - 0.4), color);
+    shaft(1.6, stick.up, WOOD);
+    shaft(stick.up - 4.6, stick.up, TAPE);
+    // Heel, flat bottom, rounded toe, and a top edge that dips a little.
+    sheet.fill(at(1.6, 0.7, 0.6, 0, -9.4, 0, -11.6, 0.7, -12.4, 2, -12, 3.4, -10.6, 3.9, -6, 3.5, -1.4, 3.7, 0.6, 5, 3.4, 2.9), TAPE);
+    sheet.fill(at(-18.6, 0, -14, 0, -14, 2.3, -18.6, 2.3), PUCK);
+  }
 
   // Where a point of the drawing lands, slanted.
   const outline = (points: readonly number[], x: number, y: number, size: number): number[] => points.map((v, i) => {
     const down = y + (i % 2 ? v : points[i + 1]!) * size;
-    return pad + (i % 2 ? down : x + v * size + (base - down) * LEAN + ahead) * unit;
+    return pad + (i % 2 ? down + over : x + v * size + (base - down) * LEAN + ahead) * unit;
   });
   for (const { text, x, y, size, tag } of rows) {
     let at = x;
@@ -151,13 +168,21 @@ function compose(rows: readonly Row[], tall: number, stick: number): HTMLCanvasE
       at += (LETTERS[c]!.wide + GAP) * size;
     }
   }
+  // A line around the letters where the stick goes behind them.
   if (stick) {
-    // Butt end out past the last letter, blade down on the ice at the front.
-    const at = (...p: number[]) => [outline(p, 0, base, 1)];
-    sheet.fill(at(stick, 1.7, stick, 3.2, 6.5, 4.6, 6.5, 2.9), WOOD);
-    sheet.fill(at(stick + 0.6, 1.4, stick + 0.6, 3.4, stick - 4.6, 3.5, stick - 4.6, 1.6), TAPE);
-    sheet.fill(at(8.6, 2.8, 8.2, 4.6, 5.8, 6.2, 0.6, 6.4, -1.4, 5.4, -2.2, 3.4, -1.2, 2.6, 0.6, 3.5, 4.4, 3.5, 6.6, 2.8), TAPE);
-    sheet.fill(at(-8.6, 4.4, -4.6, 4.4, -4.6, 6.4, -8.6, 6.4), PUCK);
+    const behind = sheet.dots.slice();
+    const { w, h } = sheet;
+    behind.forEach((tag, i) => {
+      if (tag !== WOOD && tag !== TAPE) return;
+      const [x, y] = [i % w, Math.floor(i / w)];
+      for (let j = -line; j <= line; j++) {
+        for (let k = -line; k <= line; k++) {
+          if (x + k < 0 || x + k >= w || y + j < 0 || y + j >= h) continue;
+          const near = behind[(y + j) * w + x + k];
+          if (near === WHITE || near === GOLD) sheet.dots[i] = 0;
+        }
+      }
+    });
   }
 
   // Colour the letters: light at the top, a hard line across, then light again.
@@ -170,7 +195,7 @@ function compose(rows: readonly Row[], tall: number, stick: number): HTMLCanvasE
       const mix = (x + y) % 2 ? 0.035 : -0.035;
       if (tag === WHITE || tag === GOLD) {
         const row = rows.find((r) => r.tag === tag)!;
-        const part = ((y + 0.5 - pad) / unit - row.y) / (12 * row.size) + mix;
+        const part = ((y + 0.5 - pad) / unit - over - row.y) / (12 * row.size) + mix;
         const band = part < 0.3 ? 0 : part < 0.54 ? 1 : part < 0.6 ? 2 : part < 0.8 ? 0 : 1;
         const lit = y > 0 && !letters[(y - 1) * w + x];
         dots[y * w + x] = lit ? PAPER : (tag === WHITE ? 5 : 8) + band;
