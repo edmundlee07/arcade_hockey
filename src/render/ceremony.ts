@@ -30,7 +30,7 @@ export const LIFTED = 2.35;
 const REACHED = 1.35;
 const TAKEN = 1.75;
 /** How high it stands on its table, is held in front, and is held up. */
-const [TABLE, LOW, HIGH] = [17.5, 23, 46.5];
+const [TABLE, LOW, HIGH] = [17.5, 24, 48.8];
 const FRONT = Math.PI / 2;
 
 const ease = (t: number): number => {

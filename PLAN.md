@@ -85,9 +85,9 @@ face-off instead.
   only if it goes in or the goalie has to stop it.
 - **Sticks and hands:** some players shoot left and some right, and carry the
   puck on that side. A stick is one rigid piece: a pose places the stick, and
-  the hands go where they grip it (`src/render/body.ts`).
+  the hands go where they grip it (`src/render/player.ts`).
 - **Stances from real players:** posed against photos of NHL games. Knees bent
-  and back tipped about 45 degrees, hands wide apart on the stick, strides that
+  and flat back tipped 35 to 50 degrees, hands wide apart on the stick, strides that
   push out to the side, a nearly flat back for face-offs, and one hand on the
   stick when sprinting without the puck. Tests keep the back at a real angle
   and stop arms and legs from stretching.
@@ -159,7 +159,7 @@ suggestions and easy to change.
 | New York Pigeons | 4 | 4 | 2 | 2 | Counter-attack |
 | Toronto Beavers | 3 | 3 | 3 | 3 | Balanced |
 
-Players are built like real ones in their gear: a little over six heads tall, with sloping
+Everybody on the ice is one player model (`src/render/player.ts`) with the bones of a real one, half of the height in the legs. Players are a little over six heads tall, with sloping
 shoulders, a loose sweater, thick shin pads and narrow ankles, and a clear visor over a face
 with its eyes halfway down. On the team and jersey cards they are drawn up to twice as big
 where the screen has room. Both screens have the same two cards side by side, and the

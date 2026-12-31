@@ -224,27 +224,32 @@ function within(f: Frame, q: P3): P3 {
 const wardrobes = new Map<string, ImageData>();
 
 /** Each pose is only built once. */
-const molds = new Map<number, { balls: Float32Array; chest: Frame; head: Frame }>();
+interface Cast { balls: Float32Array; chest: Frame; head: Frame }
+const molds = new Map<number, Cast>();
 
-function moldOf(pose: number): { balls: Float32Array; chest: Frame; head: Frame } {
+/** Any figure at all, with the hidden parts taken out. */
+export function castOf(draw: (s: Mold) => void): Cast {
+  const mold = new Mold();
+  mold.fine = true;
+  mold.step = 0.3;
+  draw(mold);
+  return { balls: new Float32Array(withoutHidden(mold.balls)), chest: mold.chest, head: mold.head };
+}
+
+function moldOf(pose: number): Cast {
   let made = molds.get(pose);
-  if (!made) {
-    const mold = new Mold();
-    mold.fine = true;
-    mold.step = 0.3;
-    drawSkater(mold, pose);
-    molds.set(pose, (made = { balls: new Float32Array(withoutHidden(mold.balls)), chest: mold.chest, head: mold.head }));
-  }
+  if (!made) molds.set(pose, (made = castOf((s) => drawSkater(s, pose))));
   return made;
 }
 
 /** A skater on a team card, drawn without the graphics card. `fine` is how many dots there are to each rink unit. */
-export function portrait(kit: Kit, pose: number, angle: number, fine = 2): HTMLCanvasElement {
+export const portrait = (kit: Kit, pose: number, angle: number, fine = 2): HTMLCanvasElement => picture(kit, moldOf(pose), angle, fine);
+
+export function picture(kit: Kit, { balls, chest, head }: Cast, angle: number, fine: number): HTMLCanvasElement {
   const key = kit.name + kit.jersey;
   let wardrobe = wardrobes.get(key);
   if (!wardrobe) wardrobes.set(key, (wardrobe = paintOutfits([kit, kit]).getContext('2d')!.getImageData(0, 0, ATLAS, CELL * 3)));
   const { data: cloth } = wardrobe;
-  const { balls, chest, head } = moldOf(pose);
   const side = cardSize(fine);
   const foot = cardFoot(fine);
   const mat = new Uint8Array(side * side);

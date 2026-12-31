@@ -10,7 +10,8 @@ import { textWidth } from '../src/render/text';
 import { layoutFor } from '../src/render/layout';
 import { describe, expect, it } from 'vitest';
 import { withoutHidden } from '../src/render/hidden';
-import { BLADE, drawSkater, Gait, joint, LIE, M, Mold, Pose, SHAFT, SHIN, stickAt, THIGH } from '../src/render/body';
+import { BLADE, drawSkater, Gait, joint, LIE, M, Mold, Pose, SHAFT, SHIN, SKATER, stickAt, THIGH } from '../src/render/body';
+import { SHORTS, SLEEVE } from '../src/render/player';
 import type { P3 } from '../src/render/body';
 import { GOAL_PAUSE, MATCH, NET, PUCK, RINK, STEP } from '../src/data/tuning';
 import { CENTER_X, CENTER_Y, crossesGoal, goalLineY } from '../src/sim/rink';
@@ -573,8 +574,8 @@ describe('skating stance', () => {
     class Ruler extends Mold {
       override limb(a: P3, b: P3, ra: number, rb: number, m: M, ...bands: [number, number, M][]): void {
         const long = Math.hypot(a[0] - b[0], a[1] - b[1], a[2] - b[2]);
-        if (m === M.Jersey && ra === 2.8 && rb === 2.35) arm = Math.max(arm, long);
-        if (m === M.Pants && ra === 3.7) thigh = Math.max(thigh, long / 0.74);
+        if (m === M.Jersey && ra === SLEEVE[0] && rb === SLEEVE[1]) arm = Math.max(arm, long);
+        if (m === M.Pants && ra === SHORTS[0]) thigh = Math.max(thigh, long / 0.72);
         super.limb(a, b, ra, rb, m, ...bands);
       }
     }
@@ -583,12 +584,26 @@ describe('skating stance', () => {
     return { arm, thigh, lean: (Math.atan2(mold.chest.up[0], mold.chest.up[1]) * 180) / Math.PI };
   };
 
-  it('tips the back about 45 degrees standing, and a little more in a stride', () => {
-    expect(measure(Pose.Glide).lean).toBeGreaterThan(40);
-    expect(measure(Pose.Glide).lean).toBeLessThan(50);
+  it('keeps the back flat and never bends it much past 45 degrees', () => {
+    expect(measure(Pose.Glide).lean).toBeGreaterThan(28);
+    expect(measure(Pose.Glide).lean).toBeLessThan(40);
     for (let i = 0; i < 12; i++) {
-      expect(measure(i / 2).lean).toBeGreaterThan(48);
-      expect(measure(i / 2).lean).toBeLessThan(60);
+      expect(measure(i / 2).lean).toBeGreaterThan(35);
+      expect(measure(i / 2).lean).toBeLessThan(46);
+    }
+    // Even for a face-off, where it is the knees that get them low.
+    expect(measure(Pose.Draw).lean).toBeGreaterThan(44);
+    expect(measure(Pose.Draw).lean).toBeLessThan(55);
+  });
+
+  it('keeps the chin near the collar in every pose, with no long neck', () => {
+    const upright = Object.values(Pose).filter((p) => p >= Pose.Glide && ![Pose.Tumble, Pose.Flat].includes(p as 12));
+    for (const [pose, gait] of [...upright.map((p) => [p, Gait.Both]), ...Object.values(Gait).flatMap((g) => [0, 2, 4].map((p) => [p, g]))] as [number, number][]) {
+      const mold = new Mold();
+      drawSkater(mold, pose, gait);
+      const [a, b] = [mold.chest.at, mold.head.at];
+      // From the shoulders to the middle of the head: under one head.
+      expect(Math.hypot(a[0] - b[0], a[1] - b[1], a[2] - b[2])).toBeLessThan(5.9);
     }
   });
 
@@ -607,6 +622,8 @@ describe('skating stance', () => {
     };
     const tall = Math.max(...parts.filter((p) => p[4] === M.Helmet).map((p) => p[2] + p[3]));
     const head = span(2, M.Face, M.Helmet);
+    // Legs make up half of anybody.
+    expect((THIGH + SHIN + 5) / tall).toBeGreaterThan(0.5);
     // Six to seven heads tall, shoulders over two heads wide, and a face longer than it is broad.
     expect(tall / head).toBeGreaterThan(6);
     expect(tall / head).toBeLessThan(7);
@@ -619,7 +636,8 @@ describe('skating stance', () => {
     const upright = Object.values(Pose).filter((p) => p >= Pose.Glide && ![Pose.Tumble, Pose.Flat, Pose.Kneel, Pose.Fist].includes(p as 12));
     const all = [...upright.map((p) => measure(p)), ...Object.values(Gait).flatMap((gait) => Array.from({ length: 12 }, (_, i) => measure(i / 2, gait)))];
     for (const { arm, thigh } of all) {
-      expect(arm).toBeLessThan(8.05);
+      expect(arm).toBeGreaterThan(SKATER.upper * 0.99);
+      expect(arm).toBeLessThan(SKATER.upper * 1.01);
       expect(thigh).toBeLessThan(THIGH * 1.02);
     }
   });
