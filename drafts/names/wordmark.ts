@@ -26,9 +26,12 @@ const LIE = 1;
 interface Row { text: string; x: number; y: number; size: number; tag: number }
 const [WHITE, GOLD, WOOD, TAPE, PUCK, GLASS, BASE, RAY] = [100, 101, 102, 103, 104, 105, 106, 107];
 
-interface Name { rows: readonly Row[]; stick: Stick; light?: { x: number; y: number } }
+interface Name { rows: readonly Row[]; stick: Stick; light?: Spot; lines?: Spot }
+interface Spot { x: number; y: number }
 export const NAMES: Record<string, Name> = {
   light: { rows: [{ text: 'LIGHT THE', x: 0.4, y: 0, size: 0.7, tag: WHITE }, { text: 'LAMP', x: 0, y: 9.8, size: 1, tag: GOLD }], stick: { x: 15.8, up: 34.5 }, light: { x: 47.6, y: 9.8 } },
+  coast: { rows: [{ text: 'COAST TO', x: 0.4, y: 0, size: 0.8, tag: WHITE }, { text: 'COAST', x: 0, y: 11, size: 1, tag: GOLD }], stick: { x: 25.4, up: 36 }, light: { x: 57.2, y: 11 } },
+  rush: { rows: [{ text: 'COAST TO', x: 0.4, y: 0, size: 0.8, tag: WHITE }, { text: 'COAST', x: 0, y: 11, size: 1, tag: GOLD }], stick: { x: 25.4, up: 36 }, lines: { x: 57, y: 11 } },
   sin: { rows: [{ text: 'SIN', x: 1, y: 0, size: 1, tag: WHITE }, { text: 'BIN', x: 0, y: 13.4, size: 1, tag: GOLD }], stick: { x: 9.5, up: 36 } },
 };
 
@@ -37,19 +40,19 @@ export function draft(id: string, tall: number): HTMLCanvasElement {
   tall = Math.round(tall);
   const key = `${tall}${id}`;
   let canvas = done.get(key);
-  if (!canvas) done.set(key, canvas = compose(NAMES[id]!.rows, tall, NAMES[id]!.stick, NAMES[id]!.light));
+  if (!canvas) done.set(key, canvas = compose(NAMES[id]!.rows, tall, NAMES[id]!.stick, NAMES[id]!.light, NAMES[id]!.lines));
   return canvas;
 }
 
 /** Lays out rows of letters, over a stick if there is one. */
-function compose(rows: readonly Row[], tall: number, stick: Stick | null, light?: { x: number; y: number }): HTMLCanvasElement {
+function compose(rows: readonly Row[], tall: number, stick: Stick | null, light?: Spot, lines?: Spot): HTMLCanvasElement {
   const unit = tall / 12;
   const line = Math.max(1, Math.round(tall / 16));
   const rim = stick ? Math.max(1, Math.round(tall / 15)) : 0;
   const deep = stick ? Math.max(2, Math.round(tall / 9)) : line;
   const pad = line * 2 + rim + 2;
   const base = Math.max(...rows.map((r) => r.y + 12 * r.size));
-  const wide = Math.max(light ? light.x + 16 : 0, ...rows.map((r) => r.x + span(r.text) * r.size));
+  const wide = Math.max(light ? light.x + 16 : lines ? lines.x + 17 : 0, ...rows.map((r) => r.x + span(r.text) * r.size));
   // The blade sits just below the letters. The butt end can stick out above them, and the toe in front.
   const ice = base + 6.4;
   const over = stick ? Math.max(0, stick.up - ice) : 0;
@@ -79,6 +82,13 @@ function compose(rows: readonly Row[], tall: number, stick: Stick | null, light?
       if (letter) sheet.fill(letter.lines.map((l) => outline(l, at, y, size)), tag);
       at += ((letter?.wide ?? 4) + GAP) * size;
     }
+  }
+  if (lines) {
+    // Streaks behind a skater going the way the blade points.
+    const put = (...p: number[]) => sheet.fill([outline(p, lines.x, lines.y, 1)], RAY);
+    put(0, 1, 15.5, 2, 0, 3.4);
+    put(0, 5, 10.5, 5.9, 0, 7.3);
+    put(0, 8.9, 13.5, 9.9, 0, 11.3);
   }
   if (light) {
     const put = (tag: number, ...p: number[]) => sheet.fill([outline(p, light.x, light.y, 1)], tag);
@@ -112,9 +122,10 @@ function compose(rows: readonly Row[], tall: number, stick: Stick | null, light?
     for (let x = 0; x < w; x++) {
       const tag = dots[y * w + x]!;
       if (tag < 100) continue;
-      if (tag >= GLASS && light) {
-        const down = (y + 0.5 - pad) / unit - over - light.y;
-        const along = (x + 0.5 - pad) / unit - ahead - light.x - (base - light.y - down) * LEAN;
+      const spot = light ?? lines;
+      if (tag >= GLASS && spot) {
+        const down = (y + 0.5 - pad) / unit - over - spot.y;
+        const along = (x + 0.5 - pad) / unit - ahead - spot.x - (base - spot.y - down) * LEAN;
         const odd = (x + y) % 2 ? 0.25 : -0.25;
         if (tag === RAY) dots[y * w + x] = down < 5 + odd * 3 ? 8 : 9;
         else if (tag === BASE) dots[y * w + x] = down < 10 ? 19 : down < 11.2 ? 5 : 20;
