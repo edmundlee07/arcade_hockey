@@ -1,144 +1,230 @@
-import { GAP, LEAN, LETTERS, Sheet, span } from './lettering';
+import { LETTERS, span } from './lettering';
 import { makeCanvas } from './text';
 
 /**
- * The name of the game, drawn rather than typed: slanted sweater lettering
- * with a stick behind it, blade flat on the ice, and a puck off the toe.
+ * The name of the game, drawn rather than typed: chrome letters on two bars from
+ * a broadcast, with a puck on its way across. Everything is laid out in units
+ * and drawn in whole dots, so it is sharp at any size.
  */
-const INK = 1;
-const RED = 2;
-const DARK = 3;
-const PAPER = 4;
-const COLORS = ['', '#0b0d1c', '#c81c34', '#6c0c24', '#ffffff', '#f8fcff', '#c4d8f4', '#8cacdc', '#ffe070', '#f8b020', '#d87010', '#e0a860', '#a86c30', '#f4f0e4', '#30343c'];
+const [INK, NAVY, SIDE, RED, GOLD, WHITE] = ['#0b0d1c', '#141c58', '#080c24', '#e02840', '#f8b020', '#ffffff'];
+const LEAN = 0.3;
+
+type Mask = Uint8Array;
+/** One colour, or bands of them: each lasts to that part of the way down, and `tall` is counted from `y`. */
+type Paint = string | { y: number; tall: number; bands: readonly (readonly [number, string])[] };
+const GILT = [[0.3, '#ffe070'], [0.54, '#f8b020'], [0.6, '#d87010'], [0.8, '#ffe070'], [1, '#f8b020']] as const;
+/** Sky above, a hard horizon, and the ground it reflects. */
+const CHROME = [[0.12, '#e8f8ff'], [0.24, '#a8dcff'], [0.36, '#58a8f8'], [0.47, '#2c5cd0'], [0.52, '#f8fcff'], [0.57, '#3c1c10'], [0.68, '#a04c14'], [0.8, '#f09028'], [0.92, '#ffd858'], [1, '#fff4b0']] as const;
+/** The same for letters too small to hold so many. */
+const FOIL = [[0.2, '#f4fcff'], [0.36, '#a8dcff'], [0.5, '#58a8f8'], [0.6, '#a04c14'], [0.8, '#f8a830'], [1, '#ffe890']] as const;
+const BLUES = [[0.45, '#28389c'], [0.92, NAVY], [1, '#0c1240']] as const;
+
+const rgb = (hex: string): readonly [number, number, number] => [1, 3, 5].map((i) => parseInt(hex.slice(i, i + 2), 16)) as [number, number, number];
+
+/** A sheet of dots, `k` of them to a unit. */
+class Art {
+  readonly w: number;
+  readonly h: number;
+  private readonly dots: Uint8ClampedArray<ArrayBuffer>;
+  constructor(wide: number, tall: number, readonly k: number) {
+    this.w = Math.ceil(wide * k);
+    this.h = Math.ceil(tall * k);
+    this.dots = new Uint8ClampedArray(this.w * this.h * 4);
+  }
+  /** How many dots a line this thick takes: at least one. */
+  line(units: number): number {
+    return Math.max(1, Math.round(units * this.k));
+  }
+  /** Adds outlines, in units, where one inside another is a hole. */
+  fill(lines: readonly (readonly number[])[], m: Mask = new Uint8Array(this.w * this.h)): Mask {
+    const { w, h, k } = this;
+    for (let y = 0; y < h; y++) {
+      const at = (y + 0.5) / k;
+      const cuts: number[] = [];
+      for (const l of lines) {
+        for (let i = 0; i < l.length; i += 2) {
+          const [x0, y0, x1, y1] = [l[i]!, l[i + 1]!, l[(i + 2) % l.length]!, l[(i + 3) % l.length]!];
+          if (y0 > at !== y1 > at) cuts.push((x0 + ((at - y0) / (y1 - y0)) * (x1 - x0)) * k);
+        }
+      }
+      cuts.sort((a, b) => a - b);
+      for (let i = 0; i < cuts.length; i += 2) {
+        for (let x = Math.max(0, Math.ceil(cuts[i]! - 0.5)); x < w && x + 0.5 < cuts[i + 1]!; x++) m[y * w + x] = 1;
+      }
+    }
+    return m;
+  }
+  poly(...points: number[]): Mask {
+    return this.fill([points]);
+  }
+  bar(x: number, y: number, w: number, h: number): Mask {
+    return this.poly(x + h * LEAN, y, x + w + h * LEAN, y, x + w, y + h, x, y + h);
+  }
+  oval(cx: number, cy: number, rx: number, ry: number): Mask {
+    return this.poly(...Array.from({ length: 96 }, (_, i) => (i % 2 ? cy + Math.sin(((i - 1) / 48) * Math.PI) * ry : cx + Math.cos((i / 48) * Math.PI) * rx)));
+  }
+  /** Words with their top left at x, y. */
+  words(text: string, x: number, y: number, tall: number): Mask {
+    const u = tall / 12;
+    const m = this.fill([]);
+    for (const c of text) {
+      const l = LETTERS[c];
+      if (l) this.fill(l.lines.map((line) => line.map((v, i) => (i % 2 ? y + v * u : x + (v + (12 - line[i + 1]!) * LEAN) * u))), m);
+      x += (span(c) + 1.15) * u;
+    }
+    return m;
+  }
+  grow(m: Mask, by: number): Mask {
+    const { w, h } = this;
+    const out = m.slice();
+    for (let y = 0; y < h; y++) {
+      for (let x = 0; x < w; x++) {
+        const at = y * w + x;
+        // Only the edge can reach anything new.
+        if (!m[at] || (x > 0 && x < w - 1 && y > 0 && y < h - 1 && m[at - 1] && m[at + 1] && m[at - w] && m[at + w])) continue;
+        for (let j = Math.max(-by, -y); j <= by && y + j < h; j++) {
+          for (let i = Math.max(-by, -x); i <= by && x + i < w; i++) if (i * i + j * j <= by * by + 1) out[(y + j) * w + x + i] = 1;
+        }
+      }
+    }
+    return out;
+  }
+  /** Gives it a side, going down and to the right. */
+  deep(m: Mask, by: number, across = 1): Mask {
+    const { w, h } = this;
+    const out = m.slice();
+    for (let y = 1; y < h; y++) {
+      for (let x = 0; x < w; x++) {
+        if (m[y * w + x]) continue;
+        for (let i = 1; i <= by && i <= y && i * across <= x; i++) if (m[(y - i) * w + x - i * across]) { out[y * w + x] = 1; break; }
+      }
+    }
+    return out;
+  }
+  put(m: Mask, paint: Paint): this {
+    const plain = typeof paint === 'string' ? rgb(paint) : null;
+    const bands = typeof paint === 'string' ? [] : paint.bands.map(([to, color]) => [to, rgb(color)] as const);
+    for (let y = 0; y < this.h; y++) {
+      for (let x = 0; x < this.w; x++) {
+        const at = y * this.w + x;
+        if (!m[at]) continue;
+        let color = plain;
+        if (!color) {
+          const { y: top, tall } = paint as Exclude<Paint, string>;
+          const part = ((y + 0.5) / this.k - top) / tall + ((x + y) % 2 ? 0.03 : -0.03);
+          color = (bands.find(([to]) => part < to) ?? bands.at(-1)!)[1];
+        }
+        this.dots.set(color, at * 4);
+        this.dots[at * 4 + 3] = 255;
+      }
+    }
+    return this;
+  }
+  /** Puts a line around it, then paints it. */
+  lined(m: Mask, by: number, paint: Paint): this {
+    return this.put(this.grow(m, by), INK).put(m, paint);
+  }
+  /** Letters in metal, with a bright edge along their tops and sides. */
+  metal(m: Mask, y: number, tall: number): this {
+    const { w } = this;
+    const small = tall * this.k < 34;
+    this.lined(m, this.line(3), { y, tall, bands: small ? FOIL : CHROME });
+    if (small) return this.put(m.map((v, i) => (v && !m[i - w] ? 1 : 0)), WHITE);
+    const rim = m.map((v, i) => (v && !(m[i - 1] && m[i + 1] && m[i - w] && m[i + w]) ? 1 : 0));
+    return this.put(rim, '#dcecff').put(m.map((v, i) => (v && !m[i - w] ? 1 : 0)), WHITE);
+  }
+  /** One of the broadcast's bars, with a coloured tab. */
+  plate(x: number, y: number, w: number, h: number, tab: string): this {
+    const m = this.bar(x, y, w, h);
+    const side = this.deep(m, this.line(6));
+    return this.put(this.grow(side, this.line(2)), INK).put(side, SIDE).put(m, { y, tall: h, bands: BLUES })
+      .put(this.bar(x, y, h * 0.2, h), tab).put(this.bar(x + h * 0.245, y, Math.max(h * 0.045, 1 / this.k), h), WHITE).put(this.bar(x + w - h * 0.075, y, Math.max(h * 0.045, 1 / this.k), h), tab);
+  }
+  burst(cx: number, cy: number, rx: number, ry: number, tall: number): this {
+    const star = (by: number) => this.poly(...Array.from({ length: 52 }, (_, i) => {
+      const n = i >> 1;
+      const [r, t] = [(n % 2 ? 0.76 : 1) * by, (n / 13) * Math.PI];
+      return i % 2 ? cy + Math.sin(t) * ry * r : cx + Math.cos(t) * rx * r;
+    }));
+    return this.lined(star(1), this.line(3), '#ff3838').put(star(0.86), '#c81c34')
+      .lined(this.words('TO', cx + 1 - ((span('TO') / 12 + LEAN) * tall) / 2, cy - tall / 2, tall), this.line(2), { y: cy - tall / 2, tall, bands: GILT });
+  }
+  puck(x: number, y: number, r: number): this {
+    const top = this.oval(x, y, r, r * 0.42);
+    return this.lined(this.deep(top, this.line(r * 0.5), 0), this.line(3), '#20242e').put(top, '#4a5264').put(this.oval(x, y, r * 0.62, r * 0.24), '#5e6880');
+  }
+  glint(x: number, y: number, r: number): this {
+    return this.put(this.poly(x - r, y, x - 2, y - 2, x, y - r, x + 2, y - 2, x + r, y, x + 2, y + 2, x, y + r, x - 2, y + 2), WHITE);
+  }
+  /** What has been drawn, and nothing around it. */
+  cut(): HTMLCanvasElement {
+    const { w, h, dots } = this;
+    let [left, top, right, foot] = [w, h, 0, 0];
+    for (let i = 3; i < dots.length; i += 4) {
+      if (!dots[i]) continue;
+      const [x, y] = [(i >> 2) % w, Math.floor((i >> 2) / w)];
+      [left, top, right, foot] = [Math.min(left, x), Math.min(top, y), Math.max(right, x + 1), Math.max(foot, y + 1)];
+    }
+    const [canvas, g] = makeCanvas(right - left, foot - top);
+    g.putImageData(new ImageData(dots, w, h), -left, -top);
+    return canvas;
+  }
+}
 
 const done = new Map<string, HTMLCanvasElement>();
-
-/** Where the heel of the stick is, and how high the butt end reaches above it. */
-interface Stick { x: number; up: number }
-/** A shaft meets its blade at about 135 degrees, so it rises as fast as it goes along. */
-const LIE = 1;
-
-interface Row { text: string; x: number; y: number; size: number; tag: number }
-const [WHITE, GOLD, WOOD, TAPE, PUCK] = [100, 101, 102, 103, 104];
-
-/**
- * `tall` is the height of the big word's letters. `one` puts both words on a
- * line, for a corner. The picture is as big as it needs to be.
- */
-export function wordmark(tall: number, one = false): HTMLCanvasElement {
-  tall = Math.round(tall);
-  const key = `${tall}${one}`;
+function once(key: string, draw: () => HTMLCanvasElement): HTMLCanvasElement {
   let canvas = done.get(key);
   if (!canvas) {
-    const next = span('ARCADE') + 5;
-    canvas = one
-      ? compose([{ text: 'ARCADE', x: 0, y: 0, size: 1, tag: WHITE }, { text: 'HOCKEY', x: next, y: 0, size: 1, tag: GOLD }], tall, null)
-      : compose([{ text: 'ARCADE', x: 0.4, y: 0, size: 0.7, tag: WHITE }, { text: 'HOCKEY', x: 0, y: 9.8, size: 1, tag: GOLD }], tall, { x: 26, up: 34.5 });
-    done.set(key, canvas);
+    if (done.size > 12) done.clear();
+    done.set(key, (canvas = draw()));
   }
   return canvas;
 }
 
-/** Just the initials, for the app's icon. */
-export const initials = (tall: number): HTMLCanvasElement =>
-  compose([{ text: 'A', x: 0, y: 0, size: 1, tag: WHITE }, { text: 'H', x: span('A') + GAP, y: 0, size: 1, tag: GOLD }], tall, { x: 7.5, up: 20.5 });
+/** How wide the logo is in units, and how tall it is for its width. */
+const WIDE = 327;
+export const SHAPE = 0.55;
 
-/** Lays out rows of letters, over a stick if there is one. */
-function compose(rows: readonly Row[], tall: number, stick: Stick | null): HTMLCanvasElement {
-  const unit = tall / 12;
-  const line = Math.max(1, Math.round(tall / 16));
-  const rim = stick ? Math.max(1, Math.round(tall / 15)) : 0;
-  const deep = stick ? Math.max(2, Math.round(tall / 9)) : line;
-  const pad = line * 2 + rim + 2;
-  const base = Math.max(...rows.map((r) => r.y + 12 * r.size));
-  const wide = Math.max(...rows.map((r) => r.x + span(r.text) * r.size));
-  // The blade sits just below the letters. The butt end can stick out above them, and the toe in front.
-  const ice = base + 6.4;
-  const over = stick ? Math.max(0, stick.up - ice) : 0;
-  const ahead = stick ? Math.max(0, 19 - stick.x) : 0;
-  const right = Math.max(wide + base * LEAN, stick ? stick.x + stick.up * LIE + 1 : 0);
-  const sheet = new Sheet(Math.ceil((right + ahead) * unit + pad * 2 + deep), Math.ceil(((stick ? ice : base) + over) * unit + pad * 2 + deep));
-  if (stick) {
-    const at = (...p: number[]) => [p.map((v, i) => pad + (i % 2 ? over + ice - v : ahead + stick.x + v) * unit)];
-    // Along the shaft, `n` up from the ice, on both its edges.
-    const shaft = (from: number, to: number, color: number) => sheet.fill(at(from * LIE - 1.5, from, to * LIE - 1.5, to, to * LIE + 1.5, to - 0.4, from * LIE + 1.5, from - 0.4), color);
-    shaft(1.6, stick.up, WOOD);
-    shaft(stick.up - 4.6, stick.up, TAPE);
-    // Heel, flat bottom, rounded toe, and a top edge that dips a little.
-    sheet.fill(at(1.6, 0.7, 0.6, 0, -9.4, 0, -11.6, 0.7, -12.4, 2, -12, 3.4, -10.6, 3.9, -6, 3.5, -1.4, 3.7, 0.6, 5, 3.4, 2.9), TAPE);
-    sheet.fill(at(-18.6, 0, -14, 0, -14, 2.3, -18.6, 2.3), PUCK);
-  }
-
-  // Where a point of the drawing lands, slanted.
-  const outline = (points: readonly number[], x: number, y: number, size: number): number[] => points.map((v, i) => {
-    const down = y + (i % 2 ? v : points[i + 1]!) * size;
-    return pad + (i % 2 ? down + over : x + v * size + (base - down) * LEAN + ahead) * unit;
+/** The logo, as near to `wide` dots across as it goes. */
+export function wordmark(wide: number): HTMLCanvasElement {
+  wide = Math.round(wide);
+  return once(`${wide}`, () => {
+    const a = new Art(342, 206, wide / WIDE);
+    // The trail of the puck, behind it all.
+    ['#2c5cd0', '#58a0f0', WHITE, '#58a0f0', '#2c5cd0'].forEach((color, i) => a.lined(a.poly(30, 103 + i * 2, 330 - i * 14, 93 + i * 7, 330 - i * 14, 97 + i * 7), 1, color));
+    a.plate(10, 22, 264, 66, RED).plate(40, 118, 268, 66, GOLD);
+    for (const [x, y] of [[37, 30], [69, 126]] as const) {
+      const m = a.words('COAST', x, y, 50);
+      a.put(a.grow(a.deep(m, a.line(4)), a.line(2)), SIDE).metal(m, y, 50);
+    }
+    a.burst(164, 103, 45, 23, 19).puck(26, 102, 16);
+    if (a.k > 0.6) a.glint(76, 37, 12).glint(274, 134, 13);
+    return a.cut();
   });
-  for (const { text, x, y, size, tag } of rows) {
-    let at = x;
-    for (const c of text) {
-      sheet.fill(LETTERS[c]!.lines.map((l) => outline(l, at, y, size)), tag);
-      at += (LETTERS[c]!.wide + GAP) * size;
-    }
-  }
-  // A line around the letters where the stick goes behind them.
-  if (stick) {
-    const behind = sheet.dots.slice();
-    const { w, h } = sheet;
-    behind.forEach((tag, i) => {
-      if (tag !== WOOD && tag !== TAPE) return;
-      const [x, y] = [i % w, Math.floor(i / w)];
-      for (let j = -line; j <= line; j++) {
-        for (let k = -line; k <= line; k++) {
-          if (x + k < 0 || x + k >= w || y + j < 0 || y + j >= h) continue;
-          const near = behind[(y + j) * w + x + k];
-          if (near === WHITE || near === GOLD) sheet.dots[i] = 0;
-        }
-      }
-    });
-  }
+}
 
-  // Colour the letters: light at the top, a hard line across, then light again.
-  const { dots, w, h } = sheet;
-  const letters = dots.slice();
-  for (let y = 0; y < h; y++) {
-    for (let x = 0; x < w; x++) {
-      const tag = dots[y * w + x]!;
-      if (tag < 100) continue;
-      const mix = (x + y) % 2 ? 0.035 : -0.035;
-      if (tag === WHITE || tag === GOLD) {
-        const row = rows.find((r) => r.tag === tag)!;
-        const part = ((y + 0.5 - pad) / unit - over - row.y) / (12 * row.size) + mix;
-        const band = part < 0.3 ? 0 : part < 0.54 ? 1 : part < 0.6 ? 2 : part < 0.8 ? 0 : 1;
-        const lit = y > 0 && !letters[(y - 1) * w + x];
-        dots[y * w + x] = lit ? PAPER : (tag === WHITE ? 5 : 8) + band;
-      } else {
-        const low = letters[(y + 1) * w + x] !== tag;
-        const wrap = tag === TAPE && Math.floor((x + y) / Math.max(2, Math.round(unit))) % 3 === 0;
-        dots[y * w + x] = tag === WOOD ? (low ? 12 : 11) : tag === TAPE ? (wrap ? 7 : 13) : letters[(y - 1) * w + x] !== tag ? 7 : 14;
-      }
-    }
-  }
-  sheet.edge(line, INK);
-  if (rim) {
-    sheet.edge(rim, RED);
-    sheet.close(RED);
-  }
-  sheet.deepen(deep, stick ? DARK : INK);
-  if (stick) sheet.edge(1, INK);
+/** The name on one line, for a corner. `tall` is the height of its letters. */
+export function nameline(tall: number): HTMLCanvasElement {
+  return once(`line${tall}`, () => {
+    const u = 50 / 12;
+    const a = new Art(760, 90, tall / 50);
+    const [first, to, last] = [40, 40 + (span('COAST') + 5) * u, 40 + (span('COAST TO') + 6.5) * u];
+    a.plate(4, 8, last + span('COAST') * u + 12, 66, RED);
+    a.metal(a.words('COAST', first, 16, 50), 16, 50).lined(a.words('TO', to, 16, 50), a.line(3), GOLD).metal(a.words('COAST', last, 16, 50), 16, 50);
+    return a.cut();
+  });
+}
 
-  const [canvas, g] = makeCanvas(w, h);
-  for (let y = 0; y < h; y++) {
-    for (let x = 0; x < w;) {
-      const color = dots[y * w + x]!;
-      let to = x + 1;
-      while (to < w && dots[y * w + to] === color) to++;
-      if (color) {
-        g.fillStyle = COLORS[color]!;
-        g.fillRect(x, y, to - x, 1);
-      }
-      x = to;
-    }
+/** From C to C, for the app's icon: `size` dots each way. Kept to the middle, as some phones cut icons into a circle. */
+export function emblem(size: number): HTMLCanvasElement {
+  const a = new Art(100, 100, size / 100);
+  a.put(a.poly(0, 0, 100, 0, 100, 100, 0, 100), { y: 0, tall: 100, bands: [[0.35, '#3c50c0'], [0.7, '#28389c'], [1, NAVY]] });
+  a.put(a.poly(0, 45, 100, 37, 100, 44, 0, 50), '#58a0f0').put(a.poly(0, 50, 100, 46, 100, 53, 0, 53), WHITE).put(a.poly(0, 53, 100, 55, 100, 62, 0, 57), '#58a0f0');
+  for (const [x, y] of [[15, 15], [42, 49]] as const) {
+    // Heavier than usual, to be clear when it is small.
+    const m = a.grow(a.words('C', x, y, 34), a.line(1.6));
+    a.put(a.grow(a.deep(m, a.line(4)), a.line(3)), INK).metal(m, y - 1, 36);
   }
-  return canvas;
+  a.puck(74, 34, 11);
+  return a.cut();
 }

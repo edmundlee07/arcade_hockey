@@ -1,4 +1,4 @@
-# Arcade Hockey: project plan
+# Coast to Coast: project plan
 
 A browser hockey game you can learn in a minute and finish in five. It has the
 speed and feel of 16-bit console hockey, with nothing to install.
@@ -380,7 +380,8 @@ computer players need no changes, and there is only one game to balance.
    three kinds of player (`src/data/styles.ts`), and computer players who make mistakes, read the score, hold
    grudges and get annoyed. Wins for a stand-in player came out where they were before: about 96, 84 and 46 in 100
    on easy, normal and hard.
-9. **Logo and menus** *(Built)*. A drawn logo (`src/render/wordmark.ts`) in place of the game's plain font, and menus
+9. **Logo and menus** *(Built)*. A drawn logo (`src/render/wordmark.ts`): chrome letters on broadcast bars, with a puck
+   going across. Mixed from two of the ideas in `drafts/logos`. And menus
    in the style of a hockey broadcast: slanted bars with an icon and a line about each choice, a scores ticker, teams
    face to face with their numbers between them, and the same look for everything over the ice, from the score box to
    replays (`src/render/broadcast.ts`, with the lettering in `src/render/lettering.ts`). Picked from the five styles in
@@ -397,4 +398,5 @@ Final, which gets to the good part in one sitting.
 
 ## Still to decide
 
-1. **Game name.** "Arcade Hockey" works as a placeholder.
+1. **Game name.** Now "Coast to Coast", for carrying the puck the length of the ice. It still needs a proper
+   trademark check before launch.

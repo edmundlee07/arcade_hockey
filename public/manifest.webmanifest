@@ -1,6 +1,6 @@
 {
-  "name": "Arcade Hockey",
-  "short_name": "Hockey",
+  "name": "Coast to Coast",
+  "short_name": "Coast to Coast",
   "description": "Quick, light 3-on-3 arcade hockey.",
   "start_url": "./",
   "scope": "./",

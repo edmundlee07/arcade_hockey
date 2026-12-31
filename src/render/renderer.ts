@@ -42,7 +42,7 @@ import { BOARDS, CLASSIC, goalBar, lineup } from './scoreboard';
 import { Show } from './show';
 import { Stage } from './stage';
 import { drawLabel, drawText, makeCanvas, textWidth } from './text';
-import { wordmark } from './wordmark';
+import { nameline, SHAPE, wordmark } from './wordmark';
 
 export interface Menu {
   /** Team cards are the first two items on the team screen and have no text. */
@@ -2134,7 +2134,7 @@ export class Renderer {
     }
     if (!opening) {
       // Out of the way at the top, on one line.
-      const small = wordmark(clamp(Math.round(width / 40), 13, 24), true);
+      const small = nameline(clamp(Math.round(width / 42), 12, 20));
       g.drawImage(small, Math.round(mid - small.width / 2), inset.top + 6);
       this.caption(shot);
       return;
@@ -2143,19 +2143,12 @@ export class Renderer {
     const age = shot ? shot.age : this.menuClock;
     const fall = this.calm.matches ? 0 : Math.max(0, 1 - age * 2.8) ** 2;
     const big = height > width * 1.4;
-    this.name(mid, inset.top + Math.round(height * (big ? 0.09 : 0.035) - fall * height * 0.6), Math.min(width * 0.9, height * (big ? 1 : 0.95)));
+    this.name(mid, inset.top + Math.round(height * (big ? 0.09 : 0.035) - fall * height * 0.6), Math.min(width * 0.88, big ? 460 : height * 0.86));
   }
 
-  /** The name of the game, in dots twice the usual size, as near to `wide` as they go. Returns how tall it is. */
-  private name(mid: number, y: number, wide: number, dot = 2): number {
-    const mark = wordmark(this.nameFor(wide / dot));
-    this.g.drawImage(mark, Math.round(mid - (mark.width * dot) / 2), Math.round(y), mark.width * dot, mark.height * dot);
-    return mark.height * dot;
-  }
-
-  /** How tall the letters can be for the name to be no wider than this. */
-  private nameFor(wide: number): number {
-    return clamp(Math.floor(wide / 7.1), 10, 44);
+  private name(mid: number, y: number, wide: number): void {
+    const mark = wordmark(wide);
+    this.g.drawImage(mark, Math.round(mid - mark.width / 2), Math.round(y));
   }
 
   /** What the highlight shows, slammed onto the corner of it. */
@@ -2695,8 +2688,7 @@ export class Renderer {
     const top = low - menu - (upright ? 14 : 10);
     // The name takes what is left above.
     const space = top - inset.top - 14;
-    const size = this.nameFor(Math.min(upright ? width * 0.9 : 312, space * 2.05));
-    const mark = wordmark(size);
+    const mark = wordmark(clamp(Math.min(upright ? width * 0.86 : 320, space / SHAPE), 90, 420));
     const y = inset.top + Math.round((top - inset.top - mark.height) * (upright ? 0.34 : 0.6));
     if (mark.height < space + 10) g.drawImage(mark, upright ? Math.round((width - mark.width) / 2) : left - 6, y);
     if (o.menu) this.drawMenu(o.menu, top, 0, left, wide);
