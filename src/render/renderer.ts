@@ -12,6 +12,11 @@ import type { Fight, Match } from '../sim/match';
 import { isSudden } from '../sim/shootout';
 import type { Duel } from '../sim/shootout';
 import { CENTER_X, CENTER_Y, clamp, goalLineY, outward } from '../sim/rink';
+import { PLACE_IDS, PLACES } from '../data/places';
+import arena from './places/arena.png?inline';
+import backyard from './places/backyard.png?inline';
+import pond from './places/pond.png?inline';
+import type { Place } from '../data/places';
 import { active, angleBetween } from '../sim/world';
 import type { GameEvent, Goalie, Input, Side, Skater, World } from '../sim/types';
 import { CUP } from '../data/cup';
@@ -46,7 +51,7 @@ interface Tap extends Rect {
 }
 
 export interface Overlay {
-  screen: 'start' | 'title' | 'teams' | 'jerseys' | 'loading' | 'scene' | 'play' | 'paused' | 'keys' | 'over';
+  screen: 'start' | 'title' | 'places' | 'teams' | 'jerseys' | 'loading' | 'scene' | 'play' | 'paused' | 'keys' | 'over';
   menu: Menu | null;
   touch: boolean;
   /** First-time tips shown under each person's skater. */
@@ -70,6 +75,8 @@ export interface Overlay {
   /** The season, if this is the Cup Final, and the scene from it being shown. */
   cup: string;
   scene: Scene | null;
+  /** The place being picked. */
+  place: Place;
 }
 
 /** A slanted sheet in one team's colours, both teams slamming together, or frost. */
@@ -92,6 +99,13 @@ const clockText = (s: number): string => {
   const t = Math.max(0, Math.ceil(s));
   return `${Math.floor(t / 60)}:${String(t % 60).padStart(2, '0')}`;
 };
+
+/** Snapshots from the game, for picking a place. */
+const VIEWS = Object.fromEntries(Object.entries({ arena, pond, backyard }).map(([id, address]) => {
+  const picture = new Image();
+  picture.src = address;
+  return [id, picture];
+})) as Record<Place, HTMLImageElement>;
 
 /** Whoever is in the penalty box, and not just waiting for their turn in a shootout. */
 const boxed = (w: World): Skater | undefined => w.skaters.find((s) => s.out > 0 && s.out < Infinity);
@@ -142,6 +156,7 @@ export class Renderer {
   /** The teams that the building is decorated for. */
   private home: readonly [TeamId, TeamId] = ['privateers', 'owls'];
   private season = '';
+  private place: Place = 'arena';
   /** The colours of the swipe that is under way. */
   private sheet!: Kit;
   /** Pictures of players still to be drawn for the opening reel. */
@@ -194,14 +209,25 @@ export class Renderer {
   }
 
   /** `rink` is whose colours the building is in, if not theirs. `cup` is the season of a Cup Final. */
-  setTeams(teams: readonly [TeamId, TeamId], wears: readonly [Wear, Wear] = ['home', 'home'], rink = teams, cup = ''): void {
+  setTeams(teams: readonly [TeamId, TeamId], wears: readonly [Wear, Wear] = ['home', 'home'], rink = teams, cup = '', place: Place = 'arena'): void {
     const kits = kitsFor(teams, wears);
-    if (this.teams && cup === this.season && rink.every((id, i) => id === this.home[i]) && kits.every((kit, i) => kit.name === this.kits[i]!.name && kit.jersey === this.kits[i]!.jersey)) return;
+    if (this.teams && place === this.place && cup === this.season && rink.every((id, i) => id === this.home[i]) && kits.every((kit, i) => kit.name === this.kits[i]!.name && kit.jersey === this.kits[i]!.jersey)) return;
     this.teams = teams;
     this.home = rink;
     this.season = cup;
     this.kits = kits;
-    this.stage.dress(kits, coloursFor(rink), cup);
+    this.place = place;
+    this.stage.dress(kits, coloursFor(rink), cup, place);
+  }
+
+  /** Finishes the place at once, for anyone who skips the loading screen. */
+  ready(): void {
+    this.stage.finish();
+  }
+
+  /** What the building is called, or the place, if there isn't one. */
+  private get rinkName(): string {
+    return PLACES[this.place].at || this.kits[0].rink;
   }
 
   /** Whoever the building is decorated for against this team, so that it can stay that way. */
@@ -516,7 +542,7 @@ export class Renderer {
       this.front = (w.score[0] + w.score[1]) % 2 === 1;
       this.follow(w, film.side, film.scorer, puck, passed);
     } else this.direct(w, m, puck, spots, dt, o, real);
-    this.stage.begin();
+    this.stage.begin(this.clock, this.cheer);
     this.stage.calm = this.calm.matches;
     this.stage.puckAt[0] = puck.x;
     this.stage.puckAt[1] = puck.y;
@@ -941,11 +967,11 @@ export class Renderer {
     else if (w.puck.z < 60) stage.add(figures.puck, 0, 0, puck.x, puck.y, w.puck.z, 0, { size: 1.05 });
     const lamp = stage.lamp;
     lamp[3] = 0;
-    if (dt > 0 && !this.calm.matches && Math.random() < (this.cheer > 0 ? 0.5 : w.phase === 'lineup' || w.phase === 'drop' ? 0.2 : 0.02)) {
+    if (dt > 0 && this.place === 'arena' && !this.calm.matches && Math.random() < (this.cheer > 0 ? 0.5 : w.phase === 'lineup' || w.phase === 'drop' ? 0.2 : 0.02)) {
       // Camera flashes in the crowd.
       this.effects.add(...anySeat(), 0, 0, 0, 0.09, 2.2, C.white);
     }
-    if (this.cheer > 0 && o.screen !== 'paused') {
+    if (this.cheer > 0 && this.place === 'arena' && o.screen !== 'paused') {
       // The goal lamp behind the net that was scored on.
       const y = lampY(this.scored === 0 ? 1 : 0);
       const lit = this.calm.matches || Math.floor(this.clock * 6) % 2 === 0;
@@ -1231,6 +1257,7 @@ export class Renderer {
     if (o.screen === 'loading' && m) this.drawLoading(m, o);
     if (o.scene) this.drawScene(o.scene, o);
     if (o.screen === 'title') this.drawTitle(o);
+    if (o.screen === 'places') this.drawPlaces(o);
     if (o.screen === 'teams') this.drawTeams(o);
     if (o.screen === 'jerseys') this.drawJerseys(o);
     if (o.screen === 'paused') this.drawPaused(o);
@@ -1349,8 +1376,8 @@ export class Renderer {
     const [home, away] = this.kits;
     if (isOvertime(m)) return 'OVERTIME - NEXT GOAL WINS';
     if (m.duel && isSudden(m.duel)) return 'SUDDEN DEATH';
-    if (m.duel) return `SHOOTOUT AT ${home.rink}`;
-    if (a === 0 && b === 0) return m.period > 1 ? 'STILL NO GOALS' : `${home.rink}, ${home.city}`;
+    if (m.duel) return `SHOOTOUT AT ${this.rinkName}`;
+    if (a === 0 && b === 0) return m.period > 1 ? 'STILL NO GOALS' : this.place === 'arena' ? `${home.rink}, ${home.city}` : this.rinkName;
     if (a === b) return `TIED ${a}-${b}`;
     return a > b ? `${home.name} LEAD ${a}-${b}` : `${away.name} LEAD ${b}-${a}`;
   }
@@ -2215,7 +2242,7 @@ export class Renderer {
     y += 48;
     g.fillStyle = C.ink;
     g.fillRect(left, y, wide, 14);
-    drawText(g, `${o.cup ? `${o.cup} CUP FINAL AT` : m.duel ? 'SHOOTOUT AT' : 'AT'} ${this.kits[0].rink}`, mid, y + 4, C.white, { align: 0.5 });
+    drawText(g, `${o.cup ? `${o.cup} CUP FINAL AT` : m.duel ? 'SHOOTOUT AT' : 'AT'} ${this.rinkName}`, mid, y + 4, C.white, { align: 0.5 });
     y += 26;
 
     this.plaque({ x: left, y, w: wide, h: panel }, C.dark);
@@ -2371,6 +2398,58 @@ export class Renderer {
     y = this.drawMenu({ items: o.menu.items.slice(0, MENU_END[o.screen] ?? 99), index: o.menu.index }, y + h + 10, 2);
     if (!o.touch) drawText(g, tip, mid, y + 7, C.muted, { align: 0.5 });
   }
+
+  /** A picture of each place, with what to expect there. */
+  private drawPlaces(o: Overlay): void {
+    const { g, layout } = this;
+    if (!o.menu) return;
+    this.dim(0.72);
+    const mid = Math.round(layout.width / 2);
+    const { upright } = layout;
+    const n = PLACE_IDS.length;
+    const [pw, ph] = [168, 86];
+    const w = upright ? Math.min(layout.width - 28, 352) : pw + 4;
+    const h = upright ? ph + 4 : ph + 50;
+    const total = 28 + (upright ? n * (h + 10) : h + 10) + this.row + 3 + (o.touch ? 0 : 16);
+    let y = Math.max(layout.inset.top + 4, Math.round((layout.height - total) / 2));
+    drawText(g, 'WHERE DO WE PLAY?', mid, y, C.white, { size: 2, align: 0.5, shadow: C.red });
+    y += 30;
+    PLACE_IDS.forEach((id, i) => {
+      const on = o.menu!.index === i || (o.menu!.index === n && o.place === id);
+      const r = { x: upright ? mid - w / 2 : Math.round(mid + (i - 1) * (w + 10) - w / 2), y: upright ? y + i * (h + 10) : y, w, h };
+      g.save();
+      if (!this.calm.matches) {
+        const late = clamp(1 - (this.screenAge - i * 0.05) / 0.24, 0, 1) ** 3;
+        if (i === PLACE_IDS.indexOf(o.place) && this.picking !== id) {
+          this.picking = id;
+          this.pickedAt = this.menuClock;
+        }
+        g.translate(0, Math.round(late * 60) + (this.picking === id ? this.nod(this.pickedAt) : 0));
+        g.globalAlpha = 1 - late;
+      }
+      if (on) {
+        g.fillStyle = C.gold;
+        g.fillRect(r.x - 4, r.y - 4, r.w + 8, r.h + 8);
+      }
+      this.panel(r);
+      const picture = VIEWS[id];
+      if (picture.complete && picture.naturalWidth) g.drawImage(picture, r.x + 2, r.y + 2, pw, ph);
+      if (!on) {
+        g.fillStyle = 'rgba(8, 8, 16, 0.42)';
+        g.fillRect(r.x + 2, r.y + 2, pw, ph);
+      }
+      const { name, about } = PLACES[id];
+      const [tx, ty, align] = upright ? [r.x + pw + 14, r.y + 24, 0] as const : [r.x + r.w / 2, r.y + ph + 9, 0.5] as const;
+      drawText(g, name, tx, ty, on ? C.gold : C.white, { size: 2, align, shadow: C.ink });
+      about.forEach((line, k) => drawText(g, line, tx, ty + 20 + k * 10, on ? C.white : C.muted, { align }));
+      g.restore();
+      this.tappable(r, i, false);
+    });
+    y = this.drawMenu(o.menu, y + (upright ? n * (h + 10) : h + 10) + 4, n);
+    if (!o.touch) drawText(g, 'ARROWS TO CHANGE   ENTER GOES ON', mid, y + 7, C.muted, { align: 0.5 });
+  }
+  private picking: Place = 'arena';
+  private pickedAt = -1;
 
   private drawTeams(o: Overlay): void {
     const { g } = this;

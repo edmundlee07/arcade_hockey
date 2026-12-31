@@ -1,3 +1,4 @@
+import type { Place } from '../data/places';
 import { RINK } from '../data/tuning';
 import { CENTER_X } from '../sim/rink';
 import type { GameEvent } from '../sim/types';
@@ -43,6 +44,8 @@ export class Sound {
   mode: SoundMode = 'on';
   /** How loud the crowd is, against a usual night. */
   house = 1;
+  /** Outside there is no building to echo, no organ, and only a few people watching. */
+  venue: Place = 'arena';
   private ctx: AudioContext | null = null;
   private master!: GainNode;
   private crowd!: GainNode;
@@ -52,6 +55,9 @@ export class Sound {
   /** The empty space of the arena. */
   private hall!: ConvolverNode;
   private blades!: GainNode;
+  /** The wind, for outside, and how much of everything the walls send back. */
+  private wind!: GainNode;
+  private walls!: GainNode;
   /** Where the sounds being made now come from: -1 left, 1 right. */
   private side = 0;
   private base = MURMUR;
@@ -97,7 +103,8 @@ export class Sound {
     this.master.connect(squeeze).connect(out).connect(ctx.destination);
     this.hall = ctx.createConvolver();
     this.hall.buffer = echo(ctx);
-    this.hall.connect(this.master);
+    this.walls = ctx.createGain();
+    this.hall.connect(this.walls).connect(this.master);
 
     this.noise = ctx.createBuffer(1, ctx.sampleRate * 2, ctx.sampleRate);
     const data = this.noise.getChannelData(0);
@@ -109,6 +116,19 @@ export class Sound {
     this.organ.connect(this.hall);
     // Organ pipes: the note, plus quieter octaves and fifths above it.
     this.pipe = ctx.createPeriodicWave(new Float32Array(9), new Float32Array([0, 1, 0.55, 0.3, 0.28, 0, 0.12, 0, 0.1]));
+
+    // Wind is that same noise with only its low, hollow part left.
+    const air = ctx.createBufferSource();
+    air.buffer = this.noise;
+    air.loop = true;
+    const hollow = ctx.createBiquadFilter();
+    hollow.type = 'bandpass';
+    hollow.frequency.value = 330;
+    hollow.Q.value = 1.1;
+    this.wind = ctx.createGain();
+    this.wind.gain.value = 0;
+    air.connect(hollow).connect(this.wind).connect(this.master);
+    air.start();
 
     // Both silent until their sounds have been made.
     this.crowd = ctx.createGain();
@@ -299,15 +319,24 @@ export class Sound {
     // It breathes a little, even when nothing is happening.
     this.mood += (Math.random() * 2 - 1) * 0.6 * Math.sqrt(dt) - this.mood * 0.35 * dt;
     this.base *= Math.exp(Math.max(-0.4, Math.min(0.4, this.mood * 0.5)));
+    const inside = this.venue === 'arena';
+    if (!inside) this.base = 0;
+    this.walls.gain.setTargetAtTime(inside ? 1 : 0.12, t, 0.1);
+    // It comes and goes in gusts. The lake is more open than the yard.
+    this.wind.gain.setTargetAtTime(inside ? 0 : (this.venue === 'pond' ? 0.085 : 0.035) * (1 + Math.max(-0.7, Math.min(0.9, this.mood))), t, 0.7);
     if (t > this.swelling) this.crowd.gain.setTargetAtTime(this.base, t, 0.4);
     if ((this.lone -= dt) <= 0) {
       this.lone = 2.5 + Math.random() * 5;
       const what = Math.random();
-      this.sample(what < 0.45 ? 'hey' : what < 0.7 ? 'whistle' : 'applause', what < 0.45 ? 0.16 : 0.07, { wet: 0.9, side: Math.random() * 1.6 - 0.8 });
+      if (!inside) {
+        this.lone *= 1.6;
+        if (this.venue === 'backyard' && what < 0.35) this.bark(0.1);
+        else this.sample('hey', 0.08, { side: Math.random() * 1.6 - 0.8, rate: 0.95 + Math.random() * 0.5 });
+      } else this.sample(what < 0.45 ? 'hey' : what < 0.7 ? 'whistle' : 'applause', what < 0.45 ? 0.16 : 0.07, { wet: 0.9, side: Math.random() * 1.6 - 0.8 });
     }
     if ((this.along -= dt) <= 0) {
       this.along = 16 + Math.random() * 14;
-      if (danger < 0.3) this.clapAlong();
+      if (danger < 0.3 && inside) this.clapAlong();
     }
   }
 
@@ -337,8 +366,44 @@ export class Sound {
     this.sample(k.kind, this.place(k.x, k.y) * k.power * (k.kind === 'tap' ? 2.6 : 2), { wet: k.kind === 'tap' ? 0.25 : 0.05 });
   }
 
+  /** Leaves a place quietly: `scene` brings its air back when play starts. */
+  still(): void {
+    if (!this.ctx) return;
+    const t = this.ctx.currentTime;
+    this.wind.gain.setTargetAtTime(0, t, 0.3);
+    this.walls.gain.setTargetAtTime(1, t, 0.3);
+  }
+
+  /** The dog next to the rink. */
+  private bark(volume: number, at = 0): void {
+    this.side = -0.5;
+    for (const late of [0, 0.24]) {
+      this.tone('sawtooth', 420, 190, 0.11, volume, { at: at + late, attack: 0.012 });
+      this.hiss(0.09, 900, volume * 1.4, { at: at + late, attack: 0.01 });
+    }
+  }
+
+  /** What a handful of people do: shout, clap in their mittens, and ring a bell. */
+  private few(how: 'ooh' | 'yeah' | 'groan', volume: number): void {
+    const many = how === 'yeah' ? 7 : 2;
+    for (let i = 0; i < many; i++) {
+      const side = (i % 2 ? 1 : -1) * (0.3 + Math.random() * 0.5);
+      // Some of them are children.
+      this.sample('hey', volume * (0.18 + Math.random() * 0.16), { at: 0.08 + i * 0.11 + Math.random() * 0.12, side, rate: how === 'groan' ? 0.78 : 0.95 + (i % 3) * 0.28 });
+    }
+    if (how === 'groan') return;
+    for (let i = 0; i < many * 4; i++) this.sample('clap', volume * 0.09, { at: 0.35 + i * 0.09 + Math.random() * 0.07, side: (i % 2 ? 1 : -1) * 0.5, rate: 0.72 });
+    if (how === 'ooh') return;
+    if (this.venue === 'backyard') this.bark(0.2 * volume, 0.5);
+    // A cowbell, shaken hard.
+    this.side = 0.45;
+    for (let i = 0; i < 14; i++) for (const [k, v] of [[1, 1], [1.51, 0.6]] as const) this.tone('square', 562 * k, 548 * k, 0.09, 0.05 * v * volume, { at: 0.2 + i * 0.115 + (i % 2) * 0.03 });
+    this.side = 0;
+  }
+
   /** The bench bangs its sticks on the boards for a good play. */
   private bench(count: number, volume: number, at: number): void {
+    if (this.venue !== 'arena') return;
     for (let i = 0; i < count; i++) this.sample('tap', volume * (0.5 + Math.random() * 0.5), { at: at + i * 0.075 + Math.random() * 0.09, wet: 0.5, rate: 0.72, side: 0.55 });
   }
 
@@ -368,6 +433,19 @@ export class Sound {
         for (const at of [0, 0.16]) this.sample('push', 0.3 * near, { at, wet: 0.25, rate: 1.08 });
         break;
       case 'board':
+        if (this.venue === 'pond') {
+          // Straight into the snow.
+          this.sample('crunch', (0.12 + p * 0.3) * near, { rate: 0.6 });
+          this.hiss(0.14, 700, (0.08 + p * 0.2) * near);
+          break;
+        }
+        if (this.venue === 'backyard') {
+          // Hollow planks, and none of them nailed down quite right.
+          this.tone('triangle', 210 + Math.random() * 70, 120, 0.09, (0.25 + p * 0.5) * near);
+          this.sample('tap', (0.4 + p * 0.8) * near, { rate: 0.6 });
+          this.sample('clatter', p * 0.25 * near, { at: 0.05, rate: 1.2 });
+          break;
+        }
         this.sample('boards', (0.2 + p * 0.8) * near, { wet: 0.35, rate: 1.35 - p * 0.2 });
         this.sample('tick', (0.2 + p * 0.4) * near, { rate: 0.7 });
         break;
@@ -391,6 +469,10 @@ export class Sound {
         break;
       case 'goal':
         this.side = 0;
+        if (this.venue !== 'arena') {
+          this.few(ours ? 'yeah' : 'groan', 1);
+          break;
+        }
         if (!ours) {
           // The visitors get theirs too, from the far end of the building.
           this.sample('horn', 0.3, { wet: 0.7, copy: TEAM_IDS.indexOf(team) });
@@ -413,12 +495,12 @@ export class Sound {
         this.sample('crunch', 1.3, { wet: 0.45, rate: 0.92 });
         this.tone('sine', 120, 30, 0.34, 0.75, { wet: 0.4 });
         this.sample('oof', 0.7, { at: 0.05, wet: 0.15 });
-        if (edge < 75) this.sample('boards', 0.95, { at: 0.03, wet: 0.45, rate: 0.95 });
+        if (edge < 75 && this.venue !== 'pond') this.sample('boards', 0.95, { at: 0.03, wet: 0.45, rate: 0.95 });
         this.sample('clatter', 0.8, { at: 0.2, wet: 0.3 });
         this.sample('crunch', 0.4, { at: 0.34, wet: 0.2, rate: 1.15 });
         this.sample('slide', 0.5, { at: 0.36, wet: 0.1 });
         this.react('ooh', 0.75);
-        this.sample('cheer', 0.22, { at: 0.75, wet: 0.7, side: 0 });
+        if (this.venue === 'arena') this.sample('cheer', 0.22, { at: 0.75, wet: 0.7, side: 0 });
         this.sample('applause', 0.25, { at: 0.9, wet: 0.5, side: 0 });
         this.bench(8, 0.26, 0.6);
         break;
@@ -451,6 +533,12 @@ export class Sound {
         break;
       case 'horn':
         this.side = 0;
+        if (this.venue !== 'arena') {
+          // Nobody has a horn, but somebody has a whistle.
+          this.whistle(1.1);
+          this.few('yeah', 0.6);
+          break;
+        }
         this.sample('horn', 0.4, { wet: 0.5, copy: TEAM_IDS.length });
         this.swell(0.45, 2);
         this.sample('applause', 0.4, { at: 0.5, wet: 0.5 });
@@ -486,6 +574,7 @@ export class Sound {
 
   /** Everybody in the building at once. */
   private react(how: 'ooh' | 'yeah' | 'groan', volume: number, seconds = 1): void {
+    if (this.venue !== 'arena') return this.few(how, volume);
     this.around(how, volume, 0.07);
     this.swell(0.3 + volume * 0.45, seconds, how === 'yeah' ? 0.45 : 0.12);
   }
@@ -593,6 +682,7 @@ export class Sound {
   }
 
   private swell(to: number, seconds: number, build = 0.12): void {
+    if (this.venue !== 'arena') return;
     const t = this.ctx!.currentTime;
     this.crowd.gain.cancelScheduledValues(t);
     this.crowd.gain.setTargetAtTime(Math.max(to, this.base), t, build);

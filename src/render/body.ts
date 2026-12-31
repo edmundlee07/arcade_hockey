@@ -964,6 +964,58 @@ export function drawStaff(s: Mold, seated: boolean): void {
   noggin(s, [1.2, 0, 35.5 + z], false);
 }
 
+/** Somebody wrapped up warm: a long coat, a scarf and a woolly hat with a bobble. */
+export function drawFolk(s: Mold, way: 'stand' | 'sit' | 'cheer'): void {
+  const sit = way === 'sit';
+  const z = sit ? -9 : 0;
+  for (const side of [-1, 1]) {
+    const socket: P3 = [-0.4, side * 2.4, 16 + z];
+    const knee: P3 = sit ? [7, side * 2.9, 16.4 + z] : [0.6, side * 2.7, 9.6];
+    const foot: P3 = sit ? [7.6, side * 2.9, 2 + z] : [0, side * 3, 2];
+    s.limb(socket, knee, 2.9, 2.5, M.Pants);
+    s.limb(knee, foot, 2.4, 2, M.Pants);
+    s.limb(add(foot, -0.8, 0, -0.2), add(foot, 2.6, 0, -0.6), 1.9, 1.6, M.Skate);
+    // Hands in pockets, round a hot mug, or in the air.
+    const shoulder: P3 = [0, side * 4.6, 27 + z];
+    const elbow: P3 = way === 'cheer' ? [1.6, side * 8, 31] : sit ? [2.6, side * 6, 21 + z] : [-0.6, side * 7, 21.4];
+    const hand: P3 = way === 'cheer' ? [2.4, side * 7, 38.6] : sit ? [7, side * 1.6, 22.6 + z] : [2.4, side * 5.4, 17.4];
+    s.limb(shoulder, elbow, 2.7, 2.4, M.Jersey);
+    s.limb(elbow, hand, 2.3, 2.1, M.Jersey);
+    s.ball(hand, 1.9, M.Glove);
+  }
+  if (sit) s.limb([8.6, 0, 21.8 + z], [8.6, 0, 24.4 + z], 1.4, 1.4, M.White);
+  // The coat, longer than any jacket.
+  for (const r of [-2, 0, 2]) s.limb([0, r, 14 + z], [0.3, r * 1.2, 27 + z], 3.7, 3.3, M.Jersey);
+  s.limb([0.8, 0, 29.6 + z], [0.8, 0, 30.4 + z], 3, 2.8, M.Trim);
+  s.limb([3.3, 1.4, 29 + z], [3.9, 1.8, 23.4 + z], 1.1, 1.2, M.Trim);
+  const head: P3 = [1.2, 0, 35 + z];
+  noggin(s, head, false);
+  s.ball(add(head, -0.5, 0, 1.7), 3.55, M.Helmet);
+  for (let i = 0; i < 12; i++) {
+    const a = (i / 12) * Math.PI * 2;
+    s.ball(add(head, -0.4 + Math.cos(a) * 2.9, Math.sin(a) * 2.9, 1.5), 0.95, M.Trim);
+  }
+  s.ball(add(head, -0.9, 0, 5.4), 1.5, M.Trim);
+}
+
+/** A good dog, standing up or bouncing. It wears a scarf too. */
+export function drawDog(s: Mold, leap: boolean): void {
+  const lift = leap ? 3 : 0;
+  s.limb([-6, 0, 10 + lift * 0.3], [4.4, 0, 11 + lift], 3.4, 3.8, M.Jersey);
+  for (const side of [-1, 1]) {
+    s.limb([-6, side * 2, 9], leap ? [-9, side * 2.2, 1.2] : [-6.4, side * 2.2, 1.2], 1.8, 1.2, M.Jersey);
+    s.limb([4, side * 2, 9 + lift], leap ? [8, side * 2.2, 6] : [4.4, side * 2.2, 1.2], 1.7, 1.2, M.Jersey);
+    s.limb([7.6, side * 2.4, 19.6 + lift], [7, side * 3.4, 15.8 + lift], 1.3, 1.5, M.Pants);
+  }
+  s.limb([4.6, 0, 13 + lift], [7, 0, 16 + lift], 2.8, 2.6, M.Jersey);
+  s.limb([5.4, -1.4, 13.6 + lift], [5.4, 1.4, 13.6 + lift], 2.6, 2.6, M.Trim);
+  s.ball([8.2, 0, 17.8 + lift], 3, M.Jersey);
+  s.limb([10, 0, 16.8 + lift], [12.4, 0, 16.4 + lift], 1.8, 1.5, M.Jersey);
+  s.ball([13.6, 0, 17 + lift], 0.9, M.Tape);
+  for (const side of [-1, 1]) s.ball([10.6, side * 1.3, 18.8 + lift], 0.55, M.Tape);
+  s.limb([-9, 0, 12], [-12.4, leap ? 2 : 0, 17.6], 1.3, 1, M.Jersey);
+}
+
 export function drawPuck(s: Mold): void {
   // Flat on top with a round edge: a ring of balls, filled in level with them.
   for (let i = 0; i < 24; i++) {

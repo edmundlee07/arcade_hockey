@@ -20,7 +20,7 @@ hidden behind an option.
 | Camera | Automatic: a television view from high behind the net, looking straight up the ice; moves in for fights, and shows goals and face-offs in a small framed picture |
 | Contact | Big hits and fights, no penalties |
 | Match | Three 1-minute periods, sudden-death overtime |
-| Modes | Cup Final (one game for the cup, with a ceremony), quick match and shootout. More places are planned below |
+| Modes | Cup Final (one game for the cup, with a ceremony), quick match and shootout, the last two in an arena, on a pond or in a backyard |
 | Teams | 6 invented teams in the Original Six cities |
 | Fight result | Loser sits out 10 seconds, winner plays 3 on 2 |
 | Goalie | Automatic |
@@ -308,9 +308,9 @@ right.
    start to finish for one or two players.*
 3. **Contact.** *(Built.)* Body checks, loose pucks, fights and the 3 on 2. *Done when hits
    feel great and fights don't get in the way.*
-4. **Look and sound.** *(Built.)* The other teams, team select, organ, horn, menus.
+4. **Look and sound** *(Built)*. *(Built.)* The other teams, team select, organ, horn, menus.
    *Done when no placeholder is left.*
-5. **Tune and launch.** *(Balanced with simulated players. Still needs real first-time
+5. **Tune and launch** *(Built)*. *(Balanced with simulated players. Still needs real first-time
    players, and publishing.)* Balance, difficulty levels, newcomer tests, publish.
    *Done when 4 of 5 first-time players score in their first match.*
 6. **Phones.** *(Built. Still needs testing on a real iPhone and Android.)* Thumb controls, upright layout, home-screen install, testing on

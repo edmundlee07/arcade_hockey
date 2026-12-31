@@ -1,0 +1,53 @@
+import { describe, expect, it } from 'vitest';
+import { PLACE_IDS, PLACES } from '../src/data/places';
+import { RINK } from '../src/data/tuning';
+import { createMatch, stepMatch } from '../src/sim/match';
+import type { Input } from '../src/sim/types';
+import { createWorld, step } from '../src/sim/world';
+
+const still = (): Input => ({ x: 0, y: 0, b1: false, b2: false });
+
+describe('places', () => {
+  /** How fast the puck comes back after being fired straight at the side. */
+  const bounce = (place: (typeof PLACE_IDS)[number], seed = 1) => {
+    const w = createWorld([], seed);
+    w.boards = PLACES[place].boards;
+    w.phase = 'play';
+    Object.assign(w.puck, { x: 60, y: 470, vx: -300, vy: 0, owner: -1 });
+    for (let i = 0; i < 90 && w.puck.vx <= 0; i++) step(w, []);
+    return [w.puck.vx, w.puck.vy] as const;
+  };
+
+  it('snowbanks deaden the puck, and planks are in between', () => {
+    const speed = (p: (typeof PLACE_IDS)[number]) => Math.hypot(...bounce(p));
+    expect(speed('pond')).toBeLessThan(speed('backyard') * 0.6);
+    expect(speed('backyard')).toBeLessThan(speed('arena'));
+  });
+
+  it('only the arena gives a true bounce', () => {
+    expect(Math.abs(bounce('arena')[1])).toBeLessThan(1);
+    const turns = [1, 2, 3, 4, 5, 6].map((seed) => bounce('backyard', seed)[1]);
+    expect(Math.max(...turns.map(Math.abs))).toBeGreaterThan(20);
+  });
+
+  it.each(PLACE_IDS)('whole matches can be played and finished: %s', (place) => {
+    let goals = 0;
+    for (let seed = 1; seed <= 6; seed++) {
+      const m = createMatch([false, false], 'normal', seed, 'normal', ['owls', 'motors']);
+      m.world.boards = PLACES[place].boards;
+      let steps = 0;
+      let stuck = 0;
+      for (; m.world.phase !== 'over' && steps < 60 * 900; steps++) {
+        stepMatch(m, [still(), still()]);
+        const { puck, phase } = m.world;
+        expect(puck.x > 0 && puck.x < RINK.width && puck.y > 0 && puck.y < RINK.height).toBe(true);
+        stuck = phase === 'play' && puck.owner < 0 && Math.hypot(puck.vx, puck.vy) < 5 ? stuck + 1 : 0;
+        expect(stuck).toBeLessThan(60 * 8);
+      }
+      expect(m.world.phase).toBe('over');
+      goals += m.world.score[0] + m.world.score[1];
+    }
+    console.log(place, 'goals per match', (goals / 6).toFixed(1));
+    expect(goals).toBeGreaterThan(6);
+  });
+});

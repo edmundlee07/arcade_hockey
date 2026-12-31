@@ -4,6 +4,8 @@ import type { SoundMode } from './audio/sound';
 import { HORNS, lengthOf } from './audio/horns';
 import { Sticks } from './audio/sticks';
 import { seasonOf } from './data/cup';
+import { PLACE_IDS, PLACES } from './data/places';
+import type { Place } from './data/places';
 import { TEAM_IDS, WEARS, wearsFor } from './data/teams';
 import type { TeamId, Wear } from './data/teams';
 import { LOADING, STEP, TWO_PLAYERS } from './data/tuning';
@@ -51,6 +53,9 @@ let mode: Mode = 'demo';
 /** The game that teams are being picked for. */
 let chosen: Mode = 'cup';
 let level: Level = LEVEL_NAMES.find((l) => l === load('level')) ?? 'easy';
+/** Where matches are played, and where this one is. Practice and the Cup Final are always in the arena. */
+let place: Place = PLACE_IDS.find((p) => p === load('place')) ?? 'arena';
+let venue: Place = 'arena';
 /** Who is on the ice. */
 let teams: [TeamId, TeamId] = ['privateers', 'owls'];
 let picks: [TeamId, TeamId] = [known(load('team')) ?? 'privateers', 'owls'];
@@ -82,7 +87,7 @@ let looking = true;
 
 const overlay: Overlay = {
   screen: 'start', menu: null, touch: matchMedia('(pointer: coarse)').matches, hints: [null, null], soloSet: 0,
-  loaded: 0, stats: null, held: new Set(), picks, wears, two: false, asking: null, note: '', shot: null, cup: '', scene: null,
+  loaded: 0, stats: null, held: new Set(), picks, wears, two: false, asking: null, note: '', shot: null, cup: '', scene: null, place,
 };
 renderer.setTouch(overlay.touch);
 renderer.onBlade = (x, y, power, stopping, who) => {
@@ -142,12 +147,19 @@ function menuItems(): Item[] {
   switch (overlay.screen) {
     case 'title': return [
       { text: 'CUP FINAL', pick: () => openTeams('cup') },
-      { text: 'QUICK MATCH', pick: () => openTeams('one') },
-      { text: 'SHOOTOUT', pick: () => openTeams('shootout') },
-      ...(overlay.touch || !TWO_PLAYERS ? [] : [{ text: '2 PLAYERS', pick: () => openTeams('two') }]),
+      { text: 'QUICK MATCH', pick: () => openPlaces('one') },
+      { text: 'SHOOTOUT', pick: () => openPlaces('shootout') },
+      ...(overlay.touch || !TWO_PLAYERS ? [] : [{ text: '2 PLAYERS', pick: () => openPlaces('two') }]),
       { text: 'PRACTICE', pick: () => start('practice') },
       ...changing,
       audio,
+    ];
+    case 'places': return [
+      ...PLACE_IDS.map((id) => ({ text: PLACES[id].name, pick: () => {
+        pickPlace(id);
+        openTeams(chosen);
+      } })),
+      { text: 'BACK', pick: () => go('title') },
     ];
     case 'teams': {
       const begin = () => go('jerseys', 2);
@@ -156,7 +168,7 @@ function menuItems(): Item[] {
         { text: '', pick: begin, step: (by) => changeTeam(1, by) },
         ...(overlay.two ? [] : [{ text: `LEVEL  < ${level.toUpperCase()} >`, pick: begin, step: changeLevel }]),
         { text: 'PICK JERSEYS', pick: begin },
-        { text: 'BACK', pick: () => go('title') },
+        { text: 'BACK', pick: leaveTeams },
       ];
     }
     case 'jerseys': {
@@ -231,6 +243,22 @@ function enter(): void {
   if (!reel || reel.shot.by >= 0 || reel.shot.kind === 'open') return;
   reel.next(true);
   showShot(reel);
+}
+
+/** Every game but the Cup Final can be played in any of the places. */
+function openPlaces(game: Mode): void {
+  chosen = game;
+  go('places', PLACE_IDS.indexOf(place));
+}
+
+function pickPlace(id: Place): void {
+  overlay.place = place = id;
+  save('place', id);
+}
+
+function leaveTeams(): void {
+  if (chosen === 'cup') go('title');
+  else openPlaces(chosen);
 }
 
 function openTeams(game: Mode, fresh = true): void {
@@ -348,6 +376,9 @@ function start(next: Mode, stay = false, quick = false): void {
     : createMatch([!demo, next === 'two'], demo ? 'normal' : level, seed(), demo ? 'normal' : level, teams);
   if (match && next === 'shootout') startDuel(match);
   world = match ? match.world : createWorld([0], seed());
+  venue = sound.venue = next === 'one' || next === 'two' || next === 'shootout' ? place : 'arena';
+  world.boards = PLACES[venue].boards;
+  if (venue === 'arena') sound.still();
   learned = [{ puck: false, chase: false }, { puck: false, chase: false }];
   // Everyone sees the controls before a match. Practice has them beside the rink.
   const showKeys = match !== null && !demo && !quick;
@@ -362,14 +393,18 @@ function start(next: Mode, stay = false, quick = false): void {
   if (demo) startReel();
   else reel = overlay.shot = null;
   if (!reel) {
-    renderer.setTeams(teams, demo ? undefined : wears, teams, overlay.cup);
+    renderer.setTeams(teams, demo ? undefined : wears, teams, overlay.cup, venue);
     renderer.remember(world);
   }
   behind = 0;
   loading = LOADING;
   overlay.loaded = 0;
   if (!stay) go(demo ? 'title' : showKeys ? 'loading' : 'play');
-  if (!match || demo) return;
+}
+
+/** Nobody has an organ outside. */
+function organ(...tune: Parameters<Sound['music']>): void {
+  if (venue === 'arena') sound.music(...tune);
 }
 
 /** Counts down the loading screen, then swipes to the face-off. */
@@ -388,6 +423,7 @@ function getReady(dt: number): void {
 }
 
 function faceOff(): void {
+  renderer.ready();
   sound.hush();
   sound.slam();
   go('play');
@@ -493,6 +529,14 @@ function onKey(code: string): void {
   const move = code === 'ArrowDown' || code === 'KeyS' ? 1 : code === 'ArrowUp' || code === 'KeyW' ? -1 : 0;
   const side = code === 'ArrowRight' || code === 'KeyD' ? 1 : code === 'ArrowLeft' || code === 'KeyA' ? -1 : 0;
   const changing = overlay.screen === 'keys';
+  // The places stand side by side, with a button underneath.
+  if (overlay.screen === 'places' && (side || move)) {
+    const n = PLACE_IDS.length;
+    menuIndex = side ? ((menuIndex < n ? menuIndex : PLACE_IDS.indexOf(place)) + side + n) % n : menuIndex < n ? n : PLACE_IDS.indexOf(place);
+    if (menuIndex < n) pickPlace(PLACE_IDS[menuIndex]!);
+    sound.tick();
+    return showMenu();
+  }
   if (changing && (move || side)) {
     menuIndex = move ? (menuIndex + move * 2 + items.length) % items.length : menuIndex ^ 1;
     sound.tick();
@@ -509,7 +553,8 @@ function onKey(code: string): void {
   else if (code === 'Enter' || (code === 'Space' && (overlay.screen !== 'over' || performance.now() - arrived > 1200))) choose(menuIndex);
   else if (pause && overlay.screen === 'paused') go('play');
   else if (pause && dressing) backToTeams();
-  else if (pause && picking) go('title');
+  else if (pause && picking) leaveTeams();
+  else if (pause && overlay.screen === 'places') go('title');
   else if (pause && changing) closeKeys();
 }
 
@@ -593,6 +638,7 @@ function highlight(e: PointerEvent): void {
   // On a phone, changing a team leaves the start button lit.
   if (!tap || tap.item === menuIndex || (tap.dir && e.pointerType === 'touch')) return;
   menuIndex = tap.item;
+  if (overlay.screen === 'places' && tap.item < PLACE_IDS.length) pickPlace(PLACE_IDS[tap.item]!);
   showMenu();
 }
 
@@ -665,7 +711,7 @@ function tick(): void {
     if (e.type === 'hit' && e.on !== undefined) hold = 0.07;
     if (e.type === 'goal') {
       hold = 0.1;
-      if (ours) sound.music(GOALS[(world.score[0] + world.score[1]) % GOALS.length]!, false, lengthOf(HORNS[team].blasts) - 0.1);
+      if (ours) organ(GOALS[(world.score[0] + world.score[1]) % GOALS.length]!, false, lengthOf(HORNS[team].blasts) - 0.1);
     }
     if (overlay.touch && e.type in BUZZ) navigator.vibrate?.(BUZZ[e.type]!);
   }
@@ -694,10 +740,10 @@ const BUZZ: Record<string, number> = { hit: 35, goal: 90, punch: 12, post: 20, g
 function stoppage(before: World['phase']): void {
   if (world.phase === 'lineup') sound.slam();
   if (before === 'drop' && world.phase === 'play') renderer.faceWon(world);
-  if (world.phase === 'break') sound.music(REST);
+  if (world.phase === 'break') organ(REST);
   // Nerves: no organ until it is all over.
   else if (match?.duel && world.phase !== 'over') return;
-  else if (world.phase === 'lineup' && before !== 'break') sound.music(RIFFS[riff++ % RIFFS.length]!);
+  else if (world.phase === 'lineup' && before !== 'break') organ(RIFFS[riff++ % RIFFS.length]!);
   else if (world.phase === 'over') {
     const won = mode === 'two' || world.score[0] > world.score[1];
     sound.music(won ? WIN : LOSE, false, 0.9);
@@ -761,7 +807,7 @@ function frame(now: number): void {
   }
   if (overlay.screen === 'loading') getReady(dt);
   if (overlay.screen === 'scene') runScene(dt);
-  if (overlay.screen === 'title' || overlay.screen === 'teams' || overlay.screen === 'jerseys' || overlay.screen === 'loading') sound.music(THEME, true);
+  if (overlay.screen === 'title' || overlay.screen === 'places' || overlay.screen === 'teams' || overlay.screen === 'jerseys' || overlay.screen === 'loading') sound.music(THEME, true);
   sound.update();
   listen(running ? dt : 0);
   if (reel) {

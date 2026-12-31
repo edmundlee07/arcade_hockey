@@ -5,6 +5,11 @@ import {
   buildArena, CHEER_SHIFT, CORNER, ICE_ROWS, paintBoards, paintCrowd, paintHome, paintIce, paintPennants, paintRibbon, paintStuff, RIBBON_WIDE, seatsAt,
 } from './arena';
 import type { ArenaMeshes } from './arena';
+import { PLACE_IDS } from '../data/places';
+import type { Place } from '../data/places';
+import { ONLOOKERS } from './onlookers';
+import { BULBS, FIRE, HANG, LIGHTING, makeScenery } from './outdoors';
+import type { Outdoors } from './outdoors';
 import type { Camera } from './camera';
 import { CLOTH_TOP, FACE_TOP, Figures, M, MATERIALS, palettesOf, SEAT } from './figure';
 import type { Frame, Shape } from './figure';
@@ -81,7 +86,7 @@ precision highp float;
 precision highp sampler2DArray;
 uniform sampler2D uImage, uWear;
 uniform sampler2DArray uStuff;
-uniform int uKind;
+uniform int uKind, uPlace;
 uniform bool uFancy;
 uniform vec2 uPuck;
 uniform vec3 uAt;
@@ -101,7 +106,7 @@ void main() {
   if (uKind == ${Kind.Screen}) {
     // Glass and netting thin out around the puck, so it can always be found.
     bool clear = distance(gl_FragCoord.xy, uPuck) < 15.0;
-    float shine = uFancy && !clear && abs(vAt.x - ${(RINK.width / 2).toFixed(1)}) + abs(vAt.y - ${CENTER_Y.toFixed(1)}) * 0.6 > 300.0 ? glint(0.09) : 0.0;
+    float shine = uFancy && uPlace == 0 && !clear && abs(vAt.x - ${(RINK.width / 2).toFixed(1)}) + abs(vAt.y - ${CENTER_Y.toFixed(1)}) * 0.6 > 300.0 ? glint(0.09) : 0.0;
     if (dither > (clear ? 0.2 : shine > 0.5 ? 0.7 : 0.5)) discard;
     color = vec4(shine > 0.5 ? mix(vColor.rgb, vec3(0.94, 0.97, 1.0), 0.6) : vColor.rgb, 0.0);
     return;
@@ -123,14 +128,33 @@ void main() {
     if (uKind == ${Kind.Ice}) {
       // Fresh cuts from tonight's skating.
       c.rgb = mix(c.rgb, vec3(0.97, 0.99, 1.0), min(1.0, texture(uWear, vUv).r * 1.3) * 0.85);
-      // The rows of roof lights, mirrored in the ice.
       vec3 look = normalize(vAt - uAt);
-      vec2 roof = vAt.xy + look.xy / max(0.2, -look.z) * 560.0;
-      vec2 cell = abs(fract(roof / vec2(172.0, 236.0)) - 0.5) * vec2(172.0, 236.0);
-      float glare = (1.0 - smoothstep(16.0, 44.0, cell.x)) * (1.0 - smoothstep(44.0, 92.0, cell.y));
-      glare *= smoothstep(0.25, 0.6, -look.z);
-      if (glare * 1.1 > dither) c.rgb = mix(c.rgb, vec3(0.95, 0.98, 1.0), 0.24);
-    } else if (uKind == ${Kind.Boards} && vUv.y > 0.16 && vUv.y < 0.62 && glint(0.08) > dither) {
+      vec2 up = look.xy / max(0.2, -look.z);
+      if (uPlace == 0) {
+        // The rows of roof lights, mirrored in the ice.
+        vec2 roof = vAt.xy + up * 560.0;
+        vec2 cell = abs(fract(roof / vec2(172.0, 236.0)) - 0.5) * vec2(172.0, 236.0);
+        float glare = (1.0 - smoothstep(16.0, 44.0, cell.x)) * (1.0 - smoothstep(44.0, 92.0, cell.y));
+        glare *= smoothstep(0.25, 0.6, -look.z);
+        if (glare * 1.1 > dither) c.rgb = mix(c.rgb, vec3(0.95, 0.98, 1.0), 0.24);
+      } else if (uPlace == 1) {
+        // Low winter sun, lying across the ice in long streaks.
+        vec2 sky = vAt.xy + up * 300.0;
+        float band = abs(fract((sky.x * 0.9 + sky.y * 0.5) / 330.0) - 0.5) * 330.0;
+        if ((1.0 - smoothstep(10.0, 62.0, band)) * 0.8 > dither) c.rgb = mix(c.rgb, vec3(1.0, 0.98, 0.9), 0.3);
+      } else {
+        // The bulbs strung across, each a smudge of its own colour.
+        vec2 sky = vAt.xy + up * ${HANG}.0;
+        float row = (sky.y - 150.0) / 180.0, along = (sky.x + 34.0) / 24.9;
+        vec2 off = vec2((fract(along) - 0.5) * 24.9, (fract(row + 0.5) - 0.5) * 180.0);
+        float glow = 1.0 - length(off * vec2(1.0, 0.45)) / 9.0;
+        if (row > -0.5 && row < 3.5 && glow > dither) {
+          int hue = int(mod(floor(along), 5.0));
+          vec3 tint = hue == 0 ? vec3(1.0, 0.82, 0.44) : hue == 1 ? vec3(1.0, 0.44, 0.38) : hue == 2 ? vec3(0.44, 0.88, 0.56) : hue == 3 ? vec3(0.44, 0.66, 1.0) : vec3(1.0, 0.69, 0.31);
+          c.rgb = mix(c.rgb, tint, 0.5);
+        }
+      }
+    } else if (uKind == ${Kind.Boards} && uPlace == 0 && vUv.y > 0.16 && vUv.y < 0.62 && glint(0.08) > dither) {
       c.rgb = mix(c.rgb, vec3(1.0), 0.5);
     }
     // The goal lamp turns everything near it red.
@@ -226,6 +250,8 @@ uniform sampler2D uOutfit;
 uniform int uPass;
 uniform bool uFancy, uClose;
 uniform float uTall, uSeat;
+/** The light where they are: white, or the blue of the night. */
+uniform vec3 uTone;
 /** Turns directions from the camera's into the figure's own. */
 uniform mat3 uBack;
 /** Where the chest and head are, and their size, and which way is up for them. */
@@ -348,7 +374,7 @@ void main() {
     if (shine > 0.985) c = mix(c, vec3(1.0), 0.65);
     else if (shine + soft * 0.3 > 0.93) c = mix(c, vec3(0.85, 0.92, 1.0), 0.16);
   }
-  color = vec4(c, 1.0);
+  color = vec4(c * uTone, 1.0);
 }`;
 
 /** Loose dots, and flat stars, discs and tiles on the ice. */
@@ -452,7 +478,7 @@ void main() {
 /** Small flat shapes, gathered afresh each frame. */
 export class Quads {
   static readonly SIZE = 11;
-  static readonly MAX = 640;
+  static readonly MAX = 900;
   readonly data = new Float32Array(Quads.SIZE * Quads.MAX);
   count = 0;
 
@@ -493,8 +519,8 @@ export class Quads {
 /** One player, or anything else made of balls. */
 interface Figure {
   shape: Shape;
-  /** Which team, or 2 for coaches and officials. */
-  kit: 0 | 1 | 2;
+  /** Which team, or 2 for coaches and officials, or 3 for people outside. */
+  kit: 0 | 1 | 2 | 3;
   /** Which player: centre, left wing, right wing or goalie. */
   who: number;
   /** The look on their face, from `Mood`. */
@@ -513,9 +539,13 @@ interface Figure {
 }
 
 const TURN = Math.PI / 8;
+const EMBERS = [[1, 0.95, 0.62], [1, 0.72, 0.2], [0.95, 0.45, 0.12], [0.75, 0.22, 0.1]] as const;
+const FLAKE = [1, 1, 1] as const;
 
 interface Program { id: WebGLProgram; at: (name: string) => WebGLUniformLocation | null }
 interface Shapes { vao: WebGLVertexArrayObject; count: number }
+/** One of the places outside, on the graphics card. */
+interface Set3D { meshes: Record<keyof ArenaMeshes, Shapes>; ice: WebGLTexture; boards: WebGLTexture; signs: WebGLTexture }
 
 export class Stage {
   /** Turned off if the device can't keep up: shaped shadows, reflections, skate marks and coloured light. */
@@ -558,6 +588,11 @@ export class Stage {
   private colours: readonly [Kit, Kit] | null = null;
   private lost = false;
   private season = '';
+  /** What the arena was last painted for, or nothing if that isn't finished. */
+  private painted = '';
+  private readonly outside: Partial<Record<Outdoors, Set3D>> = {};
+  /** The place being drawn. It only changes once the new one is ready. */
+  private place: Place = 'arena';
   private alive = false;
 
   constructor(canvas: HTMLCanvasElement) {
@@ -573,7 +608,9 @@ export class Stage {
     canvas.addEventListener('webglcontextrestored', () => {
       this.build();
       this.lost = true;
-      this.dress(this.kits, this.colours!);
+      delete this.outside.pond;
+      delete this.outside.backyard;
+      this.dress(this.kits, this.colours!, this.season, this.wanted);
       this.finish();
       this.fit(this.width, this.height);
     });
@@ -596,18 +633,8 @@ export class Stage {
       quad: this.program(QUAD_VS, QUAD_FS), final: this.program(FINAL_VS, FINAL_FS),
       wear: this.program(WEAR_VS, WEAR_FS),
     };
-    const arena = buildArena();
-    this.meshes = Object.fromEntries(Object.entries(arena).map(([name, mesh]) => {
-      const vao = gl.createVertexArray()!;
-      gl.bindVertexArray(vao);
-      gl.bindBuffer(gl.ARRAY_BUFFER, gl.createBuffer());
-      gl.bufferData(gl.ARRAY_BUFFER, new Float32Array(mesh.data), gl.STATIC_DRAW);
-      [[3, 0], [2, 3], [4, 5]].forEach(([n, from], i) => {
-        gl.enableVertexAttribArray(i);
-        gl.vertexAttribPointer(i, n!, gl.FLOAT, false, CORNER * 4, from! * 4);
-      });
-      return [name, { vao, count: mesh.data.length / CORNER }];
-    })) as Record<keyof ArenaMeshes, Shapes>;
+    this.meshes = this.load(buildArena());
+
 
     const corners = gl.createBuffer()!;
     gl.bindBuffer(gl.ARRAY_BUFFER, corners);
@@ -645,6 +672,22 @@ export class Stage {
     this.image = gl.createTexture()!;
     this.depth = gl.createTexture()!;
     this.alive = true;
+  }
+
+  /** Sends the shapes of a place to the graphics card. */
+  private load(all: ArenaMeshes): Record<keyof ArenaMeshes, Shapes> {
+    const { gl } = this;
+    return Object.fromEntries(Object.entries(all).map(([name, mesh]) => {
+      const vao = gl.createVertexArray()!;
+      gl.bindVertexArray(vao);
+      gl.bindBuffer(gl.ARRAY_BUFFER, gl.createBuffer());
+      gl.bufferData(gl.ARRAY_BUFFER, new Float32Array(mesh.data), gl.STATIC_DRAW);
+      [[3, 0], [2, 3], [4, 5]].forEach(([n, from], i) => {
+        gl.enableVertexAttribArray(i);
+        gl.vertexAttribPointer(i, n!, gl.FLOAT, false, CORNER * 4, from! * 4);
+      });
+      return [name, { vao, count: mesh.data.length / CORNER }];
+    })) as Record<keyof ArenaMeshes, Shapes>;
   }
 
   private program(vs: string, fs: string): Program {
@@ -756,37 +799,70 @@ export class Stage {
   /** Repainting that still has to be done, a little each frame. */
   private chores: Generator<void, void> | null = null;
 
-  /** Puts sweaters on the players at once, and both teams' usual colours on the arena over the next few frames. */
-  /** `season` is set for a Cup Final, and puts it on the ice. */
-  dress(kits: readonly [Kit, Kit], colours: readonly [Kit, Kit], season = ''): void {
+  /** Where the next match is, whether or not it is ready to be seen. */
+  private wanted: Place = 'arena';
+
+  /**
+   * Puts sweaters on the players at once, and gets the place ready over the next
+   * few frames: the arena in both teams' usual colours, or somewhere outside.
+   * `season` is set for a Cup Final, and puts it on the ice.
+   */
+  dress(kits: readonly [Kit, Kit], colours: readonly [Kit, Kit], season = '', place: Place = 'arena'): void {
     const first = !this.kits;
-    // New sweaters on the same teams leave the arena as it is.
     if (season && this.figures.honour() && this.works) {
       this.gl.bindBuffer(this.gl.ARRAY_BUFFER, this.ballData);
       this.gl.bufferData(this.gl.ARRAY_BUFFER, this.figures.data, this.gl.STATIC_DRAW);
     }
-    const same = !!this.colours && !this.lost && season === this.season && colours.every((kit, i) => kit.name === this.colours![i]!.name);
     this.kits = kits;
-    this.colours = colours;
-    this.season = season;
+    this.wanted = place;
     if (!this.works) return;
     this.palettes = palettesOf(kits);
     this.picture(paintOutfits(kits), this.pictures.outfits);
-    if (same) return;
+    if (place !== 'arena') {
+      this.chores = this.outside[place] ? null : this.goOutside(place);
+      if (!this.chores) this.move(place);
+      return;
+    }
+    // New sweaters on the same teams leave the arena as it is.
+    const look = `${colours[0].name} ${colours[1].name} ${season}`;
+    this.colours = colours;
+    this.season = season;
+    if (!this.lost && look === this.painted) {
+      this.chores = null;
+      return this.move('arena');
+    }
     this.lost = false;
-    this.chores = this.decorate(colours);
+    this.painted = '';
+    this.chores = this.decorate(colours, look);
     if (first) this.finish();
   }
 
-  /** Does whatever repainting is left, all in one go. */
-  private finish(): void {
+  /** Shows somewhere that is ready, with clean ice. */
+  private move(place: Place): void {
+    if (place !== this.place) this.resurface();
+    this.place = place;
+  }
+
+  private *goOutside(place: Outdoors): Generator<void, void> {
+    const made = yield* makeScenery(place);
+    yield;
+    this.outside[place] = {
+      meshes: this.load(made.meshes), ice: this.picture(made.ice, undefined, true),
+      boards: this.picture(made.boards, undefined, true), signs: this.picture(made.signs, undefined, true),
+    };
+    this.move(place);
+  }
+
+  /** Does whatever work is left on the place, all in one go. */
+  finish(): void {
     while (this.chores && !this.chores.next().done);
     this.chores = null;
   }
 
-  private *decorate(kits: readonly [Kit, Kit]): Generator<void, void> {
+  private *decorate(kits: readonly [Kit, Kit], look: string): Generator<void, void> {
     // Someone flicking through the teams shouldn't have to wait for each crowd.
     for (let i = 0; i < 8; i++) yield;
+    this.move('arena');
     this.picture(paintHome((this.bareIce ??= paintIce()), kits[0], this.season), this.pictures.ice, true);
     yield;
     this.picture(paintBoards(kits[0]), this.pictures.boards, true);
@@ -795,6 +871,7 @@ export class Stage {
     this.picture(paintPennants(kits[0]), this.pictures.pennants, true);
     yield;
     this.picture(yield* paintCrowd(kits), this.pictures.fans);
+    this.painted = look;
   }
 
   /** Makes room for the largest picture needed, in dots. */
@@ -816,9 +893,11 @@ export class Stage {
     gl.framebufferTexture2D(gl.FRAMEBUFFER, gl.DEPTH_ATTACHMENT, gl.TEXTURE_2D, this.depth, 0);
   }
 
-  begin(): void {
+  /** `joy` is how excited everybody is, from 0 to 1. */
+  begin(time = 0, joy = 0): void {
     this.used = 0;
     this.marks.count = this.bits.count = 0;
+    if (this.place !== 'arena') return this.gather(this.place, time, joy);
     for (const team of [0, 1] as const) {
       const y = CENTER_Y + (team === 0 ? 67 : -67);
       this.add(this.figures.bench, team, 0, -32, y, 0, 0, { onIce: false });
@@ -829,8 +908,41 @@ export class Stage {
     }
   }
 
+  /** Everybody who came to watch outside, and whatever is in the air. */
+  private gather(place: Outdoors, time: number, joy: number): void {
+    const { folk } = this.figures;
+    ONLOOKERS[place].forEach((p, i) => {
+      const up = joy > 0.15 && (p.way === 'dog' || (i * 7) % 5 < 4);
+      const shape = p.way === 'dog' ? (up ? folk.leap : folk.dog) : up && p.way === 'stand' ? folk.cheer : folk[p.way];
+      const hop = up && !this.calm ? Math.abs(Math.sin(time * (7 + (i % 3)) + i * 1.7)) * 5 * Math.min(1, joy * 2) : 0;
+      this.add(shape, 3, p.who, p.x, p.y, p.z + hop, p.angle, { size: p.size, mood: up ? Mood.Shout : Mood.Calm, onIce: false });
+    });
+    const { bits } = this;
+    const still = this.calm;
+    if (place === 'pond') {
+      const [x, y] = FIRE;
+      for (let i = 0; i < 9; i++) {
+        const t = still ? i / 9 : (time * (0.9 + (i % 3) * 0.2) + i * 0.31) % 1;
+        const wide = (1 - t) * 6;
+        bits.dot(x + Math.sin(i * 2.4 + t * 3) * wide * 0.8, y + 3 + Math.cos(i * 1.7) * wide * 0.5, 5 + t * 19, 3.4 * (1 - t) + 0.8, EMBERS[Math.min(3, Math.floor(t * 4))]!, 1);
+      }
+      bits.glow(x, y + 4, 11, 30, EMBERS[1]!, still ? 0.5 : 0.5 + Math.sin(time * 9) * 0.06);
+    } else {
+      for (const b of BULBS) bits.glow(b.x, b.y, b.z - 2, 9, b.color, 0.75);
+    }
+    if (still) return;
+    // Snow, always the same flakes, falling past wherever the camera is.
+    const many = (place === 'pond' ? 190 : 80) / (this.fancy ? 1 : 2);
+    for (let i = 0; i < many; i++) {
+      const [a, b, c] = [(i * 0.61803) % 1, (i * 0.754877) % 1, (i * 0.56984) % 1];
+      const z = 150 - ((c * 150 + time * (17 + (i % 5) * 5)) % 150);
+      const x = ((a * 720 + time * (7 + (i % 3) * 4) + Math.sin(time * 0.9 + i) * 7) % 720) - 120;
+      bits.dot(x, b * 1100 - 90, z, 0.75 + (i % 3) * 0.3, FLAKE, 1);
+    }
+  }
+
   add(
-    shape: Shape, kit: 0 | 1 | 2, who: number, x: number, y: number, z: number, angle: number,
+    shape: Shape, kit: 0 | 1 | 2 | 3, who: number, x: number, y: number, z: number, angle: number,
     { leanX = 0, leanY = 0, size = 1, mood = Mood.Calm, onIce = true, hand = 1 }: Partial<Pick<Figure, 'leanX' | 'leanY' | 'size' | 'mood' | 'onIce' | 'hand'>> = {},
   ): void {
     const f = (this.list[this.used++] ??= {} as Figure);
@@ -846,16 +958,20 @@ export class Stage {
   /** Draws everything added since `begin` into part of the canvas (x, y from the bottom left). */
   render(cam: Camera, time: number, cheer: number, box: readonly [number, number, number, number]): void {
     if (!this.works || !this.alive) return;
-    const { gl, meshes, pictures } = this;
+    const { gl } = this;
     if (this.chores?.next().done) this.chores = null;
     else if (!this.chores && this.figures.tidyOne()) {
       gl.bindBuffer(gl.ARRAY_BUFFER, this.ballData);
       gl.bufferSubData(gl.ARRAY_BUFFER, 0, this.figures.data);
     }
+    // From here on, wherever that work has taken us.
+    const outside = this.place === 'arena' ? null : this.outside[this.place]!;
+    const meshes = outside?.meshes ?? this.meshes;
+    const pictures = outside ? { ...this.pictures, ice: outside.ice, boards: outside.boards } : this.pictures;
     this.drawCuts();
     gl.bindFramebuffer(gl.FRAMEBUFFER, this.target);
     gl.viewport(0, 0, cam.width, cam.height);
-    gl.clearColor(0.03, 0.03, 0.05, 0);
+    gl.clearColor(...LIGHTING[this.place].far, 0);
     gl.enable(gl.DEPTH_TEST);
     gl.depthMask(true);
     gl.clear(gl.COLOR_BUFFER_BIT | gl.DEPTH_BUFFER_BIT);
@@ -870,7 +986,7 @@ export class Stage {
     const fans = { image: pictures.fans, hop: cheer * 5, time, shift: cheer > 0.3 && Math.floor(time * 6) % 2 === 0 ? CHEER_SHIFT : 0 };
     this.drawMesh(cam, meshes.fans, Kind.Picture, fans);
     const wave = this.calm ? 0 : 1.6;
-    this.drawMesh(cam, meshes.flags, Kind.Picture, { image: pictures.fans, hop: cheer * 3, time, wave });
+    this.drawMesh(cam, meshes.flags, Kind.Picture, outside ? { image: outside.signs } : { image: pictures.fans, hop: cheer * 3, time, wave });
     this.drawMesh(cam, meshes.ribbon, Kind.Lights, { image: pictures.ribbon, shift: cheer > 0.3 ? 0.5 : 0, slide: this.calm ? 0 : (time * 0.018) % 1 });
     // The high playing camera is up among the rafters, so it leaves them out.
     if (!cam.playing) {
@@ -930,10 +1046,12 @@ export class Stage {
   }
 
   private drawMesh(cam: Camera, shapes: Shapes, kind: number, o: { image?: WebGLTexture; hop?: number; time?: number; shift?: number; slide?: number; wave?: number } = {}): void {
+    if (!shapes.count) return;
     const { gl } = this;
     const p = this.programs.mesh;
     this.use(p, cam);
     gl.uniform1i(p.at('uKind'), kind);
+    gl.uniform1i(p.at('uPlace'), PLACE_IDS.indexOf(this.place));
     gl.uniform1i(p.at('uFancy'), this.fancy ? 1 : 0);
     gl.uniform4fv(p.at('uLamp'), this.lamp);
     gl.uniform1f(p.at('uHop'), o.hop ?? 0);
@@ -971,6 +1089,7 @@ export class Stage {
     // From high up, players are drawn a little taller, as sprites were, so you
     // see their legs and faces and not just helmets.
     gl.uniform1f(p.at('uTall'), flat ? 1.5 : 1);
+    gl.uniform3fv(p.at('uTone'), LIGHTING[this.place].tone);
     gl.uniform1i(p.at('uOutfit'), 0);
     gl.bindTexture(gl.TEXTURE_2D, this.pictures.outfits);
     gl.bindVertexArray(this.balls);
@@ -1006,8 +1125,8 @@ export class Stage {
         place('Head', shape.head, f.hand);
         gl.uniform1f(p.at('uSeat'), f.shape === this.figures.bench ? SEAT : 0);
         const far = flat ? 1 : 0;
-        const [sweater, face] = f.kit === 2 ? [STAFF_ROW + 1, STAFF_ROW] : [rowOf(f.kit) + far, rowOf(f.kit) + 2];
-        const col = f.who + (f.kit === 2 ? 0 : far * 4);
+        const [sweater, face] = f.kit === 2 || f.kit === 3 ? [STAFF_ROW + 1, STAFF_ROW] : [rowOf(f.kit) + far, rowOf(f.kit) + 2];
+        const col = f.kit === 3 ? f.who % 4 : f.who + (f.kit === 2 ? 0 : far * 4);
         gl.uniform4f(p.at('uCells'), f.who * CELL, sweater * CELL, (col + (f.mood % 2) / 2) * CELL, (face + (f.mood >> 1) / 2) * CELL);
       }
       const from = shape.first * 20;

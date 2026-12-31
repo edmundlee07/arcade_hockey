@@ -12,6 +12,8 @@ the odd fight. See [PLAN.md](PLAN.md) for the thinking behind it.
 - **Quick match:** straight to a game.
 - **Shootout:** three shots each, then sudden death. Skate in and beat the goalie, then
   move your own goalie from side to side and press either button to dive.
+- **Places:** quick matches and shootouts can be in the arena, on a frozen pond (snowbanks
+  stop the puck) or in a backyard at night (the boards bounce a little oddly).
 - **Practice:** the ice to yourself.
 
 ## Controls

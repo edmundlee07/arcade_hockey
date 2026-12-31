@@ -1,5 +1,5 @@
 import type { Kit } from '../data/teams';
-import { BODY, drawBench, drawChampion, drawCup, drawFighter, drawGoalie, drawPuck, drawSkater, drawStaff, drawTable, drawThrown, Gait, Glory, M, MATERIALS, Mold, Pose, Save, SEAT } from './body';
+import { BODY, drawBench, drawChampion, drawCup, drawDog, drawFighter, drawFolk, drawGoalie, drawPuck, drawSkater, drawStaff, drawTable, drawThrown, Gait, Glory, M, MATERIALS, Mold, Pose, Save, SEAT } from './body';
 import type { Frame, P3 } from './body';
 import { ATLAS, CELL, CLOTH, FACE, lookOf, paintOutfits, STAFF } from './outfit';
 import { withoutHidden } from './hidden';
@@ -36,6 +36,8 @@ export class Figures {
   readonly puck: Shape;
   readonly standing: Shape;
   readonly seated: Shape;
+  /** People watching outside, and their dog. */
+  readonly folk: Record<'stand' | 'sit' | 'cheer' | 'dog' | 'leap', Shape>;
   /** The strides of each way of skating. */
   private readonly gaits: Shape[][] = [];
   private readonly skaters: Shape[] = [];
@@ -62,6 +64,10 @@ export class Figures {
     this.puck = once(() => drawPuck(s), false, 0.45);
     this.standing = add(() => drawStaff(s, false));
     this.seated = add(() => drawStaff(s, true));
+    this.folk = {
+      stand: add(() => drawFolk(s, 'stand')), sit: add(() => drawFolk(s, 'sit')), cheer: add(() => drawFolk(s, 'cheer')),
+      dog: add(() => drawDog(s, false)), leap: add(() => drawDog(s, true)),
+    };
     this.data = new Float32Array(all);
   }
 
@@ -175,6 +181,13 @@ function packed(colors: Colors): Float32Array {
   return out;
 }
 
+/** Coats, scarves and hats for people outside. The last one is the dog. Their faces are the staff's. */
+const FOLK: readonly (readonly [coat: string, scarf: string, hat: string, trousers: string])[] = [
+  ['#a83c40', '#f0e8d0', '#30486c', '#383c4c'], ['#2c6878', '#f0a838', '#c84848', '#30343f'], ['#c88830', '#38586c', '#38586c', '#4c4038'], ['#4c5088', '#e05848', '#e8e4d8', '#30343f'],
+  ['#d85898', '#f8e070', '#6858a8', '#404870'], ['#40704c', '#d84840', '#d84840', '#383c4c'], ['#e07830', '#4880c0', '#4880c0', '#38405c'], ['#707888', '#c83848', '#282c38', '#30343f'],
+  ['#d09858', '#c83848', '#d09858', '#a06c38'], ['#e8dcc4', '#4078c0', '#e8dcc4', '#8c6440'],
+];
+
 /** For each side, one palette per player. */
 export const palettesOf = (kits: readonly [Kit, Kit]): Float32Array[][] => [
   ...kits.map((kit) => [0, 1, 2, 3].map((who) => packed(colorsOf(kit, who)))),
@@ -182,6 +195,10 @@ export const palettesOf = (kits: readonly [Kit, Kit]): Float32Array[][] => [
     ...SHARED, [M.Jersey]: suit, [M.Trim]: suit, [M.Third]: suit, [M.Pants]: trousers, [M.Sweater]: suit, [M.Helmet]: suit, [M.Glove]: suit,
     [M.Skin]: look.skin, [M.Face]: look.skin, [M.Hair]: look.hair,
   })),
+  FOLK.map(([coat, scarf, hat, trousers], who) => {
+    const { look } = STAFF[who % STAFF.length]!;
+    return packed({ ...SHARED, [M.Jersey]: coat, [M.Trim]: scarf, [M.Pants]: trousers, [M.Helmet]: hat, [M.Glove]: scarf, [M.Skin]: look.skin, [M.Face]: look.skin, [M.Hair]: look.hair });
+  }),
 ];
 
 /** Size of a team card picture in dots, and where the feet are in it. */

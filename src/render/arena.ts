@@ -13,7 +13,7 @@ import { drawText, makeCanvas, textWidth } from './text';
 const BOARD = 24;
 const NET_HEIGHT = 25;
 /** How far the boards lean out, so all of them show their faces from above. */
-const LEAN = 20;
+export const LEAN = 20;
 /** The stands start this far outside the rink, leaving room for the benches. */
 const STANDS = 44;
 const ROW_DEEP = 15;
@@ -31,7 +31,7 @@ export const seatsAt = (past: number): number =>
   past < STANDS ? 0 : 35 + (Math.min(past, STANDS + ROWS * ROW_DEEP) - STANDS) * (ROW_RISE / ROW_DEEP) + (past > STANDS + UPPER * ROW_DEEP - 20 ? DECK_RISE : 0);
 
 /** Same picture every time. */
-function scatter(seed: number) {
+export function scatter(seed: number) {
   let n = seed;
   return () => (n = (n * 48271) % 2147483647) / 2147483647;
 }
@@ -46,7 +46,7 @@ const BLUE: Pair = ['#90a0f8', '#8088e8'];
 const DOTTED: Pair = ['#8898f0', '#c8d8f8'];
 
 /** The ice is seen at a slant, so its picture needs fewer rows than columns. */
-const RISE = 0.866;
+export const RISE = 0.866;
 export const ICE_ROWS = Math.ceil(RINK.height * RISE);
 /** Spots and circles, shared by both ends. */
 const SPOT_X = 118;
@@ -180,9 +180,9 @@ export function paintHome(ice: HTMLCanvasElement, home: Kit, season = ''): HTMLC
   return canvas;
 }
 
-const BOARD_WIDE = 1024;
+export const BOARD_WIDE = 1024;
 /** Dots of the picture to each rink unit. */
-const BOARD_FINE = 2;
+export const BOARD_FINE = 2;
 /** Everything on the boards is made up. */
 const ADS: readonly (readonly [text: string, ink: string, ground: string])[] = [
   ['ICE COLA', '#ffffff', '#b83040'], ['PIXEL PIZZA', '#b84818', ''], ['NORTH FREIGHT', '#285898', ''], ['FROST TIRES', '#f8c848', '#30343f'],
@@ -257,7 +257,7 @@ export function paintBoards(home: Kit): HTMLCanvasElement {
 }
 
 /** What textured pieces are made of. These follow 1, which means plain. */
-export const Stuff = { Rubber: 2, Concrete: 3, Riser: 4, Wood: 5, Panel: 6, Stairs: 7 } as const;
+export const Stuff = { Rubber: 2, Concrete: 3, Riser: 4, Wood: 5, Panel: 6, Stairs: 7, Snow: 8, Siding: 9, Logs: 10 } as const;
 const STUFF = 2;
 /** Rink units covered before the pattern repeats. */
 const STUFF_SIZE = 64;
@@ -306,6 +306,25 @@ export function paintStuff(): HTMLCanvasElement[] {
       for (let y = 0; y < S; y++) box(0, y, S, 1, 0.84 + ((y * 7) % 5) * 0.035);
       for (let i = 0; i < 60; i++) box(Math.floor(rnd() * S), Math.floor(rnd() * S), 1, 4 + Math.floor(rnd() * 9), 0.66 + rnd() * 0.2);
       for (let x = 0; x < S; x += 4) box(x, 0, 1, S, 0.5);
+    } else if (kind === Stuff.Snow) {
+      box(0, 0, S, S, 0.95);
+      // Soft drifts, and a sparkle here and there.
+      for (let i = 0; i < 26; i++) {
+        const [x, y, w] = [Math.floor(rnd() * S), Math.floor(rnd() * S), 5 + Math.floor(rnd() * 14)];
+        box(x, y, w, 1, 0.88);
+        box(x + 2, y + 1, w, 1, 0.91);
+        box(x + 1, y - 1, w, 1, 1);
+      }
+      specks(60, 0.98, 0.1);
+    } else if (kind === Stuff.Siding) {
+      for (let y = 0; y < S; y += 8) {
+        box(0, y, S, 1, 0.55);
+        box(0, y + 1, S, 1, 1);
+      }
+      specks(60, 0.86, 0.16, 3);
+    } else if (kind === Stuff.Logs) {
+      for (let y = 0; y < S; y += 8) for (let k = 0; k < 8; k++) box(0, y + k, S, 1, [0.4, 0.7, 0.92, 1, 0.95, 0.84, 0.7, 0.55][k]!);
+      specks(110, 0.75, 0.3, 4);
     } else {
       // Steel sheets with bolts.
       specks(80, 0.84, 0.2, 3);
@@ -594,8 +613,8 @@ export function* paintCrowd(kits: readonly [Kit, Kit]): Generator<void, HTMLCanv
 
 // -------------------------------------------------------------------- shapes
 
-type V = readonly [number, number, number];
-type Color = readonly [number, number, number, number];
+export type V = readonly [number, number, number];
+export type Color = readonly [number, number, number, number];
 
 /** Numbers per corner: position, place in the picture, colour. */
 export const CORNER = 9;
@@ -636,19 +655,19 @@ export class Mesh {
 }
 
 /** Colour for a corner. `stuff` is 1 for plain, or one of `Stuff`. */
-const tint = (hex: string, light: number, stuff = 1): Color => {
+export const tint = (hex: string, light: number, stuff = 1): Color => {
   const [r, g, b] = rgb(hex) as [number, number, number];
   return [(r / 255) * light, (g / 255) * light, (b / 255) * light, stuff];
 };
 
 /** One step along the rounded edge of the rink: where, how far round, and facing. */
-interface Step { x: number; y: number; along: number; nx: number; ny: number }
+export interface Step { x: number; y: number; along: number; nx: number; ny: number }
 
 /**
  * Walks round the rink clockwise from the bottom left, `inset` units in from
  * the outside of the boards. Negative goes outwards.
  */
-function edge(inset: number, gap = 24): Step[] {
+export function edge(inset: number, gap = 24): Step[] {
   const r = RINK.cornerRadius + RINK.boards - inset;
   const [x0, y0, x1, y1] = [inset, inset, RINK.width - inset, RINK.height - inset];
   const out: Step[] = [];
@@ -681,7 +700,7 @@ function edge(inset: number, gap = 24): Step[] {
 }
 
 /** The end of the rink closest to the camera, which has to be seen through. */
-const isNear = (s: Step): boolean => s.ny > 0.12;
+export const isNear = (s: Step): boolean => s.ny > 0.12;
 
 export interface ArenaMeshes {
   ice: Mesh;
@@ -1073,7 +1092,7 @@ export function anySeat(): [x: number, y: number, z: number] {
 export const LAMP = 40;
 export const lampY = (side: Side): number => (side === 0 ? RINK.height + 15 : -15);
 
-function buildNet(all: ArenaMeshes, side: Side): void {
+export function buildNet(all: ArenaMeshes, side: Side): void {
   const line = goalLineY(side);
   const out = outward(side);
   const back = line - out * (NET.depth + 3);
