@@ -910,10 +910,12 @@ export class Renderer {
     return Math.max(38, (44 * this.cam.height) / this.cam.width);
   }
 
-  /** Where a fight takes place: between the two, but with room for the camera inside the boards. */
+  /** Where a fight takes place: between the two, but with room for the camera in front of the net and the goalie. */
   private ring(w: World, f: Fight): Spot {
+    // It starts from a little further back.
+    const room = 40 * bulk + (this.fightTall + 12) / LENS;
     const [a, b] = [w.skaters[f.who[0]]!, w.skaters[f.who[1]]!];
-    return { x: clamp((a.x + b.x) / 2, 90, CENTER_X * 2 - 90), y: clamp((a.y + b.y) / 2, 120, CENTER_Y * 2 - Math.max(150, this.fightTall / LENS + 24)) };
+    return { x: clamp((a.x + b.x) / 2, 90, CENTER_X * 2 - 90), y: clamp((a.y + b.y) / 2, 120, goalLineY(0) - room) };
   }
 
   /** Everybody on the ice, the puck, and the marks under them. */
@@ -999,7 +1001,7 @@ export class Renderer {
     w.goalies.forEach((q, i) => {
       const p = guards[i]!;
       const [angle, pose] = this.goaliePose(w, q, p, puck);
-      stage.add(figures.goalie(pose), q.side, 3, p.x, p.y, 0, angle, { size: BODY * bulk });
+      stage.add(figures.goalie(pose), q.side, 3, p.x, p.y, 0, angle, { size: f ? BODY : BODY * bulk });
       if (m?.duel && m.people[q.side] && m.duel.side !== q.side && !this.menus && !this.film) marks.star(p.x, p.y, 21 * bulk, unit(q.side ? C.two : C.one));
     });
     if (f && at) this.addFight(f, at);
