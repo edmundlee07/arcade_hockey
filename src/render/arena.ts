@@ -118,19 +118,25 @@ export function paintIce(): HTMLCanvasElement {
   const paint = (x: number, j: number, [a, b]: readonly [number, number]) => {
     if (x >= 0 && x < W && j >= 0 && j < ICE_ROWS) px[j * W + x] = (x + j) % 2 ? a : b;
   };
-  const both = (p: Pair) => p.map(pack) as unknown as readonly [number, number];
-  const [red, blue] = [both(RED), both(BLUE)];
-  const [pink, dotted] = [both(PINK), both(DOTTED)];
-  const crease = both(['#90a0f0', '#90a0f0']);
-  const white = both(['#e8f4fc', '#d0ecfc']);
-  /** Colours every dot in a box where `test` holds. Distances are rink units. */
-  const fill = (x0: number, y0: number, x1: number, y1: number, color: readonly [number, number], test: (x: number, y: number) => boolean) => {
+  markRink((x0, y0, x1, y1, pair, test) => {
+    const color = pair.map(pack) as [number, number];
     for (let j = Math.floor(y0 * RISE); j <= y1 * RISE; j++) {
       for (let x = Math.floor(x0); x <= x1; x++) if (test(x + 0.5, (j + 0.5) / RISE)) paint(x, j, color);
     }
-  };
-  const row = (y: number, half: number, color: readonly [number, number]) => fill(0, y - half, W, y + half, color, (_, v) => Math.abs(v - y) < half);
-  const ring = (cx: number, cy: number, r: number, color: readonly [number, number], thick = 1.3) =>
+  }, { red: RED, blue: BLUE, pink: PINK, dotted: DOTTED, crease: ['#90a0f0', '#90a0f0'], white: ['#e8f4fc', '#d0ecfc'] });
+  g.putImageData(img, 0, 0);
+  return canvas;
+}
+
+/** Colours every dot in a box where `test` holds. Distances are rink units. */
+type Fill = (x0: number, y0: number, x1: number, y1: number, color: Pair, test: (x: number, y: number) => boolean) => void;
+
+/** Everything painted on a proper rink: lines, circles, spots and creases. */
+export function markRink(fill: Fill, inks: Record<'red' | 'blue' | 'pink' | 'dotted' | 'crease' | 'white', Pair>): void {
+  const W = RINK.width;
+  const { red, blue, pink, dotted, crease, white } = inks;
+  const row = (y: number, half: number, color: Pair) => fill(0, y - half, W, y + half, color, (_, v) => Math.abs(v - y) < half);
+  const ring = (cx: number, cy: number, r: number, color: Pair, thick = 1.3) =>
     fill(cx - r - 3, cy - r - 3, cx + r + 3, cy + r + 3, color, (x, y) => Math.abs(Math.hypot(x - cx, y - cy) - r) < thick);
   const spot = (cx: number, cy: number) => {
     fill(cx - 8, cy - 8, cx + 8, cy + 8, red, (x, y) => Math.hypot(x - cx, y - cy) < 6.5);
@@ -180,8 +186,6 @@ export function paintIce(): HTMLCanvasElement {
       }
     }
   }
-  g.putImageData(img, 0, 0);
-  return canvas;
 }
 
 /** The home team's badge and city, painted under the ice. */

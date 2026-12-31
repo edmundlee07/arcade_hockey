@@ -1,11 +1,11 @@
 import { RINK } from '../data/tuning';
 import { CENTER_X, CENTER_Y, clamp } from '../sim/rink';
-import { BOARD_FINE, BOARD_WIDE, blankMeshes, bumps, edge, LEAN, scatter, Stuff, tint } from './arena';
+import { BOARD_FINE, BOARD_WIDE, blankMeshes, bumps, edge, LEAN, markRink, scatter, Stuff, tint } from './arena';
 import type { ArenaMeshes, Color, Mesh, Step, V } from './arena';
 import { rgb } from './figure';
 import { buildNet, pipe } from './net';
-import { brushed, BULB_HUES, horizon, layIce, NONE, out, Props, Sheet, SIDE, sign, TOP, WHITE } from './scenery';
-import type { Daylight, Pair } from './scenery';
+import { BULB_HUES, horizon, layIce, NONE, out, Props, Sheet, SIDE, sign, TOP, WHITE } from './scenery';
+import type { Daylight } from './scenery';
 import { drawText, makeCanvas, textWidth } from './text';
 
 /** Somebody's back yard after supper, with every light they own plugged in. */
@@ -38,29 +38,23 @@ export function* paintYardIce(): Generator<void, HTMLCanvasElement> {
     let glow = 0;
     for (const [lx, ly] of lamps) glow = Math.max(glow, 1 - Math.hypot(x - lx, (y - ly) * 0.8) / 175);
     glow += Math.max(0, 1 - gap / 70) * 0.35;
-    // Ripples where the hose ran, one flood over the last.
-    const v = deep(x, y) * 0.55 + fine(x, y) * 0.25 + (Math.sin(y * 0.11 + deep(x, y) * 7) * 0.5 + 0.5) * 0.2 + (rnd() - 0.5) * 0.14;
+    const v = deep(x, y) * 0.55 + fine(x, y) * 0.25 + 0.1 + (rnd() - 0.5) * 0.14;
     const shade = Math.floor(clamp((v - 0.15) / 0.65, 0, 0.999) * 5);
     // Light fades out in checkered steps.
     return glow * 1.15 + (rnd() - 0.5) * 0.2 > (odd ? 0.82 : 0.5) ? warm[shade]! : cold[shade]!;
   });
   const [light, dark] = ['#e4ecff', '#7888c0'].map(pack) as [number, number];
-  for (let i = 0; i < 9; i++) sheet.crack(rnd, rnd() * SIDE, rnd() * TOP, rnd() * 7, 40 + rnd() * 90, light, dark);
   // Old marks, cut the night before.
   for (let i = 0; i < 90; i++) {
     const [cx, cy, r, from] = [rnd() * SIDE, rnd() * TOP, 24 + rnd() * 90, rnd() * 7];
     for (let k = 0; k < r * 0.8; k++) if (rnd() < 0.5) sheet.dot(cx + Math.cos(from + k / r) * r, cy + Math.sin(from + k / r) * r, i % 3 ? light : dark);
   }
   yield;
-  // Leftover paint from the shed, and not quite a straight line among them.
-  const wander = bumps(9, 30);
-  const red: Pair = ['#b84860', '#c45c70'];
-  sheet.fill(0, CENTER_Y - 14, SIDE, CENTER_Y + 14, red, (x, y) => Math.abs(y - CENTER_Y - (wander(x, 1) - 0.5) * 9) < 3.4 && fine(x * 2, y * 2) > 0.18);
-  for (const y0 of [CENTER_Y - 116, CENTER_Y + 116]) {
-    sheet.fill(0, y0 - 14, SIDE, y0 + 14, ['#5068b8', '#5c74c4'], (x, y) => Math.abs(y - y0 - (wander(x, y0) - 0.5) * 9) < 3 && fine(x * 2, y * 2) > 0.18);
-  }
-  sheet.fill(CENTER_X - 62, CENTER_Y - 62, CENTER_X + 62, CENTER_Y + 62, red, (x, y) => Math.abs(Math.hypot(x - CENTER_X, y - CENTER_Y) - 49 - wander(x, y) * 7) < 1.8);
-  brushed(sheet, red, ['#7c90e0', '#8898e4'], bumps(2, 9));
+  // Marked out properly, with paint from the shed.
+  markRink((...box) => sheet.fill(...box), {
+    red: ['#b84860', '#c45c70'], blue: ['#5068b8', '#5c74c4'], pink: ['#c88ca0', '#d098a8'],
+    dotted: ['#7888d0', '#8494d8'], crease: ['#7c90e0', '#8898e4'], white: ['#dce4f8', '#ccd8f4'],
+  });
   sheet.done();
   sheet.words('HOME ICE', CENTER_Y + 82, '#b84860', 4, 0.34);
   sheet.words('NO SLAPSHOTS', CENTER_Y - 190, '#5068b8', 2, 0.4);

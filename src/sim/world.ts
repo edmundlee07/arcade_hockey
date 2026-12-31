@@ -606,7 +606,7 @@ function slide(w: World): void {
     }
     const board = collideBoards(p, PUCK.radius, w.boards.bounce);
     if (board > 60 && w.boards.rough) {
-      // Home-made boards send it off a little crooked.
+      // Snow on the boards sends it off a little crooked.
       const turn = (random(w) - 0.5) * w.boards.rough;
       const [cos, sin] = [Math.cos(turn), Math.sin(turn)];
       [p.vx, p.vy] = [p.vx * cos - p.vy * sin, p.vx * sin + p.vy * cos];
