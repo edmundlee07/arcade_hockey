@@ -3546,8 +3546,10 @@ export class Renderer {
   /** Asks for both pictures of a jersey, front and back. */
   private hurryJersey(kit: Kit, side: Side, o: Overlay): void {
     this.hurry(kit, side ? TURN - 5 : 5, this.fineOn('jerseys', o));
-    this.hurry(kit, BACKS[side], this.layout.upright ? 3 : 4);
+    this.hurry(kit, BACKS[side], this.behind);
   }
+  /** How finely they are drawn from the back. */
+  private behind = 3;
 
   /** Asks for a picture that will be needed soon. */
   private hurry(kit: Kit, step: number, fine: number): void {
@@ -3792,8 +3794,10 @@ export class Renderer {
     board(g, r.x, r.y, r.w, r.h, 0, kit.trim === B.white || isDark(kit) ? B.red : kit.trim);
     // Lights behind, so that dark ones stand out.
     if (!brief && !short) {
-      const [fine, floor, cx] = upright ? [3, r.y + r.h - 6, r.x + r.w * 0.29] : [4, r.y + r.h - 82, r.x + r.w / 2];
+      const [floor, cx] = upright ? [r.y + r.h - 6, r.x + r.w * 0.29] : [r.y + r.h - 82, r.x + r.w / 2];
       const [w, h] = [upright ? r.w * 0.5 : r.w - 20, floor - r.y - 9];
+      // As big as fits under the edge of the card, helmet and all.
+      const fine = (this.behind = upright ? 3 : clamp(Math.floor(h / 43), 2, 4));
       for (let i = 0; i < 6; i++) {
         g.fillStyle = shade(B.wave, [-0.24, -0.1, 0, 0, -0.1, -0.24][i]!);
         g.fillRect(Math.round(cx - w / 2 + (i * w) / 6), r.y + 7, Math.ceil(w / 6), h);
