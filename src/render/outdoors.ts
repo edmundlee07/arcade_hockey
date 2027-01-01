@@ -1,6 +1,6 @@
 import type { Place } from '../data/places';
 import type { ArenaMeshes, V } from './arena';
-import { buildPond, paintBank, paintLake } from './pond';
+import { buildPond, paintLake, paintShore } from './pond';
 import { paintSigns } from './scenery';
 import { buildYard, paintPlanks, paintYardIce } from './yard';
 
@@ -25,7 +25,7 @@ export function* makeScenery(place: Plain): Generator<void, Scenery> {
   yield;
   const ice = yield* pond ? paintLake() : paintYardIce();
   yield;
-  const boards = pond ? yield* paintBank() : paintPlanks();
+  const boards = pond ? paintShore() : paintPlanks();
   yield;
   const signs = paintSigns(pond
     ? [['LOON LAKE', '#ffffff', '#40745c'], ['ICE IS THICK', '#b83040', '#e8e0c8'], ['PENALTY BOX', '#ffffff', '#b83040']]

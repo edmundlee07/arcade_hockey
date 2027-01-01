@@ -1,13 +1,13 @@
 import { BENCHES, RINK } from '../data/tuning';
 import { CENTER_X, CENTER_Y, clamp } from '../sim/rink';
-import { BOARD_FINE, BOARD_WIDE, blankMeshes, bumps, edge, LEAN, scatter, Stuff, tint } from './arena';
-import type { ArenaMeshes, Step, V } from './arena';
+import { BOARD_FINE, BOARD_PARTS, BOARD_WIDE, blankMeshes, bumps, edge, layPanels, LEAN, markRink, paintPanel, scatter, Stuff, tint } from './arena';
+import type { ArenaMeshes, Mesh, Step, V } from './arena';
 import { buildNet, pipe } from './net';
-import { brushed, cleared, horizon, layIce, NONE, out, Props, ridge, Sheet, SIDE, sign, TOP, WHITE } from './scenery';
+import { cleared, horizon, layIce, NONE, out, Props, ridge, Sheet, SIDE, sign, TOP, WHITE } from './scenery';
 import type { Daylight } from './scenery';
-import { makeCanvas } from './text';
+import { drawText, makeCanvas, textWidth } from './text';
 
-/** A frozen lake, late on a clear afternoon, with the sun going down behind the hills. */
+/** A rink in the middle of a frozen lake, late on a clear afternoon, with the sun going down between the mountains. */
 
 /** Where the fire is, the cabin's chimney, and the ice fisher's stove. */
 export const FIRE = [-84, 330] as const;
@@ -15,123 +15,268 @@ export const CHIMNEY = [452, -372, 150] as const;
 export const STOVE = [-20, -196, 64] as const;
 /** Which way the sun is, round the horizon. */
 const SUN = -Math.PI / 2 - 0.42;
+/** Which way the cabin is, on its point. */
+const POINT = Math.atan2(-820, 180);
 
 const DAY: Daylight = {
   from: [-0.62, -0.42, 0.55], lit: [1.1, 1.01, 0.9], dim: [0.62, 0.7, 0.92],
   snow: '#fcfaf8', shadow: '#b4c4e4',
 };
 
-/** Ice that froze slowly: dark where it is deep, with cracks, bubbles, and lanes where somebody has shovelled. */
+/** A rink flooded on top of the lake: pale, clean ice, with the dark of the water showing through, proper lines, and cracks right across them. */
 export function* paintLake(): Generator<void, HTMLCanvasElement> {
   const sheet = new Sheet();
   const rnd = scatter(1207);
   const { pack } = Sheet;
-  const shades = ['#6ca0c0', '#7cb0cc', '#8cbed6', '#9ccade', '#acd6e6', '#bce0ec'].map(pack);
-  const [snow, soft, thin] = ['#f8faff', '#e0ecf6', '#c8e0ee'].map(pack) as [number, number, number];
-  const [deep, fine, drift, wide] = [bumps(3, 96), bumps(8, 17), bumps(5, 52), bumps(14, 210)];
+  const shades = ['#8cc2dc', '#9acce2', '#a8d6e8', '#b6deee', '#c4e6f2', '#d2edf6'].map(pack);
+  const [snow, soft, thin] = ['#fafcff', '#e6f0f8', '#d8eef6'].map(pack) as [number, number, number];
+  const [deep, fine, drift, wide] = [bumps(3, 120), bumps(8, 15), bumps(5, 46), bumps(14, 230)];
   yield* sheet.each((x, y, gap, odd) => {
-    // Swept into the banks, but never quite all of it.
-    const rim = gap - drift(x, y) * 15;
-    if (rim < 1 || (rim < 6 && odd)) return snow;
-    if (rim < 12 && odd) return soft;
-    // Each pass of the shovel leaves a line of crumbs down one side.
-    const lane = x + (drift(3, y * 0.7) - 0.5) * 44 + y * 0.12;
-    const edge = Math.abs((lane % 61) - 30.5);
-    const crumbs = fine(x * 1.6, y * 0.7);
-    if (edge < 0.8 && crumbs > 0.6) return odd ? snow : soft;
-    if (edge < 2.4 && crumbs > 0.5 && odd) return thin;
-    // Powder the wind has laid over the top.
-    const blown = drift(x * 0.7 + 300, y) + fine(x, y) * 0.3;
-    if (blown > 1.08) return odd ? snow : soft;
-    if (blown > 1.01 && odd) return soft;
-    const v = deep(x, y) * 0.5 + wide(x, y) * 0.3 + fine(x, y) * 0.2 + (rnd() - 0.5) * 0.12;
-    // Paler down the middle of a lane, where the blade scraped it.
-    if (edge < 20 && (x * 3 + Math.floor(y * 0.5)) % 23 === 0 && rnd() < 0.5) return thin;
-    return shades[Math.floor(clamp((v - 0.2) / 0.58, 0, 0.999) * shades.length)]!;
+    // A little snow blown in along the boards.
+    const rim = gap - drift(x, y) * 9;
+    if (rim < 0 || (rim < 3 && odd)) return snow;
+    if (rim < 7 && odd) return soft;
+    const v = deep(x, y) * 0.5 + wide(x, y) * 0.34 + fine(x, y) * 0.16 + (rnd() - 0.5) * 0.1;
+    // The last flood went on up and down the ice, and left its laps in it.
+    const lap = Math.abs(((x + (drift(3, y * 0.5) - 0.5) * 10) % 48) - 24);
+    if (lap < 0.7 && fine(x * 1.5, y * 0.4) > 0.5 && odd) return thin;
+    return shades[Math.floor(clamp((v - 0.24) / 0.5, 0, 0.999) * shades.length)]!;
   });
-  const [light, dark, bright] = ['#d8eef8', '#5488a8', '#ffffff'].map(pack) as [number, number, number];
-  // Deep cracks: a bright edge, a pale wall going down into the dark, and hair lines off them.
-  for (let i = 0; i < 9; i++) {
-    if (i % 3 === 2) yield;
-    let [x, y, way] = [rnd() * SIDE, rnd() * TOP, rnd() * 7];
-    const long = 180 + rnd() * 260;
+  const [light, dark, bright] = ['#eaf8fc', '#6c9cbc', '#ffffff'].map(pack) as [number, number, number];
+  // Old marks, from skates.
+  for (let i = 0; i < 130; i++) {
+    const [cx, cy, r, from] = [rnd() * SIDE, rnd() * TOP, 26 + rnd() * 110, rnd() * 7];
+    for (let k = 0; k < r * 0.7; k++) if (rnd() < 0.55) sheet.dot(cx + Math.cos(from + k / r) * r, cy + Math.sin(from + k / r) * r, i % 4 ? light : thin);
+  }
+  yield;
+  // Painted, then flooded over again, like any other rink.
+  markRink((...box) => sheet.fill(...box), {
+    red: ['#cc3c54', '#d64c62'], blue: ['#2c5cb4', '#386ac0'], pink: ['#e08c9c', '#e89cac'],
+    dotted: ['#4c80cc', '#5c8ed4'], crease: ['#64a0e4', '#74ace8'], white: ['#f8fcff', '#e8f4fc'],
+  });
+  yield;
+  // The lake moves underneath, so a few long cracks run through everything: a bright edge, and a pale wall going down.
+  for (const [x0, y0, way0, long] of [[18, 236, 0.3, 250], [470, 330, 2.5, 300], [60, 640, -0.5, 330], [420, 742, 3.5, 220], [150, 40, 1.2, 150], [330, 930, -1.9, 170]] as const) {
+    let [x, y, way] = [x0 as number, y0 as number, way0 as number];
     const [px, py] = [Math.cos(way + 1.57), Math.sin(way + 1.57)];
     for (let k = 0; k < long; k++) {
-      way += (rnd() - 0.5) * 0.24;
+      way += (rnd() - 0.5) * 0.26;
       x += Math.cos(way);
       y += Math.sin(way);
-      const wall = 3 + fine(x, y) * 6;
-      for (let d = 1; d < wall; d++) if (rnd() < 0.75 - d / wall * 0.6) sheet.dot(x + px * d, y + py * d, light);
+      const wall = 2 + fine(x, y) * 4;
+      for (let d = 1; d < wall; d++) if (rnd() < 0.66 - d / wall * 0.6) sheet.dot(x + px * d, y + py * d, light);
       sheet.dot(x, y, bright);
-      sheet.dot(x + 1, y, bright);
       sheet.dot(x - px * 1.4, y - py * 1.4, dark);
-      if (rnd() < 0.02) sheet.crack(rnd, x, y, way + (rnd() < 0.5 ? 1 : -1), 20 + rnd() * 60, light, dark);
+      if (rnd() < 0.018) sheet.crack(rnd, x, y, way + (rnd() < 0.5 ? 0.9 : -0.9), 16 + rnd() * 46, light, dark);
     }
   }
   yield;
-  for (let i = 0; i < 16; i++) sheet.crack(rnd, rnd() * SIDE, rnd() * TOP, rnd() * 7, 60 + rnd() * 150, light, dark);
-  // Bubbles caught on their way up, in stacks.
-  for (let i = 0; i < 46; i++) {
-    const [x, y] = [rnd() * SIDE, rnd() * TOP];
-    for (let k = 0; k < 7; k++) {
-      const [bx, by, r] = [x + (rnd() - 0.5) * 22, y + (rnd() - 0.5) * 22, 0.6 + rnd() * 2.2];
-      for (let a = 0; a < 8; a++) sheet.dot(bx + Math.cos(a) * r, by + Math.sin(a) * r, a % 3 ? light : bright);
-    }
-  }
-  yield;
-  brushed(sheet, ['#c05068', '#cc6478'], ['#78a8dc', '#84b2e0'], bumps(11, 9));
-  // Somebody marked the middle too, and wrote their names.
-  sheet.fill(CENTER_X - 8, CENTER_Y - 8, CENTER_X + 8, CENTER_Y + 8, ['#c04c64', '#d06478'], (x, y) => Math.hypot(x - CENTER_X, y - CENTER_Y) < 5.5);
+  for (let i = 0; i < 9; i++) sheet.crack(rnd, rnd() * SIDE, rnd() * TOP, rnd() * 7, 30 + rnd() * 70, light, dark);
   sheet.done();
-  sheet.words('SAM + JO', CENTER_Y + 150, '#f8fcff', 2, 0.6);
+  sheet.crest(CENTER_X, CENTER_Y);
+  sheet.words('LOON LAKE', CENTER_Y - 82, '#2c5cb4', 4, 0.34);
+  sheet.words('ELEV. 5,280 FT', CENTER_Y + 82, '#cc3c54', 2, 0.42);
   return sheet.canvas;
 }
 
-/** Snow thrown up out of the way with shovels, over many mornings. */
-export function* paintBank(): Generator<void, HTMLCanvasElement> {
-  const [canvas, g] = makeCanvas(BOARD_WIDE * BOARD_FINE, 32 * BOARD_FINE);
+/** White planks with a green rail. Everybody in town with something to sell has paid for a board. */
+export function paintShore(): HTMLCanvasElement {
+  const [canvas, g] = makeCanvas(BOARD_WIDE * BOARD_FINE, 32 * BOARD_PARTS * BOARD_FINE);
+  g.scale(BOARD_FINE, BOARD_FINE);
+  g.imageSmoothingEnabled = false;
   const rnd = scatter(88);
   const box = (x: number, y: number, w: number, h: number, color: string) => {
     g.fillStyle = color;
-    g.fillRect(Math.floor(x), Math.floor(y), Math.ceil(w), Math.ceil(h));
+    g.fillRect(x, y, w, h);
   };
-  const [W, H] = [canvas.width, canvas.height];
-  const [lump, small] = [bumps(6, 34), bumps(7, 9)];
-  const shades = ['#8ca4d0', '#a0b8dc', '#b8cce8', '#d0dff0', '#e8f0f8', '#fcfaf6', '#fff4e4'];
-  for (let x = 0; x < W; x += 2) {
-    if (x % 256 === 254) yield;
-    // The picture meets itself at the ends.
-    const join = Math.min(1, Math.min(x, W - x) / 60);
-    for (let y = 0; y < H; y += 2) {
-      // Lumps catch the light on their upper left, and hold blue shade below.
-      const at = (u: number, v: number) => lump(u, v * 1.4) * 0.8 + small(u, v) * 0.35;
-      const slope = (at(x + 3, y + 4) - at(x - 3, y - 4)) * join;
-      const v = 0.94 - (y / H) * 0.5 - slope * 1.3 + (small(x * 2, y * 2) - 0.5) * 0.1 * join;
-      box(x, y, 2, 2, shades[Math.floor(clamp(v, 0, 0.999) * 7)]!);
+  const W = BOARD_WIDE;
+  box(0, 0, W, 64, '#eceef2');
+  box(0, 0, W, 4, '#2c6c58');
+  box(0, 0, W, 1, '#4c9078');
+  box(0, 4, W, 1, '#1c4c40');
+  for (let row = 0; row < 3; row++) {
+    const y = 5 + row * 5.5;
+    box(0, y + 5, W, 0.5, '#a8b0c0');
+    for (let x = rnd() * 40; x < W; x += 50 + rnd() * 70) {
+      box(x, y, 0.5, 5, '#98a0b4');
+      for (const dx of [-2, 2]) box(x + dx, y + 2, 1, 1, '#808898');
+    }
+    for (let i = 0; i < 150; i++) box(rnd() * W, y + rnd() * 5, 3 + rnd() * 9, 0.5, rnd() < 0.6 ? '#d4d8e0' : '#ffffff');
+  }
+  const ad = (x: number, text: string, ink: string, ground: string) => {
+    const w = textWidth(text) * 1.3 + 10;
+    box(x, 5, w, 16, ground);
+    const [word, c] = makeCanvas(textWidth(text) + 1, 8);
+    drawText(c, text, 0, 0, ink);
+    g.drawImage(word, x + 5, 7.5, word.width * 1.3, 11);
+  };
+  // Kept clear of the panels by the benches.
+  ad(6, 'BAIT & TACKLE', '#ffffff', '#28587c');
+  ad(122, 'PINE LODGE', '#f8e8c0', '#2c6c58');
+  ad(700, 'CHILI $4', '#ffffff', '#b83040');
+  ad(774, 'GUS FIXES SLEDS', '#20242f', '#f0c048');
+  ad(908, 'ICE IS THICK', '#b83040', '#ffffff');
+  for (let i = 0; i < 110; i++) box(rnd() * W, 7 + rnd() * 13, 1 + rnd() * 2.5, 0.5 + rnd() * 0.5, '#787c8c');
+  box(0, 21.5, W, 5, '#e0a030');
+  box(0, 21.5, W, 1, '#f4c058');
+  box(0, 26.5, W, 1, '#a87020');
+  for (let x = 0; x < W; x++) box(x, 29.5 - rnd() * 3, 1, 6, '#f8fcff');
+  box(0, 32, W, 32, '#eceef2');
+  paintPanel(g, 0, 'HOME BENCH', '#28588c', '#f0c048');
+  paintPanel(g, 1, 'AWAY BENCH', '#b03844', '#f0c048');
+  paintPanel(g, 2, 'PENALTY BOX', '#20242f', '#f0c048', undefined, ['#b03844', '#28588c']);
+  return canvas;
+}
+
+/** Floodlights on timber poles, with a wire between them. */
+function lamps(props: Props): void {
+  const { solid } = props.all;
+  for (const s of [-1, 1]) {
+    const x = s < 0 ? -58 : SIDE + 58;
+    const tops: V[] = [];
+    for (const y of [60, 262, 664, 838]) {
+      pipe(solid, [[x, y, -1], [x, y, 112]], 2.4, '#7c5c44', 6);
+      pipe(solid, [[x, y - 11, 107], [x, y + 11, 107]], 1.3, '#6c4c38', 5);
+      for (const dy of [-9, 0, 9]) {
+        solid.box(x - s * 2 - 2.6, y + dy - 3, 101, x - s * 2 + 2.6, y + dy + 3, 106, '#30343f');
+        solid.quad([x - s * 4.8, y + dy - 2.6, 101.4], [x - s * 4.8, y + dy + 2.6, 101.4], [x - s * 4.8, y + dy + 2.6, 105.6], [x - s * 4.8, y + dy - 2.6, 105.6], NONE, [1.25, 1.18, 0.96, 1]);
+      }
+      props.heap(x, y, 9, 8, 6);
+      props.shade(x, y, 120, 2.2);
+      tops.push([x, y, 110]);
+    }
+    for (let i = 0; i + 1 < tops.length; i++) {
+      const [p, q] = [tops[i]!, tops[i + 1]!];
+      for (let k = 0; k < 8; k++) {
+        const at = (t: number): V => [x, p[1] + (q[1] - p[1]) * t, 110 - Math.sin(t * Math.PI) * 9];
+        pipe(solid, [at(k / 8), at((k + 1) / 8)], 0.4, '#40384c', 3);
+      }
     }
   }
-  // Flat cuts from the blade of a shovel.
-  for (let i = 0; i < 80; i++) {
-    const [x, y, w] = [rnd() * (W - 60), 8 + rnd() * 34, 14 + rnd() * 24];
-    for (let k = 0; k < 8; k++) box(x + k, y + k, w, 1, k ? 'rgba(255, 252, 246, 0.42)' : '#98b0d8');
-    box(x + 8, y + 8, w, 1, '#8098c8');
-    box(x + w, y, 1, 8, '#a8bce0');
+}
+
+/** Where the stands are on the right, from one end to the other, and how far out and up each row is. */
+export const STANDS = [[116, 236], [690, 806]] as const;
+export const ROWS = [[46, 5], [56, 11], [66, 17]] as const;
+function stands(props: Props): void {
+  const { solid } = props.all;
+  for (const [y0, y1] of STANDS) {
+    for (const [dx, z] of ROWS) {
+      solid.box(SIDE + dx - 4, y0, z + 1.4, SIDE + dx + 4, y1, z + 3, '#c49868', Stuff.Wood);
+      solid.box(SIDE + dx + 4, y0, z - 4, SIDE + dx + 6, y1, z - 2.6, '#a88060', Stuff.Wood);
+      for (let y = y0; y <= y1; y += (y1 - y0) / 4) solid.box(SIDE + dx - 1.4, y - 1.2, -0.5, SIDE + dx + 1.4, y + 1.2, z + 1.4, '#7c5c44');
+      props.heap(SIDE + dx, y0 + 10, 3.6, 9, 2, DAY.snow, solid, 1, z + 3);
+    }
+    for (const y of [y0 - 1, y1 + 1]) pipe(solid, [[SIDE + 42, y, 2], [SIDE + 70, y, 30]], 1.2, '#7c5c44', 5);
+    pipe(solid, [[SIDE + 70, y0 - 1, 30], [SIDE + 70, y1 + 1, 30]], 1.2, '#7c5c44', 5);
   }
-  // Pucks that went in and never came out, twigs, and one lost mitten.
-  for (let i = 0; i < 18; i++) {
-    const [x, y] = [rnd() * W, 24 + rnd() * 24];
-    box(x, y, 5, 3, '#242a38');
-    box(x, y, 5, 1, '#505a70');
+}
+
+/** How far it is from the middle of the ice to the shore. The cabin has a point of land to itself. */
+function shore(a: number): number {
+  const oval = 1 / Math.hypot(Math.cos(a) / 660, Math.sin(a) / 900);
+  const off = Math.atan2(Math.sin(a - POINT), Math.cos(a - POINT));
+  return oval * (1 + Math.sin(a * 3 + 1) * 0.06 + Math.sin(a * 7 + 2) * 0.03 + Math.sin(a * 13) * 0.015) * (1 - 0.2 * Math.exp(-((off / 0.3) ** 2)));
+}
+const round = (a: number, r: number, z: number): V => [CENTER_X + Math.cos(a) * r, CENTER_Y + Math.sin(a) * r, z];
+
+/** Mountains all the way round: rows of ragged faces climbing to a crest, rock below and snow above, lower where the sun goes down. */
+function range(props: Props, roof: Mesh): void {
+  const [steps, rows] = [168, 7];
+  const [big, mid, small] = [bumps(41, 1), bumps(52, 0.34), bumps(63, 0.12)];
+  const on = (f: (x: number, y: number) => number, a: number) => f(Math.cos(a) * 3 + 9, Math.sin(a) * 3 + 9);
+  const crest = (i: number) => {
+    const a = (i / steps) * Math.PI * 2;
+    const gap = Math.abs(Math.atan2(Math.sin(a - SUN), Math.cos(a - SUN)));
+    // Sharp on top: the noise is folded over.
+    const sharp = 1 - Math.abs(on(mid, a) * 2 - 1);
+    return (150 + on(big, a) * 210 + sharp * 150 + on(small, a) * 70) * (0.42 + 0.58 * clamp((gap - 0.1) / 0.5, 0, 1));
+  };
+  const at = (i: number, k: number): V => {
+    const n = i % steps;
+    const t = k / rows;
+    const wob = k && k < rows ? on(small, (n / steps) * 6.28 + k * 1.7) - 0.5 : 0;
+    const a = ((i + wob * 0.9) / steps) * Math.PI * 2;
+    return round(a, 1130 + t * 220 + wob * 26, -12 + crest(n) * (t ** 1.25 + wob * 0.16));
+  };
+  for (let i = 0; i < steps; i++) for (let k = 0; k < rows; k++) {
+    const [p, q, r, s] = [at(i, k), at(i + 1, k), at(i + 1, k + 1), at(i, k + 1)];
+    const high = (p[2] + r[2]) / 2 + (((i * 7 + k * 3) % 5) - 2) * 15;
+    // Bare rock wherever it is too steep for the snow to hold, in gullies that run down from the crest.
+    const gully = Math.sin(i * 1.9 + k * 0.5) + Math.sin(i * 0.83 - k * 0.3);
+    const stone = high > 215 ? '#a0a4c0' : high > 120 ? '#888eae' : '#747ea2';
+    const hex = high > 130 || gully > 0.7 ? '#fdf0ec' : high > 84 ? '#c0c2d8' : '#7888a8';
+    props.face(roof, p, q, r, r, high > 60 && gully < -0.35 ? stone : hex, 1, true);
+    props.face(roof, p, r, s, s, high > 60 && gully < 0.15 && k < rows - 1 ? stone : hex, 1, true);
   }
-  for (let i = 0; i < 40; i++) box(rnd() * W, 6 + rnd() * 38, 1, 3 + rnd() * 5, '#786050');
-  for (const [x, c] of [[420, '#c83040'], [1530, '#3878b8']] as const) {
-    box(x, 18, 8, 9, c);
-    box(x + 8, 21, 3, 4, c);
-    box(x, 27, 8, 3, '#f0f0f0');
+}
+
+/** The ice of the lake itself: dark and wind-blown, with snow lying across it, cracks, and a way swept round for anybody who only wants to skate. */
+function* lake(props: Props, rnd: () => number): Generator<void> {
+  const { solid } = props.all;
+  const flat = (a: V, b: V, c: V, d: V, hex: string, stuff: number = 1) => solid.quad(a, b, c, d, NONE, tint(hex, 1, stuff));
+  const rim = edge(RINK.boards - 1, 60);
+  for (let i = 0; i + 1 < rim.length; i++) {
+    const [p, q] = [rim[i]!, rim[i + 1]!];
+    let from = 0;
+    for (const [to, near, far] of [[150, '#a4d0e4', '#98c8e0'], [520, '#98c8e0', '#88b8d8'], [1000, '#88b8d8', '#a0bcd8']] as const) {
+      solid.quad([...out(p, from), -0.5], [...out(q, from), -0.5], [...out(q, to), -0.5], [...out(p, to), -0.5], NONE, tint(near, 1, Stuff.Lake), tint(far, 1, Stuff.Lake));
+      from = to;
+    }
   }
-  box(0, H - 5, W, 2, '#7894c4');
-  box(0, H - 3, W, 3, '#f8fcff');
-  return canvas;
+  yield;
+  // Swept clear, wide enough for two holding hands.
+  const loop = edge(-190, 40);
+  for (let i = 0; i + 1 < loop.length; i++) {
+    const [p, q] = [loop[i]!, loop[i + 1]!];
+    const w = (s: Step) => 15 + Math.sin(s.along * 0.021) * 3;
+    flat([...out(p, -w(p)), -0.4], [...out(q, -w(q)), -0.4], [...out(q, w(q)), -0.4], [...out(p, w(p)), -0.4], '#c8e6f2', Stuff.Lake);
+    for (const s of [-1, 1]) {
+      const [n, m] = [(k: Step) => s * w(k), (k: Step) => s * (w(k) + 5 + Math.sin(k.along * 0.13 + s) * 2)];
+      props.face(solid, [...out(p, n(p)), -0.4], [...out(q, n(q)), -0.4], [...out(q, (n(q) + m(q)) / 2), 2], [...out(p, (n(p) + m(p)) / 2), 2], DAY.snow, Stuff.Snow, true);
+      props.face(solid, [...out(p, (n(p) + m(p)) / 2), 2], [...out(q, (n(q) + m(q)) / 2), 2], [...out(q, m(q)), -0.4], [...out(p, m(p)), -0.4], DAY.snow, Stuff.Snow, true);
+    }
+  }
+  yield;
+  const away = (x: number, y: number) => Math.max(-x, x - SIDE, -y, y - TOP);
+  // Snow in long low drifts, all lying the way the wind blows.
+  for (let i = 0; i < 90; i++) {
+    const [a, r] = [rnd() * Math.PI * 2, 0.34 + rnd() * 0.62];
+    const [x, y] = round(a, shore(a) * r, 0);
+    const size = 16 + rnd() * 50;
+    if (away(x, y) < size + 42 || Math.abs(away(x, y) - 190) < size * 0.34 + 24) continue;
+    props.heap(x, y, size, size * 0.34, 1.6 + rnd() * 3, '#f4f4fa');
+  }
+  for (const [x, y, rx, ry] of [[-56, 200, 20, 9], [SIDE + 60, 384, 18, 8], [-62, 770, 24, 9], [SIDE + 58, 560, 19, 7], [-58, 60, 22, 8], [SIDE + 62, 40, 24, 9], [130, -58, 30, 9], [350, -62, 34, 10]] as const) props.heap(x, y, rx, ry, 2.4, '#f4f4fa');
+  yield;
+  // Cracks, wandering off for miles.
+  const crack = (x: number, y: number, way: number, long: number, wide: number) => {
+    for (let k = 0; k < long; k++) {
+      const turn = way + (rnd() - 0.5) * 0.7;
+      const [nx, ny] = [x + Math.cos(turn) * 15, y + Math.sin(turn) * 15];
+      if (Math.max(away(x, y), away(nx, ny)) > 2) {
+        const [ox, oy] = [-Math.sin(turn) * wide, Math.cos(turn) * wide];
+        flat([x - ox, y - oy, -0.36], [nx - ox, ny - oy, -0.36], [nx, ny, -0.36], [x, y, -0.36], '#f0fafc');
+        flat([x, y, -0.36], [nx, ny, -0.36], [nx + ox, ny + oy, -0.36], [x + ox, y + oy, -0.36], '#78a8c8');
+      }
+      if (wide > 0.6 && rnd() < 0.1) crack(nx, ny, way + (rnd() < 0.5 ? 0.9 : -0.9), long * 0.3, wide * 0.6);
+      [x, y] = [nx, ny];
+      way += (rnd() - 0.5) * 0.3;
+    }
+  };
+  for (const [x, y, way] of [[-28, 300, 2.9], [SIDE + 26, 640, 0.3], [-30, 700, 3.4], [SIDE + 28, 180, -0.4], [200, -30, -1.2], [90, TOP + 20, 1.9], [-40, 130, 3.9], [SIDE + 30, 850, 0.7]] as const) crack(x, y, way, 34, 1);
+  for (let i = 0; i < 26; i++) {
+    const a = rnd() * Math.PI * 2;
+    const [x, y] = round(a, shore(a) * (0.5 + rnd() * 0.4), 0);
+    crack(x, y, rnd() * 7, 14 + rnd() * 20, 0.9);
+  }
+  yield;
+  // Where two sheets have pushed against each other, blocks of blue ice stand on end.
+  for (const [x0, y0, x1, y1] of [[-540, 180, -210, 30], [SIDE + 220, 860, SIDE + 560, 610], [-330, -330, 20, -400]] as const) for (let i = 0; i < 26; i++) {
+    const t = i / 25;
+    const [x, y] = [x0 + (x1 - x0) * t + Math.sin(i * 1.9) * 9, y0 + (y1 - y0) * t + Math.cos(i * 1.3) * 9];
+    props.cone(solid, x, y, -1, 9 + rnd() * 7, 7 + rnd() * 13, 1 + rnd() * 3, i % 3 ? '#a4dcec' : '#e4f4fa', { sides: 4, turn: rnd() * 3 });
+  }
 }
 
 export function* buildPond(): Generator<void, ArenaMeshes> {
@@ -140,91 +285,100 @@ export function* buildPond(): Generator<void, ArenaMeshes> {
   const rnd = scatter(3301);
   const props = new Props(all, rnd, DAY);
   layIce(all.ice);
-  props.ground('#f0f0f8', '#e4dce8');
 
   yield;
-  // Snowbanks: a cut face towards the ice, a round top, and a long slope down behind.
+  // Low boards with no glass, propped up from behind, with what came off the ice piled against them.
   const inner = edge(RINK.boards, 13);
   const lump = bumps(12, 1);
   const low = (s: Step) => { const n = clamp(s.ny * 1.4, 0, 1); return n * n * (3 - 2 * n); };
   const last = inner.length - 1;
-  const heights = inner.map((s, i) => {
-    const n = lump((i % last) * 0.42, 3) * 0.75 + lump((i % last) * 1.3, 8) * 0.35;
-    // Dug out for the benches, but for a lip that stops the puck.
-    return cleared(s) ? 8 + n * 2 : (15 + n * 13) * (1 - low(s) * 0.82);
-  });
-  const lean = inner.map((s, i) => cleared(s) ? LEAN - 5 : LEAN - 3 + lump((i % last) * 0.6, 20) * 7);
-  const wide = inner.map((s, i) => cleared(s) ? 7 : 34 + lump((i % last) * 0.5, 40) * 26);
+  const high = (s: Step) => 20 + (2 - 20) * low(s);
+  const heights = inner.map((s, i) => (7 + lump((i % last) * 0.42, 3) * 8 + lump((i % last) * 1.3, 8) * 3) * (1 - low(s) * 0.86));
+  const wide = inner.map((_, i) => 17 + lump((i % last) * 0.5, 40) * 15);
   inner.slice(1).forEach((b, i) => {
     const a = inner[i]!;
-    const [ha, hb, la, lb, wa, wb] = [heights[i]!, heights[i + 1]!, lean[i]!, lean[i + 1]!, wide[i]!, wide[i + 1]!];
-    all.boards.quad([a.x, a.y, 0], [b.x, b.y, 0], [...out(b, lb), hb], [...out(a, la), ha], [a.along / BOARD_WIDE, 0, b.along / BOARD_WIDE, 1], WHITE);
+    const [ra, rb] = [high(a), high(b)];
+    all.boards.quad([a.x, a.y, 0], [b.x, b.y, 0], [...out(b, LEAN - 3), rb], [...out(a, LEAN - 3), ra], [a.along / BOARD_WIDE, 0, b.along / BOARD_WIDE, 1 / BOARD_PARTS], WHITE);
+    solid.quad([...out(a, LEAN - 3), ra], [...out(b, LEAN - 3), rb], [...out(b, LEAN + 1), rb], [...out(a, LEAN + 1), ra], NONE, tint(i % 8 ? '#3c8068' : '#34745c', 1));
+    solid.quad([...out(a, LEAN + 1), -0.5], [...out(b, LEAN + 1), -0.5], [...out(b, LEAN + 1), rb], [...out(a, LEAN + 1), ra], NONE, tint('#a88460', 1, Stuff.Wood));
+    if (i % 4 === 0 && ra > 8) {
+      const [x, y] = out(a, LEAN + 2.4);
+      solid.box(x - 1.4, y - 1.4, -0.5, x + 1.4, y + 1.4, ra, '#7c5c44');
+    }
+    if (cleared(a) && cleared(b)) return;
+    const [ha, hb, wa, wb] = [heights[i]!, heights[i + 1]!, wide[i]!, wide[i + 1]!];
     const strip = (d0: number, u0: number, d1: number, u1: number) => props.face(solid,
-      [...out(a, la + wa * d0), ha * u0], [...out(b, lb + wb * d0), hb * u0], [...out(b, lb + wb * d1), hb * u1 - (u1 ? 0 : 0.4)], [...out(a, la + wa * d1), ha * u1 - (u1 ? 0 : 0.4)], DAY.snow, Stuff.Snow, true);
-    strip(0, 1, 0.18, 1.12);
-    strip(0.18, 1.12, 0.45, 0.8);
-    strip(0.45, 0.8, 0.75, 0.3);
-    strip(0.75, 0.3, 1, 0);
+      [...out(a, LEAN + 2 + wa * d0), ha * u0], [...out(b, LEAN + 2 + wb * d0), hb * u0], [...out(b, LEAN + 2 + wb * d1), u1 ? hb * u1 : -0.5], [...out(a, LEAN + 2 + wa * d1), u1 ? ha * u1 : -0.5], DAY.snow, Stuff.Snow, true);
+    strip(0, 0.9, 0.3, 1);
+    strip(0.3, 1, 0.62, 0.6);
+    strip(0.62, 0.6, 1, 0);
   });
+  layPanels(all.boards, LEAN - 3, 20);
   yield;
   for (const side of [0, 1] as const) buildNet(all, side, 'old');
 
   yield;
-  // Trees all round, thinning out by the ice. Those in front are low, to see over.
+  yield* lake(props, rnd);
+  // The shore: snow climbing out of the ice, woods standing on it, and mountains behind the woods.
+  for (let i = 0; i < 120; i++) {
+    const [a, b] = [(i / 120) * Math.PI * 2, ((i + 1) / 120) * Math.PI * 2];
+    for (const [t0, z0, t1, z1] of [[1, -0.6, 1.03, 5], [1.03, 5, 1.2, 13], [1.2, 13, 2.1, 30]] as const) {
+      props.face(solid, round(a, shore(a) * t0, z0), round(b, shore(b) * t0, z0), round(b, Math.min(1300, shore(b) * t1), z1), round(a, Math.min(1300, shore(a) * t1), z1), '#f4f2f8', Stuff.Snow, true);
+    }
+  }
+  yield;
   const greens = ['#2c6450', '#347058', '#28584c', '#3c7458'];
-  const plant = (x: number, y: number, tall: number, tiers = 6) => {
+  const plant = (x: number, y: number, tall: number, tiers = 5) => {
     props.spruce(y > TOP ? all.nearSteps : solid, x, y, tall, greens[Math.floor(rnd() * 4)]!, tiers);
-    if (y < TOP) props.shade(x, y, tall * 1.25, tall * 0.13);
+    if (y < TOP) props.shade(x, y, tall * 1.1, tall * 0.13);
   };
-  const free = (x: number, y: number) => !(x > -70 && x < 210 && y < 0) && !(x > 330 && x < 520 && y < 0 && y > -470) && !(y > 210 && y < 420 && x < 0) && !(x > SIDE && y > 380 && y < 560) && !(x < -90 && y > 600 && y < 760);
-  for (let i = 0; i < 66; i++) {
+  const yard = (x: number, y: number) => x > 318 && x < 540 && y > -450 && y < -200;
+  for (let i = 0; i < 84; i++) {
     if (i % 12 === 11) yield;
-    const [a, r] = [rnd() * Math.PI * 2, rnd()];
-    const [x, y] = [CENTER_X + Math.cos(a) * (400 + r * 330), CENTER_Y + Math.sin(a) * (670 + r * 300)];
-    if (free(x, y)) plant(x, y, 100 + rnd() * 110, 5);
+    const a = rnd() * Math.PI * 2;
+    const [x, y] = round(a, shore(a) * (1.05 + rnd() * 0.16), 0);
+    if (!yard(x, y)) plant(x, y, 90 + rnd() * 90);
   }
   yield;
-  // Thick forest behind them, on ground that climbs.
-  for (let i = 0; i < 620; i++) {
+  for (let i = 0; i < 560; i++) {
     if (i % 120 === 119) yield;
-    const [a, r] = [(i / 620) * Math.PI * 2 + rnd() * 0.02, rnd()];
-    const [x, y] = [CENTER_X + Math.cos(a) * (760 + r * 200), CENTER_Y + Math.sin(a) * (960 + r * 80)];
-    props.distant(roof, x, y, 90 + rnd() * 80 + r * 50, r > 0.55 ? '#4c7078' : r > 0.25 ? '#406864' : '#346054');
+    const a = (i / 560) * Math.PI * 2 + rnd() * 0.02;
+    const r = rnd();
+    const [x, y] = round(a, Math.min(1110, shore(a) * (1.16 + r * 0.3)), 0);
+    if (!yard(x, y)) props.distant(roof, x, y, 80 + rnd() * 70 + r * 50, r > 0.55 ? '#4c7078' : r > 0.25 ? '#406864' : '#346054');
   }
   yield;
-  // The ones that can be seen from above, just past the banks.
-  for (let y = -30; y < TOP; y += 66) for (const side of [-1, 1]) {
-    const at = y + (rnd() - 0.5) * 40;
-    const x = side < 0 ? -104 - rnd() * 60 : SIDE + 104 + rnd() * 60;
-    if (free(x, at)) plant(x, at, 66 + rnd() * 56, 5);
-  }
-  yield;
-  // Young ones right behind the snow, birches, and boulders.
-  for (const [x, y, tall] of [[-72, 40, 44], [-78, 98, 58], [-70, 196, 38], [-76, 588, 50], [SIDE + 74, 64, 56], [SIDE + 78, 150, 42], [SIDE + 72, 214, 50], [SIDE + 78, 410, 42], [SIDE + 82, 812, 46], [SIDE + 76, 880, 58], [-80, 830, 52]] as const) plant(x, y, tall, 5);
-  for (const [x, y, tall] of [[-120, 10, 170], [-138, 34, 140], [SIDE + 128, 250, 180], [SIDE + 146, 272, 150], [SIDE + 118, 640, 170], [-132, 468, 160], [232, -150, 170], [252, -164, 140], [-30, -110, 150]] as const) {
-    props.bare(solid, x, y, tall, '#e8e4dc', true);
-    props.shade(x, y, tall, 2.6);
+  // Two islands, with a few trees holding on to each.
+  for (const [ix, iy, size] of [[-330, 250, 74], [SIDE + 350, 560, 88]] as const) {
+    props.heap(ix, iy, size, size * 0.66, 12);
+    for (const [dx, dy, tall] of [[-26, -8, 104], [2, 8, 132], [30, -4, 88], [14, -24, 112], [-42, 12, 64]] as const) plant(ix + dx, iy + dy, tall);
+    props.rock(ix - size * 0.7, iy + size * 0.5, 14);
+    props.rock(ix + size * 0.8, iy + size * 0.24, 10);
+    props.bare(solid, ix + 50, iy + 14, 120, '#e8e4dc', true);
     yield;
   }
-  yield;
-  for (const [x, y, size] of [[-58, 150, 12], [-70, 164, 8], [SIDE + 66, 480, 13], [SIDE + 80, 494, 8], [SIDE + 60, 20, 11], [40, -72, 12], [22, -80, 8], [310, -80, 12], [330, -72, 7], [-62, 720, 10]] as const) props.rock(x, y, size);
-  yield;
-  for (const [x, y, n] of [[-52, 120, 16], [SIDE + 54, 190, 18], [210, -62, 22], [232, -58, 14], [SIDE + 62, 528, 14], [-60, 606, 16], [30, -52, 14], [440, -58, 16], [SIDE + 52, 740, 16], [-50, 860, 16]] as const) props.reeds(x, y, n);
-  for (let i = 0; i < 40; i++) {
-    const [a, r] = [rnd() * Math.PI * 2, 1 + rnd() * 0.5];
-    props.heap(CENTER_X + Math.cos(a) * 390 * r, CENTER_Y + Math.sin(a) * 620 * r, 40 + rnd() * 50, 26 + rnd() * 30, 4 + rnd() * 9);
+  for (const [x, y, tall] of [[318, -296, 170], [536, -300, 180], [556, -276, 140], [300, -330, 150]] as const) {
+    props.bare(solid, x, y, tall, '#e8e4dc', true);
+    props.shade(x, y, tall, 2.6);
   }
+  // Young spruces stuck in the ice, to show the way after dark.
+  for (const [x, y] of [[-76, -20], [-74, 210], [-78, 600], [SIDE + 78, 560], [SIDE + 76, 330], [SIDE + 78, 20], [90, -84], [396, -84], [352, -150], [-72, 860], [SIDE + 74, 880]] as const) plant(x, y, 30 + rnd() * 10, 4);
+  for (const [x, y, n] of [[300, -236, 22], [560, -232, 18], [-270, 290, 16], [SIDE + 270, 600, 18]] as const) props.reeds(x, y, n);
+  yield;
+  lamps(props);
+  stands(props);
 
   yield;
   // A dock, frozen in for the winter, with a canoe upside down beside it.
-  solid.box(92, -190, 6, 126, -44, 9, '#a88460', Stuff.Wood);
-  for (const y of [-46, -96, -146, -186]) for (const x of [91, 127]) {
+  const DX = 404;
+  solid.box(DX, -290, 6, DX + 34, -150, 9, '#a88460', Stuff.Wood);
+  for (const y of [-152, -196, -242, -286]) for (const x of [DX - 1, DX + 35]) {
     pipe(solid, [[x, y, -1], [x, y, 18]], 2.2, '#6c5040', 6);
     props.cone(solid, x, y, 18, 2.6, 20.5, 0.6, DAY.snow, { sides: 6 });
   }
-  solid.box(95, -188, 9, 123, -112, 10.4, '#fcfaf8', Stuff.Snow);
-  pipe(solid, [[91, -46, 14], [91, -71, 11], [91, -96, 14], [91, -121, 11], [91, -146, 14]], 0.8, '#d8c8a0', 4);
-  const [kx, ky] = [156, -84];
+  solid.box(DX + 3, -288, 9, DX + 31, -212, 10.4, '#fcfaf8', Stuff.Snow);
+  pipe(solid, [[DX - 1, -152, 14], [DX - 1, -174, 11], [DX - 1, -196, 14], [DX - 1, -219, 11], [DX - 1, -242, 14]], 0.8, '#d8c8a0', 4);
+  const [kx, ky] = [DX + 62, -196];
   for (let k = 0; k < 9; k++) {
     const half = (t: number) => Math.sin(Math.min(1, Math.max(0, t)) * Math.PI) ** 0.6;
     const [t0, t1] = [k / 9, (k + 1) / 9];
@@ -317,7 +471,7 @@ export function* buildPond(): Generator<void, ArenaMeshes> {
   props.bag(SIDE + 64, 112, '#2c6450', false);
   props.shovel(SIDE + 54, 640, '#3868b0');
   props.shovel(-50, 690, '#c83040');
-  props.shovel(204, -46, '#e0a030');
+  props.shovel(204, -40, '#e0a030');
   for (let i = 0; i < 5; i++) for (const d of [0, 4]) {
     const [bx, by] = [SIDE + 46 + (i % 2) * 2, 560 + i * 9 + d - 12];
     solid.box(bx - 3, by - 1.4, 0, bx + 3, by + 1.4, 3, ['#6c4428', '#282c38', '#a86c38', '#c83040', '#3c5c40'][i]!);
@@ -325,11 +479,10 @@ export function* buildPond(): Generator<void, ArenaMeshes> {
   }
   solid.box(-60, 770, 0, -44, 784, 8, '#b08850', Stuff.Wood);
   for (let i = 0; i < 9; i++) props.cone(solid, -57 + (i % 3) * 5, 773 + Math.floor(i / 3) * 4, 8, 2.4, 9.6, 2.4, '#20222c', { sides: 7 });
-  sign(all, 330, -66, 12, 62, 15, 0);
-  sign(all, SIDE + 72, 760, 12, 50, 12.5, 1);
+  sign(all, 330, -50, 12, 62, 15, 0);
   yield;
   // Ways down to the ice.
-  props.steps(400, -290, -160, 225, 28, '#c4cce4');
+  props.steps(380, -270, -110, 190, 22, '#c4cce4');
   props.steps(-120, 690, 70, -40, 9, '#c4cce4');
   props.steps(10, -170, 60, 110, 13, '#c4cce4');
 
@@ -391,14 +544,9 @@ export function* buildPond(): Generator<void, ArenaMeshes> {
   disc(66, '#ffe8bc', 4);
   disc(36, '#fffae4', 8);
   for (const [a, z, w] of [[SUN - 0.5, 330, 150], [SUN + 0.36, 390, 190], [SUN + 0.82, 300, 160], [SUN + 1.4, 430, 200], [SUN - 1.1, 440, 170], [SUN + 2.2, 340, 200], [SUN + 3.1, 420, 180], [SUN + 4, 330, 190]] as const) props.cloud(a, z, w, '#fce8dc', '#f0a890');
-  for (let i = 0; i < 19; i++) {
-    const a = (i / 19) * Math.PI * 2 + rnd() * 0.12;
-    // A gap for the sun to go down in.
-    const gap = Math.abs(Math.atan2(Math.sin(a - SUN), Math.cos(a - SUN)));
-    props.peak(CENTER_X + Math.cos(a) * 1250, CENTER_Y + Math.sin(a) * 1250, 190 + rnd() * 90, (170 + rnd() * 170) * (gap < 0.35 ? 0.55 : 1), '#8c98b8', '#fcece8');
-  }
-  horizon(roof, 1130, 200, () => -20, ridge(15, 92, 40), tint('#90a0b8', 1), tint('#6c88a0', 1));
-  horizon(roof, 1050, 220, () => -20, ridge(31, 56, 42), tint('#5c808c', 1), tint('#4c747c', 1));
+  range(props, roof);
+  yield;
+  horizon(roof, 1118, 220, () => -20, ridge(31, 40, 30), tint('#5c808c', 1), tint('#4c747c', 1));
 
   yield;
   // The cabin on the shore: logs, a porch, a lamp in the window, and somebody's supper on.

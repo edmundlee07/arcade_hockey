@@ -14,7 +14,7 @@ the odd fight. See [PLAN.md](PLAN.md) for the thinking behind it.
 - **Shootout:** three shots each, then sudden death. Skate in and beat the goalie, then
   move your own goalie from side to side and press either button to dive.
 - **Places:** quick matches and shootouts can be in the arena, in a football stadium at dusk, on a
-  frozen pond (snowbanks stop the puck) or in a backyard at night (under every light they own).
+  rink in the middle of a frozen mountain lake (the last of the sun, and a fire going) or in a backyard at night (under every light they own).
 - **Practice:** the ice to yourself.
 
 ## Surprises
@@ -29,10 +29,10 @@ the odd fight. See [PLAN.md](PLAN.md) for the thinking behind it.
   the first time. After that the referee's arm goes up, and play stops once the guilty team touches the puck. That is ten seconds
   in the box and a power play, unless the other team scores first. At most one a team each period, never in overtime, and your
   computer teammates always behave. Trip somebody who is in alone and it is a penalty shot.
-- **Every place has a trick:** the pond cracks under big hits, a dog steals the puck in the backyard, snow
+- **Every place has a trick:** the lake cracks under big hits, a dog steals the puck in the backyard, snow
   squalls blow it about at the Outdoor Classic, and octopuses land on the ice in the arena.
 - **Hat tricks:** three goals by one player and the hats come raining down.
-- **Benches and penalty boxes:** every place has a bench for each team with its players on it, and a penalty box. The pond
+- **Benches and penalty boxes:** every place has a bench for each team with its players on it, and a penalty box. The lake
   has planks on stumps and a pen made of branches, and the backyard has home-made benches and garden chairs behind a picket
   fence. Whoever is sent off sits there until their time is up.
 - **Small touches:** sticks that snap on a hard shot, goalies who stop for a drink, a water bottle that flies off the

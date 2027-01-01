@@ -1,6 +1,6 @@
 import { BENCHES, RINK } from '../data/tuning';
-import { CENTER_X, CENTER_Y, clamp, goalLineY, outward } from '../sim/rink';
-import { bumps, creaseSize, edge, ICE_ROWS, Mesh, RISE, Stuff, tint } from './arena';
+import { CENTER_X, CENTER_Y, clamp } from '../sim/rink';
+import { bumps, edge, ICE_ROWS, Mesh, RISE, Stuff, tint } from './arena';
 import type { ArenaMeshes, Color, Step, V } from './arena';
 import { rgb } from './figure';
 import { pipe } from './net';
@@ -81,6 +81,24 @@ export class Sheet {
     return this.canvas;
   }
 
+  /** Mountains over water, in a ring: the badge of whoever looks after this rink. */
+  crest(cx: number, cy: number): void {
+    const { g } = this;
+    const shape = (color: string, points: readonly (readonly [number, number])[]) => {
+      g.fillStyle = color;
+      g.beginPath();
+      for (const [x, y] of points) g.lineTo(cx + x, (cy + y) * RISE);
+      g.fill();
+    };
+    g.globalAlpha = 0.5;
+    shape('#2c5cb4', [[-41, 12], [-20, -20], [-9, -5], [8, -35], [25, -8], [31, -16], [42, 12]]);
+    shape('#3c70c4', [[8, -35], [25, -8], [31, -16], [42, 12], [14, 12], [3, -6]]);
+    shape('#f8fcff', [[8, -35], [18, -19], [12, -22], [8, -14], [3, -20], [-1, -18]]);
+    shape('#f8fcff', [[-20, -20], [-13, -10], [-18, -12], [-22, -6], [-27, -9]]);
+    for (const [y, w] of [[17, 40], [23, 34], [29, 25]] as const) shape('#cc3c54', [[-w, y - 1.3], [w, y - 1.3], [w - 4, y + 1.3], [-w + 4, y + 1.3]]);
+    g.globalAlpha = 1;
+  }
+
   /** Words on the ice, as faint as asked. */
   words(text: string, y: number, color: string, size: number, strength: number): void {
     const [word, w] = makeCanvas(textWidth(text, size), size * 7);
@@ -91,19 +109,6 @@ export class Sheet {
     this.g.globalAlpha = 1;
   }
 }
-
-/** Goal lines and creases, done by hand with a brush, so they wander. */
-export function brushed(sheet: Sheet, red: Pair, crease: Pair, wander: (x: number, y: number) => number): void {
-  for (const side of [0, 1] as const) {
-    const line = goalLineY(side);
-    const out = outward(side);
-    const [size, far] = [creaseSize(), creaseSize() + 11];
-    sheet.fill(CENTER_X - far, line - far, CENTER_X + far, line + far, crease, (x, y) => (y - line) * out > 0 && Math.hypot(x - CENTER_X, y - line) < size - 1 + wander(x, y) * 3 && wander(x * 3, y * 3) > 0.32);
-    sheet.fill(CENTER_X - far, line - far, CENTER_X + far, line + far, red, (x, y) => (y - line) * out > 0 && Math.abs(Math.hypot(x - CENTER_X, y - line) - size - wander(x, y) * 3) < 1.5);
-    sheet.fill(0, line - 5, SIDE, line + 5, red, (x, y) => Math.abs(y - line - (wander(x, line) - 0.5) * 3) < 1.6 && wander(x * 4, y) > 0.2);
-  }
-}
-
 
 export const out = (s: Step, d: number) => [s.x + s.nx * d, s.y + s.ny * d] as const;
 
@@ -358,24 +363,5 @@ export class Props {
       for (let k = 0; k < 5; k++) strip(s, r * (1.5 - k * 0.24), z + k * r * 0.26, z + (k + 1) * r * 0.26 + 0.5, k < 1 ? under : top, k + i * 0.5);
     }
     strip(0, wide * 0.86, z - 7, z + 2, under, 6);
-  }
-
-  /** A mountain: ragged faces, light on one side and blue on the other, white above a crooked line. */
-  peak(x: number, y: number, wide: number, tall: number, stone: string, snow: string): void {
-    const { rnd, all: { roof } } = this;
-    const sides = 11;
-    const spin = rnd() * 3;
-    const rough = Array.from({ length: sides }, () => 0.75 + rnd() * 0.5);
-    const line = Array.from({ length: sides }, () => 0.42 + rnd() * 0.26);
-    const at = (i: number, t: number): V => {
-      const a = spin + ((i % sides) / sides) * Math.PI * 2;
-      const r = wide * (1 - t) ** 1.12 * (t < 0.05 ? 1 : rough[i % sides]! * 0.5 + 0.5);
-      return [x + Math.cos(a) * r, y + Math.sin(a) * r, tall * t - 10];
-    };
-    for (let i = 0; i < sides; i++) {
-      const [p, q] = [line[i]!, line[(i + 1) % sides]!];
-      this.face(roof, at(i, 0), at(i + 1, 0), at(i + 1, q), at(i, p), stone, 1, true);
-      this.face(roof, at(i, p), at(i + 1, q), at(i + 1, 1), at(i, 1), snow, 1, true);
-    }
   }
 }

@@ -3920,7 +3920,7 @@ const TURNS = [0, 6, 13, 19, 26, 32];
 /** What each highlight is called. */
 const CAPTIONS: Partial<Record<Kind, string>> = {
   goal: 'TOP SHELF', hit: 'KEEP YOUR HEAD UP', save: 'STOOD ON HIS HEAD', fight: 'FIVE FOR FIGHTING', rush: 'ROOM TO SKATE', teams: 'PICK A SIDE', jerseys: '18 JERSEYS',
-  pond: 'BRING A SHOVEL', shootout: 'JUST YOU AND HIM', backyard: 'DAD BUILT THIS ONE', cup: 'WIN THE CUP',
+  pond: 'OUT ON THE LAKE', shootout: 'JUST YOU AND HIM', backyard: 'DAD BUILT THIS ONE', cup: 'WIN THE CUP',
 };
 /** What each team calls its home, away, alternate and old sweaters. */
 const NAMES: Record<string, readonly [string, string, string, string]> = {

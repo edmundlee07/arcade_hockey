@@ -364,7 +364,7 @@ export function paintBoards([home, away]: readonly [Kit, Kit], classic = false):
 }
 
 /** What textured pieces are made of. These follow 1, which means plain. */
-export const Stuff = { Rubber: 2, Concrete: 3, Riser: 4, Wood: 5, Panel: 6, Stairs: 7, Snow: 8, Siding: 9, Logs: 10 } as const;
+export const Stuff = { Rubber: 2, Concrete: 3, Riser: 4, Wood: 5, Panel: 6, Stairs: 7, Snow: 8, Siding: 9, Logs: 10, Lake: 11 } as const;
 const STUFF = 2;
 /** Rink units covered before the pattern repeats. */
 const STUFF_SIZE = 64;
@@ -423,6 +423,18 @@ export function paintStuff(): HTMLCanvasElement[] {
         box(x + 1, y - 1, w, 1, 1);
       }
       specks(60, 0.98, 0.1);
+    } else if (kind === Stuff.Lake) {
+      // Glassy, with cloudy patches and a few fine scratches.
+      for (let y = 0; y < S; y += 2) for (let x = 0; x < S; x += 2) {
+        // Waves that meet up at the edges, so that no seam or spot shows where the picture repeats.
+        const [u, v] = [(x / S) * Math.PI * 2, (y / S) * Math.PI * 2];
+        const cloud = Math.sin(u + Math.sin(v * 2) * 1.2) + Math.sin(v * 2 - Math.sin(u) * 1.6) * 0.7 + Math.sin(u * 3 + v) * 0.5;
+        box(x, y, 2, 2, 0.9 + Math.round(cloud * 1.4) * 0.011);
+      }
+      for (let i = 0; i < 9; i++) {
+        const [x, y, n] = [rnd() * S, rnd() * S, 4 + rnd() * 12];
+        for (let k = 0; k < n; k++) box(Math.floor(x + k) & 63, Math.floor(y + k * (i % 2 ? 0.4 : -0.7)) & 63, 1, 1, 1);
+      }
     } else if (kind === Stuff.Siding) {
       for (let y = 0; y < S; y += 8) {
         box(0, y, S, 1, 0.55);

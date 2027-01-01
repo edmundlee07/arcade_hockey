@@ -21,13 +21,14 @@ describe('places', () => {
     return [w.puck.vx, w.puck.vy] as const;
   };
 
-  it('snowbanks deaden the puck, and the backyard plays like the arena', () => {
+  it('cold boards outdoors take a little off the puck, and the backyard plays like the arena', () => {
     const speed = (p: (typeof PLACE_IDS)[number]) => Math.hypot(...bounce(p));
-    expect(speed('pond')).toBeLessThan(speed('backyard') * 0.6);
+    expect(speed('pond')).toBeLessThan(speed('backyard') * 0.96);
+    expect(speed('pond')).toBeGreaterThan(speed('backyard') * 0.75);
     expect(bounce('backyard')).toEqual(bounce('arena'));
   });
 
-  it('comes off true boards straight, and off snowy ones a little crooked', () => {
+  it('comes off true boards straight, and off ones put up by hand a little crooked', () => {
     const most = (p: (typeof PLACE_IDS)[number]) => Math.max(...[1, 2, 3, 4, 5, 6].map((seed) => Math.abs(bounce(p, seed)[1])));
     expect(most('arena')).toBeLessThan(1);
     expect(most('backyard')).toBeLessThan(1);

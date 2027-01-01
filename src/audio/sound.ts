@@ -455,13 +455,7 @@ export class Sound {
         for (const at of [0, 0.16]) this.sample('push', 0.3 * near, { at, wet: 0.25, rate: 1.08 });
         break;
       case 'board':
-        if (this.venue === 'pond') {
-          // Straight into the snow.
-          this.sample('crunch', (0.12 + p * 0.3) * near, { rate: 0.6 });
-          this.hiss(0.14, 700, (0.08 + p * 0.2) * near);
-          break;
-        }
-        if (this.venue === 'backyard') {
+        if (this.venue === 'backyard' || this.venue === 'pond') {
           // Hollow planks, and none of them nailed down quite right.
           this.tone('triangle', 210 + Math.random() * 70, 120, 0.09, (0.25 + p * 0.5) * near);
           this.sample('tap', (0.4 + p * 0.8) * near, { rate: 0.6 });

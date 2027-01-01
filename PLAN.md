@@ -393,7 +393,7 @@ work the same everywhere.
 |---|---|---|
 | **Arena** | Two full decks, a big screen over center ice and one in each far corner with the live score, exits, catwalks, banners, home-made signs | True boards |
 | **Outdoor Classic** | A rink in the middle of a football field at dusk: a full stadium, floodlights, the city behind a giant live scoreboard, yard lines under the snow, a small rink for children, fireworks after goals | A little snow on the ice, so the boards are slightly slower. Crowd, organ and horns as in the arena, with a light wind |
-| **Pond** | Frozen lake as the sun goes down: snowbanks for boards, cracked blue ice, a forest and mountains, a log cabin, a fishing hut, a fire, a few people watching from the bank | Snowbanks deaden the puck. No glass, no organ, just wind, skates and voices |
+| **Pond** | A rink in the middle of a frozen mountain lake as the sun goes down: low wooden boards with local adverts, proper painted lines over ice with long cracks in it, floodlights on poles, two small stands, a swept path for skating round, islands, a log cabin and dock on the shore, and snowy mountains all the way round | Boards a little slower and a little crooked. No glass, no organ, just wind, skates and voices |
 | **Backyard** | Night: low wooden boards, string lights and work lamps, a house with every window lit, a garage with a hoop, a tree house, neighbors down the street, family and a dog watching | A proper rink: straight lines, and boards as true as the arena's |
 
 Every place has the same rink size and shape, so skating, passing and the

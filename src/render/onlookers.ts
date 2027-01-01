@@ -2,7 +2,7 @@ import { RINK } from '../data/tuning';
 import type { Place } from '../data/places';
 import { CENTER_X, CENTER_Y } from '../sim/rink';
 import { KENNEL } from '../sim/quirks';
-import { FIRE } from './pond';
+import { FIRE, ROWS, STANDS } from './pond';
 
 /** Somebody watching from the snow, or from the back step. `way` is one of `Folk`. */
 export interface Onlooker { x: number; y: number; z: number; angle: number; size: number; who: number; way: 'stand' | 'sit' | 'dog' }
@@ -18,8 +18,10 @@ export const ONLOOKERS: Record<Exclude<Place, 'arena'>, readonly Onlooker[]> = {
     // Round the fire, and one who can't look away from the game.
     at(fx - 14, fy - 34, 0, 'sit', 1, 9, fx, fy), at(fx + 12, fy - 34, 1, 'sit', 0.96, 9, fx, fy), at(fx - 34, fy + 2, 2, 'sit', 1, 9, CENTER_X, fy),
     at(-42, 240, 3), at(-46, 262, 4, 'stand', 0.7), at(-60, 474, 5), at(-46, 640, 6, 'stand', 0.74), at(-44, 660, 7),
-    at(R + 44, 330, 6, 'stand', 0.7), at(R + 46, 590, 2), at(R + 44, 676, 1, 'stand', 1.02), at(R + 46, 696, 4, 'stand', 0.66),
-    at(272, -48, 0, 'stand', 1, 0, 290, 300), at(108, -60, 5, 'stand', 1, 7, 140, 300), at(-30, 470, 8, 'dog'),
+    at(R + 44, 330, 6, 'stand', 0.7), at(R + 46, 596, 2), at(272, -48, 0, 'stand', 1, 0, 290, 300), at(421, -168, 5, 'stand', 1, 9, 300, 300),
+    // The stands, which are as full as they get.
+    ...([[0, 0, 0.28, 3], [0, 1, 0.5, 1], [0, 1, 0.66, 7], [0, 2, 0.8, 4], [1, 0, 0.3, 5], [1, 0, 0.44, 0], [1, 1, 0.72, 2], [1, 2, 0.52, 6]] as const)
+      .map(([stand, row, t, who]) => at(R + ROWS[row][0], STANDS[stand][0] + t * (STANDS[stand][1] - STANDS[stand][0]), who, 'sit', who === 4 ? 0.8 : 1, ROWS[row][1] + 2.4)), at(-30, 470, 8, 'dog'),
   ],
   classic: [
     // Crews with their hands in their pockets, children waiting for their turn, and whoever sings at the break.
