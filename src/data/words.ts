@@ -1,4 +1,5 @@
 import type { Place } from './places';
+import type { FoulKind } from '../sim/types';
 import type { TeamId } from './teams';
 
 /**
@@ -23,6 +24,12 @@ export const GOALS: Record<TeamId, readonly string[]> = {
   owls: ['WAITED ALL NIGHT FOR THAT', 'NEVER MADE A SOUND', 'SAW IT BEFORE YOU DID', "IT'S PAST YOUR BEDTIME"],
   pigeons: ['RIGHT ON YOUR WINDSHIELD', 'COO', 'EVERYBODY MOVE OVER', 'STOLE YOUR LUNCH TOO'],
   beavers: ['MEASURED TWICE, SHOT ONCE', 'CHEWED RIGHT THROUGH THEM', "THEY'LL BUILD ON THAT", 'NICE BIT OF WORK'],
+};
+/** What each penalty is called, and what it was for. */
+export const FOULS: Record<FoulKind, { name: string; why: string; short: string }> = {
+  interference: { name: 'INTERFERENCE', why: 'HIT SOMEBODY WITHOUT THE PUCK', short: 'NO PUCK, NO HIT' },
+  boarding: { name: 'BOARDING', why: 'HIT FROM BEHIND, INTO THE BOARDS', short: 'NOT FROM BEHIND, NOT THERE' },
+  tripping: { name: 'TRIPPING', why: 'GOT THE SKATES, NOT THE PUCK', short: 'POKE THE PUCK, NOT THE SKATES' },
 };
 export const EMPTY = 'NOBODY HOME';
 export const SOFT = "GOALIE WOULD LIKE THAT ONE BACK";

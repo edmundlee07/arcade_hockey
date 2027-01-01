@@ -32,6 +32,7 @@ const WORDS = {
   glass: ['CRASH!', 'SMASH!'],
   dog: ['YOINK!', 'FETCH!'],
   honk: ['HONK!'],
+  trip: ['TIMBER!', 'WHOOPS!'],
 } as const;
 type Word = keyof typeof WORDS;
 

@@ -1,12 +1,13 @@
-import { bulk, DUEL, GOAL_PAUSE, GOALIE, GOLDEN, HOT, NET, PUCK, RINK, SHOT, SKATER, STEP, STICK } from '../data/tuning';
+import { bulk, DUEL, GOAL_PAUSE, GOALIE, GOLDEN, HOT, NET, PENALTY, PUCK, RINK, SHOT, SKATER, STEP, STICK } from '../data/tuning';
 import {
   CENTER_X, CENTER_Y, clamp, collideBoards, collideNet, collideNetBox, crossesGoal, goalLineY,
   outward, touchesMesh,
 } from './rink';
 import { drag, NO_DOG, NO_OCTOPUS } from './quirks';
+import { isAlone, wrongWith } from './penalties';
 import { NO_REFEREE } from './referee';
 import { NO_INPUT } from './types';
-import type { EventType, Goalie, Input, Side, Skater, World } from './types';
+import type { EventType, FoulKind, Goalie, Input, Side, Skater, World } from './types';
 
 const SIDES: readonly Side[] = [0, 1];
 const TRAIL_LENGTH = Math.round(GOALIE.reaction / STEP);
@@ -28,7 +29,7 @@ export function makeSkater(side: Side): Skater {
   return {
     side, x: CENTER_X, y: CENTER_Y, vx: 0, vy: 0, facing: side === 0 ? -Math.PI / 2 : Math.PI / 2,
     burst: 0, burstWait: 0, charge: -1, poke: 0, lock: 0, swing: 0, safe: 0, ready: 0, down: 0, guard: 0, out: 0, speed: 1, eager: false, shot: 1, might: 1, lane: 0, hold: 0,
-    fumble: 0, wild: 0, saw: -1, late: 0, lost: 0, mad: 0, foe: -1, prevB1: false, prevB2: false,
+    fumble: 0, wild: 0, saw: -1, late: 0, lost: 0, mad: 0, foe: -1, since: 9, prevB1: false, prevB2: false,
   };
 }
 
@@ -45,7 +46,7 @@ export function createWorld(sides: readonly Side[], seed = 1): World {
     goalies: [makeGoalie(0), makeGoalie(1)],
     puck: { x: CENTER_X, y: CENTER_Y, vx: 0, vy: 0, z: 0, vz: 0, owner: -1, heldBy: -1, passTo: -1, shot: false, stopped: false, far: 0 },
     trail: [], seed: seed >>> 0, boards: { bounce: PUCK.boardBounce, rough: 0 }, events: [],
-    goals: [0, 0], arcade: false, hot: -1, streak: { by: -1, count: 0 }, golden: false,
+    goals: [0, 0], arcade: false, strict: [0, 0], hot: -1, streak: { by: -1, count: 0 }, golden: false,
     quirk: null, cracks: [], over: -1, dog: { ...NO_DOG }, ref: { ...NO_REFEREE }, squall: { wait: 0, left: 0, thick: 0, way: 1 },
     octopi: [0, 1, 2].map(() => ({ ...NO_OCTOPUS })), thrown: 0, panes: [], flying: null,
   };
@@ -80,9 +81,9 @@ export function random(w: World): number {
 }
 
 export function emit(
-  w: World, type: EventType, x: number, y: number, power: number, side?: Side, by?: number, on?: number,
+  w: World, type: EventType, x: number, y: number, power: number, side?: Side, by?: number, on?: number, foul?: FoulKind,
 ): void {
-  w.events.push({ type, x, y, power: clamp(power, 0, 1), side, by, on });
+  w.events.push({ type, x, y, power: clamp(power, 0, 1), side, by, on, foul });
 }
 
 export const angleBetween = (a: number, b: number): number => {
@@ -138,6 +139,7 @@ function stepSkater(w: World, index: number, input: Input): void {
   }
   const puck = w.puck;
   const has = puck.owner === index;
+  s.since = has ? 0 : s.since + STEP;
   const press1 = input.b1 && !s.prevB1;
   const press2 = input.b2 && !s.prevB2;
   s.prevB1 = input.b1;
@@ -173,7 +175,7 @@ function stepSkater(w: World, index: number, input: Input): void {
     s.charge = -1;
     if (press1) {
       s.poke = STICK.pokeTime;
-      poke(w, s, STICK.pokeChance);
+      if (!poke(w, s, STICK.pokeChance)) catchSkates(w, index);
     }
     if (s.eager) poke(w, s, STICK.stealRate * STEP);
     if (press2 && receiving) s.ready = SHOT.oneTimerWindow;
@@ -272,18 +274,45 @@ function pass(w: World, index: number, direction: number): void {
   emit(w, 'pass', w.puck.x, w.puck.y, 0.4);
 }
 
-/** Tries to knock the puck off an opponent's stick. */
-function poke(w: World, s: Skater, chance: number): void {
+/** Tries to knock the puck off an opponent's stick. True if it works. */
+function poke(w: World, s: Skater, chance: number): boolean {
   const p = w.puck;
-  if (p.owner < 0) return;
+  if (p.owner < 0) return false;
   const carrier = w.skaters[p.owner]!;
-  if (carrier.side === s.side || carrier.safe > 0 || w.phase !== 'play') return;
+  if (carrier.side === s.side || carrier.safe > 0 || w.phase !== 'play') return false;
   const sx = s.x + Math.cos(s.facing) * STICK.reach * 0.7;
   const sy = s.y + Math.sin(s.facing) * STICK.reach * 0.7;
   const d = Math.min(Math.hypot(p.x - sx, p.y - sy), Math.hypot(p.x - s.x, p.y - s.y));
-  if (d > STICK.pickup + STICK.pokeBonus * 0.5 || random(w) > chance) return;
+  if (d > STICK.pickup + STICK.pokeBonus * 0.5 || random(w) > chance) return false;
   knockLoose(w, carrier, Math.atan2(p.y - s.y, p.x - s.x) + (random(w) - 0.5), 110);
   emit(w, 'steal', p.x, p.y, 0.5);
+  return true;
+}
+
+/** Reaching for the puck from behind may find a pair of skates instead. */
+function catchSkates(w: World, index: number): void {
+  const s = w.skaters[index]!;
+  const on = w.puck.owner;
+  const strict = w.strict[s.side];
+  if (!strict || on < 0) return;
+  const carrier = w.skaters[on]!;
+  if (carrier.side === s.side) return;
+  const [dx, dy] = [carrier.x - s.x, carrier.y - s.y];
+  const d = Math.hypot(dx, dy) || 1;
+  if (d > PENALTY.reach * bulk || (Math.cos(carrier.facing) * dx + Math.sin(carrier.facing) * dy) / d < Math.cos(PENALTY.skates)) return;
+  if (random(w) > PENALTY.catches) return;
+  const alone = isAlone(w, on);
+  emit(w, 'trip', carrier.x, carrier.y, strict > 1 ? 1 : 0.4, s.side, index, on, 'tripping');
+  w.events.at(-1)!.alone = alone;
+  if (strict > 1) {
+    knockLoose(w, carrier, carrier.facing + (random(w) - 0.5), 90);
+    carrier.down = PENALTY.trip;
+    carrier.burst = carrier.ready = carrier.hold = 0;
+  } else {
+    // They keep their feet, just.
+    carrier.vx *= 0.85;
+    carrier.vy *= 0.85;
+  }
 }
 
 function knockLoose(w: World, carrier: Skater, angle: number, speed: number): void {
@@ -345,6 +374,7 @@ function bumpSkaters(w: World): void {
 function flatten(w: World, by: number, on: number, nx: number, ny: number, force: number): void {
   const hitter = w.skaters[by]!;
   const victim = w.skaters[on]!;
+  const foul = wrongWith(w, on, nx, ny);
   if (w.puck.owner === on) {
     knockLoose(w, victim, Math.atan2(ny, nx) + (random(w) - 0.5) * 1.8, 130);
   }
@@ -358,7 +388,7 @@ function flatten(w: World, by: number, on: number, nx: number, ny: number, force
   hitter.burst = 0;
   hitter.vx *= 0.45;
   hitter.vy *= 0.45;
-  emit(w, 'hit', (hitter.x + victim.x) / 2, (hitter.y + victim.y) / 2, force / 260, hitter.side, by, on);
+  emit(w, 'hit', (hitter.x + victim.x) / 2, (hitter.y + victim.y) / 2, force / 260, hitter.side, by, on, foul);
 }
 
 function shoot(w: World, s: Skater, input: Input, oneTimer: boolean): void {
@@ -600,7 +630,7 @@ function slide(w: World): void {
     p.x += p.vx * dt;
     p.y += p.vy * dt;
 
-    if (w.phase === 'play' || w.phase === 'dead') {
+    if (w.phase === 'play' || w.phase === 'dead' || w.phase === 'whistle') {
       for (const g of w.goalies) {
         if (!g.gone && blockPuck(w, g)) return;
       }

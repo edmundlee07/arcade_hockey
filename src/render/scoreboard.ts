@@ -20,7 +20,7 @@ interface Scores {
   time: string;
   /** The last few seconds, while the clock blinks. */
   hot: boolean;
-  /** "3 ON 2" while somebody sits out, and which side has the extra skater. */
+  /** The power play while somebody sits out: which side has the extra skater, and for how long. */
   extra: { side: Side; time: string } | null;
   /** A line about the game. */
   note: string;
@@ -90,7 +90,7 @@ function footnote(g: G, x: number, y: number, w: number, h: number, s: Scores, s
   if (s.extra) {
     fill(g, x, y, w, h, GOLD);
     const who = s.kits[s.extra.side].short;
-    drawText(g, `${who} 3 ON 2`, x + 6, at, INK);
+    drawText(g, `${who} POWER PLAY`, x + 6, at, INK);
     drawText(g, s.extra.time, x + w - 6, at, INK, { align: 1 });
     return;
   }
@@ -112,7 +112,7 @@ function broadcast(g: G, { x, y, w, h }: Rect, s: Scores): void {
   const teams = w - mark - goals - shots - clock;
   frame(g, { x, y, w, h });
   block(g, x, y, w, top, s.extra ? '#c08c10' : '#1c3c70');
-  drawText(g, s.extra ? `${s.kits[s.extra.side].name} 3 ON 2` : s.note, x + 6, y + 3, WHITE, { shadow: INK });
+  drawText(g, s.extra ? `${s.kits[s.extra.side].name} POWER PLAY` : s.note, x + 6, y + 3, WHITE, { shadow: INK });
   if (s.extra) drawText(g, s.extra.time, x + w - 6, y + 3, WHITE, { align: 1, shadow: INK });
   else {
     const wide = s.replay ? 48 : 43;
@@ -236,7 +236,7 @@ function arena(g: G, { x, y, w, h }: Rect, s: Scores): void {
   }
   const mid = x + w / 2;
   bulbs(s.time, mid + 1, y + 9, s.hot ? WHITE : '#ff4830', 2);
-  drawText(g, s.extra ? '3 ON 2' : 'PERIOD', mid + 1, y + 29, s.extra ? GOLD : '#8890a0', { align: 0.5 });
+  drawText(g, s.extra ? 'PP' : 'PERIOD', mid + 1, y + 29, s.extra ? GOLD : '#8890a0', { align: 0.5 });
   if (s.extra) bulbs(s.extra.time, mid + 1, y + h - 21, GOLD, 1);
   else if (s.period > 3) bulbs('OT', mid + 1, y + h - 21, '#ffb020', 1);
   else for (let i = 0; i < 3; i++) fill(g, mid - 14 + i * 11, y + h - 20, 6, 6, i < s.period ? '#ffb020' : '#301c10');

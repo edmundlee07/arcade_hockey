@@ -577,6 +577,27 @@ export class Sound {
         this.swell(0.45, 2);
         this.sample('applause', 0.4, { at: 0.5, wet: 0.5 });
         break;
+      case 'trip':
+        // Wood on a boot, and somebody going down.
+        this.sample('tap', 1.2 * near, { rate: 0.8 });
+        if (p < 1) break;
+        this.sample('oof', 0.45 * near, { at: 0.08 });
+        this.sample('crunch', 0.6 * near, { at: 0.2, wet: 0.2, rate: 1.1 });
+        this.sample('slide', 0.4 * near, { at: 0.24, wet: 0.1 });
+        this.react('ooh', 0.6);
+        break;
+      case 'warning':
+        this.sample('hey', 0.34, { at: 0.12, side: 0, rate: 0.82 });
+        break;
+      case 'delayed':
+        // Whoever has been let down by it lets everybody know.
+        this.react(ours ? 'groan' : 'ooh', 0.55);
+        break;
+      case 'penalty':
+        this.side = 0;
+        for (const at of [0, 0.34]) this.whistle(1.15, at);
+        this.react(ours ? 'groan' : 'yeah', 0.5, 4);
+        break;
       case 'hold':
         this.whistle(0.5);
         break;
@@ -641,7 +662,7 @@ export class Sound {
   }
 
   /** The official's whistle, with the pea rattling inside. */
-  private whistle(volume = 1): void {
+  private whistle(volume = 1, at = 0): void {
     const ctx = this.ctx!;
     const o = ctx.createOscillator();
     const pea = ctx.createOscillator();
@@ -651,10 +672,10 @@ export class Sound {
     pea.frequency.value = 38;
     wobble.gain.value = 130;
     pea.connect(wobble).connect(o.frequency);
-    o.connect(this.envelope(0.17 * volume, 0.28, { attack: 0.015, wet: 0.4 }));
+    o.connect(this.envelope(0.17 * volume, 0.28, { at, attack: 0.015, wet: 0.4 }));
     for (const n of [o, pea]) {
-      n.start();
-      n.stop(ctx.currentTime + 0.3);
+      n.start(ctx.currentTime + at);
+      n.stop(ctx.currentTime + at + 0.3);
     }
   }
 

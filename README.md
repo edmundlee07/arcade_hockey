@@ -23,6 +23,11 @@ the odd fight. See [PLAN.md](PLAN.md) for the thinking behind it.
 - **Golden puck:** in the last 20 seconds the next goal counts double.
 - **A referee:** drops the puck, keeps up with the play from beside the boards, points at the net on a goal,
   waves off posts and hard, fair hits, and stands by when gloves come off. They never get in the way of anybody.
+- **Penalties:** in the arena and at the Outdoor Classic, hitting somebody who doesn't have the puck is interference,
+  hitting them from behind into the boards is boarding, and a poke that gets their skates is tripping. Each team is let off
+  the first time. After that the referee's arm goes up, and play stops once the guilty team touches the puck. That is ten seconds
+  in the box and a power play, unless the other team scores first. At most one a team each period, never in overtime, and your
+  computer teammates always behave. Trip somebody who is in alone and it is a penalty shot.
 - **Every place has a trick:** the pond cracks under big hits, a dog steals the puck in the backyard, snow
   squalls blow it about at the Outdoor Classic, and octopuses land on the ice in the arena.
 - **Breakable glass:** a big enough hit along the boards shatters the pane.

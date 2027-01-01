@@ -1,4 +1,5 @@
 import { DUEL, LEVELS, SHOT, STEP } from '../data/tuning';
+import { lineUp } from './match';
 import type { Match } from './match';
 import { CENTER_X, CENTER_Y, goalLineY, outward } from './rink';
 import { NO_INPUT } from './types';
@@ -21,10 +22,13 @@ export interface Duel {
   /** Seconds since a person last steered their goalie, and until they can dive again. */
   idle: number;
   rest: number;
-  /** How quick each goalie usually is. */
+  /** How quick each goalie is for this, and the rest of the time. */
   quick: [number, number];
+  usual: [number, number];
   /** Buttons held last step, for the goalie. */
   held: boolean;
+  /** For a single penalty shot: what to go back to. */
+  award: { clock: number; arcade: boolean } | null;
 }
 
 const other = (s: Side): Side => (s === 0 ? 1 : 0);
@@ -32,13 +36,44 @@ const other = (s: Side): Side => (s === 0 ? 1 : 0);
 /** Turns a new match into a shootout. Side 0 shoots first. */
 export function startDuel(m: Match): Match {
   m.duel = {
-    side: 1, shooter: 0, shots: [[], []], how: '', loose: 0, plan: { from: 80, way: 1, fake: false }, idle: 9, rest: 0, quick: [1, 1], held: true,
+    side: 1, shooter: 0, shots: [[], []], how: '', loose: 0, plan: { from: 80, way: 1, fake: false }, idle: 9, rest: 0, quick: [1, 1], usual: [1, 1], held: true, award: null,
   };
   m.world.arcade = false;
-  // Everyone can see this one coming.
-  for (const g of m.world.goalies) m.duel.quick[g.side] = m.people[g.side] ? DUEL.idle : g.quick * DUEL.keen;
+  ready(m);
   next(m, DUEL.opening);
   return m;
+}
+
+/** One free shot for somebody who was brought down, and then on with the match. */
+export function penaltyShot(m: Match, shooter: number): void {
+  const w = m.world;
+  m.duel = {
+    side: w.skaters[shooter]!.side, shooter, shots: [[], []], how: '', loose: 0, plan: { from: 80, way: 1, fake: false }, idle: 9, rest: 0, quick: [1, 1], usual: [1, 1], held: true,
+    award: { clock: m.clock, arcade: w.arcade },
+  };
+  w.arcade = false;
+  ready(m);
+  place(m, DUEL.opening);
+}
+
+function resume(m: Match): void {
+  const w = m.world;
+  const d = m.duel!;
+  m.clock = d.award!.clock;
+  w.arcade = d.award!.arcade;
+  for (const g of w.goalies) Object.assign(g, { quick: d.usual[g.side], steer: null, dive: 0 });
+  for (const s of w.skaters) s.out = 0;
+  m.duel = null;
+  lineUp(m);
+}
+
+/** Everyone can see one of these coming, so goalies are quicker than usual, unless somebody has to move them. */
+function ready(m: Match): void {
+  const d = m.duel!;
+  for (const g of m.world.goalies) {
+    d.usual[g.side] = g.quick;
+    d.quick[g.side] = m.people[g.side] ? DUEL.idle : g.quick * DUEL.keen;
+  }
 }
 
 /** Whether the first three shots each are over, and it is one more each until somebody wins. */
@@ -57,12 +92,18 @@ export function duelWinner(d: Duel): Side | -1 {
   return -1;
 }
 
-/** Puts the next shooter at centre ice, and everybody else on the bench. */
+/** Whoever is next. */
 function next(m: Match, wait: number): void {
-  const w = m.world;
   const d = m.duel!;
   d.side = other(d.side);
   d.shooter = d.side * 3 + (d.shots[d.side].length % 3);
+  place(m, wait);
+}
+
+/** Puts the shooter at centre ice, and everybody else on the bench. */
+function place(m: Match, wait: number): void {
+  const w = m.world;
+  const d = m.duel!;
   d.loose = d.rest = 0;
   d.idle = 9;
   d.held = true;
@@ -148,6 +189,7 @@ export function stepDuel(m: Match, players: readonly [Input, Input]): void {
   }
   if (w.phase === 'dead') w.phaseTime -= STEP;
   if (w.phaseTime > 0) return;
+  if (d.award) return resume(m);
   if (duelWinner(d) < 0) return next(m, DUEL.wait);
   w.phase = 'over';
   w.phaseTime = 0;

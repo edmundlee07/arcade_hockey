@@ -5,6 +5,8 @@ import { kitOf, slotOf } from '../data/teams';
 import type { TeamId } from '../data/teams';
 import { bulk, FIGHT, FLOOD, GOAL_PAUSE, GOLDEN, GRUDGE, LEVELS, MATCH, PULL, RINK, SKATER, STEP, STRENGTH } from '../data/tuning';
 import type { Level } from '../data/tuning';
+import { carryOver, judge, stepWhistle } from './penalties';
+import type { Foul } from './penalties';
 import { createFlood, stepFlood, swept } from './flood';
 import type { Flood } from './flood';
 import { freshIce, shoo, stepQuirks } from './quirks';
@@ -58,7 +60,15 @@ export interface Match {
   fightsLeft: number;
   /** A big hit that is about to turn into a fight. */
   brewing: { wait: number; who: [number, number] } | null;
-  /** Set for a shootout. */
+  /** Whether penalties are called, the one that is on its way, and how many each side has had this period. */
+  strict: boolean;
+  foul: Foul | null;
+  calls: [number, number];
+  /** Each side is let off the first time. */
+  warned: [boolean, boolean];
+  /** Who is in the box for a penalty, or -1. Unlike after a fight, a goal lets them out. */
+  serving: number;
+  /** Set for a shootout, or a penalty shot. */
   duel: Duel | null;
   /** How each side plays, and the one with an extra skater instead of a goalie, or -1. */
   styles: readonly [Style, Style];
@@ -89,6 +99,7 @@ export function createMatch(
     world, period: 1, clock: MATCH.periodTime, people, levels, teams,
     control: [-1, -1], early: [0, 0], react: [0, 0], oneTimers: [0, 0], hits: [0, 0],
     centre: [0, 3], fight: null, fightsLeft: FIGHT.perPeriod, brewing: null, duel: null,
+    strict: false, foul: null, calls: [0, 0], warned: [false, false], serving: -1,
     styles: [STYLES[teams[0]], STYLES[teams[1]]], empty: -1,
     gilded: false, chores: false, flood: null, fresh: 0,
     inputs: world.skaters.map(() => ({ x: 0, y: 0, b1: false, b2: false })),
@@ -117,7 +128,7 @@ export function createMatch(
 
 export const isOvertime = (m: Match): boolean => m.period > MATCH.periods;
 
-function lineUp(m: Match, wait: number = MATCH.lineup): void {
+export function lineUp(m: Match, wait: number = MATCH.lineup): void {
   const w = m.world;
   // The goalie comes back for a face-off, and the extra skater sits down.
   m.empty = -1;
@@ -139,6 +150,12 @@ function lineUp(m: Match, wait: number = MATCH.lineup): void {
       s.lane = 0;
       s.hold = 0;
     });
+  }
+  for (const s of w.skaters) {
+    if (s.out <= 0) continue;
+    s.x = PENALTY_BOX_X;
+    s.y = CENTER_Y + (s.side === 0 ? 37 : -37);
+    s.facing = Math.PI;
   }
   w.phase = 'lineup';
   w.phaseTime = wait;
@@ -167,6 +184,9 @@ function advance(m: Match, players: readonly [Input, Input]): void {
       return;
     case 'fight':
       brawl(m, players);
+      return;
+    case 'whistle':
+      stepWhistle(m);
       return;
     case 'break':
       w.events.length = 0;
@@ -278,6 +298,8 @@ function play(m: Match, players: readonly [Input, Input]): void {
   }
   if (ready >= 0 && w.puck.shot) m.oneTimers[ready as Side]++;
 
+  if (w.phase !== 'goal') stirUp(m);
+  judge(m);
   if (w.phase === 'goal') {
     sulk(w);
     if (w.phaseTime <= 0) {
@@ -287,7 +309,6 @@ function play(m: Match, players: readonly [Input, Input]): void {
     }
     return;
   }
-  stirUp(m);
   if (w.phase !== 'play') return;
   pull(m);
   m.clock += isOvertime(m) ? STEP : -STEP;
@@ -390,7 +411,7 @@ function stirUp(m: Match): void {
     m.hits[by.side]++;
     e.payback = grudge(m, e.by, e.on);
     const even = w.skaters.every((s) => s.out <= 0);
-    if (m.brewing || m.fightsLeft <= 0 || !even || m.empty >= 0 || m.clock < 4 || isOvertime(m)) continue;
+    if (m.brewing || m.foul || m.fightsLeft <= 0 || !even || m.empty >= 0 || m.clock < 4 || isOvertime(m)) continue;
     if (random(w) < FIGHT.chance) {
       m.brewing = { wait: FIGHT.delay, who: by.side === 0 ? [e.by, e.on] : [e.on, e.by] };
     }
@@ -446,9 +467,6 @@ function brawl(m: Match, players: readonly [Input, Input]): void {
     loser.out = FIGHT.sitOut;
     m.fight = null;
     lineUp(m);
-    loser.x = PENALTY_BOX_X;
-    loser.y = CENTER_Y + (loser.side === 0 ? 37 : -37);
-    loser.facing = Math.PI;
   }
 }
 
@@ -461,6 +479,7 @@ function endPeriod(m: Match): void {
     finish(m);
     return;
   }
+  carryOver(m);
   w.phase = 'break';
   w.phaseTime = MATCH.breakTime;
 }

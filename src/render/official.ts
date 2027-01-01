@@ -9,9 +9,12 @@ import type { Foot, Hold } from './player';
  * trousers, with bare hands, a whistle, and no stick or padding.
  */
 
-/** What a referee can be doing. `Drop` holds the puck over the dot, and `Open` has just let go of it. */
-export const Duty = { Watch: 0, Drop: 1, Open: 2, Point: 3, Wide: 4, Cross: 5, Arm: 6, Hop: 7, Send: 8 } as const;
-export const DUTIES = 9;
+/**
+ * What a referee can be doing. `Drop` holds the puck over the dot, and `Open` has just let go of it.
+ * The last five are for penalties: a hand coming down on a leg, a fist in a palm, and crossed arms.
+ */
+export const Duty = { Watch: 0, Drop: 1, Open: 2, Point: 3, Wide: 4, Cross: 5, Arm: 6, Hop: 7, Send: 8, Chop: 9, Chopped: 10, Fist: 11, Pound: 12, Block: 13 } as const;
+export const DUTIES = 14;
 
 const REFEREE = { ...SKATER, shoulders: 4.15, pads: 0.93, sleeves: 0.86 };
 /** How far in front the hand with the puck is, and how high. */
@@ -39,6 +42,11 @@ const DOING: Record<number, Doing> = {
   [Duty.Hop]: { hip: [-1.4, 0, 21.6], lean: 0.34, crane: 0.4, feet: [{ at: [1.8, -5.6, 7.4], turn: -0.3, tip: 0.35 }, { at: [1, 5.6, 7.4], turn: 0.3, tip: 0.35 }], hands: [[2.4, -14.4, 29], [2.4, 14.4, 29]], poles: [[-0.4, 0, -1], [-0.4, 0, -1]] },
   // Off you go.
   [Duty.Send]: { hip: [-0.7, 0, 22.7], lean: 0.08, twist: -0.2, way: 0, feet: [{ at: [-1.6, -4.2, 3], turn: -0.3 }, { at: [2, 3.6, 3], turn: 0.1 }], hands: [BLOW, [15, 5, 33]], poles: [[0.2, -1, -0.5], [-0.4, 1, -0.2]], finger: [1, 0, 0.02] },
+  [Duty.Chop]: { hip: [-2.6, 0, 21.4], lean: 0.44, twist: 0.12, feet: [{ at: [-1.8, -4.4, 3], turn: -0.2 }, { at: [3.4, 4, 3], turn: 0.12 }], hands: [[2, -7.6, 20], [11, 11, 27]], poles: AWAY },
+  [Duty.Chopped]: { hip: [-4, 0, 20], lean: 0.86, twist: 0.12, feet: [{ at: [-1.8, -4.4, 3], turn: -0.2 }, { at: [3.4, 4, 3], turn: 0.12 }], hands: [[1, -7.6, 19], [6.6, 7, 11.4]], poles: AWAY },
+  [Duty.Fist]: { hip: [-1.4, 0, 21.8], lean: 0.24, crane: 0.3, feet: EVEN, hands: [[9, -3.4, 27], [7.4, 9.6, 28.4]], poles: AWAY },
+  [Duty.Pound]: { hip: [-1.4, 0, 21.8], lean: 0.24, crane: 0.3, feet: EVEN, hands: [[9.4, -1.2, 27], [9.4, 1.4, 27.2]], poles: AWAY },
+  [Duty.Block]: { hip: [-1, 0, 22], lean: 0.16, crane: 0.3, feet: EVEN, hands: [[7.8, 5.4, 32], [9.4, -5.4, 32]], poles: [[0.2, -1, -0.6], [0.2, 1, -0.6]] },
 };
 
 /** On a duty, or below zero skating: `t` is how far through a stride, forwards or backwards. */

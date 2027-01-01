@@ -443,6 +443,8 @@ function start(next: Mode, stay = false, quick = false): void {
   world = match ? match.world : createWorld([0], seed());
   venue = sound.venue = next === 'one' || next === 'two' || next === 'shootout' ? place : 'arena';
   settle(world, venue);
+  // Nobody calls penalties on a pond.
+  if (match) match.strict = !demo && next !== 'shootout' && !!PLACES[venue].full;
   // Somebody has to clean the ice, and it may as well be you.
   if (match) match.chores = next === 'one' || next === 'cup';
   if (PLACES[venue].full) sound.still();
@@ -844,7 +846,7 @@ function tick(): void {
 }
 
 /** A short buzz for the big moments, on phones that can. */
-const BUZZ: Record<string, number> = { glass: 60, hot: 30, golden: 30, honk: 15, hit: 35, goal: 90, punch: 12, post: 20, gloves: 40 };
+const BUZZ: Record<string, number> = { penalty: 30, trip: 25, glass: 60, hot: 30, golden: 30, honk: 15, hit: 35, goal: 90, punch: 12, post: 20, gloves: 40 };
 
 /** The organ fills the gaps between plays. */
 function stoppage(before: World['phase']): void {

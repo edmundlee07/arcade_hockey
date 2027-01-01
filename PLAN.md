@@ -18,7 +18,7 @@ hidden behind an option.
 | Teams on ice | 3 skaters each, plus a goalie |
 | Look | Mid-90s console hockey: pale lavender ice, soft pink lines, thick panelled boards, checkered shadows, stars with sweater numbers, broadcast graphics in navy, white and red, square pixels. Drawn in real 3D underneath |
 | Camera | Automatic: a television view from high behind the net, looking straight up the ice; moves in for fights, and shows goals and face-offs in a small framed picture |
-| Contact | Big hits and fights, no penalties |
+| Contact | Big hits, fights and a few ten-second penalties |
 | Match | Three 1-minute periods, sudden-death overtime |
 | Modes | Cup Final (one game for the cup, with a ceremony), quick match and shootout, the last two in an arena, at an outdoor classic in a stadium, on a pond or in a backyard |
 | Teams | 6 invented teams in the Original Six cities |
@@ -79,7 +79,11 @@ face-off instead.
 - **Stealing:** press Button 1 near the puck, or just skate into the carrier.
 - **Hits:** a check at speed sends the other player sprawling and frees the
   puck.
-- **No stoppages:** no offside, icing or penalties.
+- **Few stoppages:** no offside and no icing.
+- **Penalties:** no extra buttons. They come from hitting or poking at the wrong moment: interference,
+  boarding and tripping. They are there for the power plays, so they are rare: a warning first, then at most one
+  a team each period, and the computer is held to the same rules. With or without them the computer wins about as often
+  (`src/sim/penalties.ts`).
 - **Scoring by the book:** the whole puck has to cross the line, and before the
   horn. Up to two assists, for the last teammates to touch it. A shot counts
   only if it goes in or the goalie has to stop it.

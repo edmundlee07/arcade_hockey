@@ -1,8 +1,9 @@
 import { ROLES } from '../data/styles';
 import type { Style } from '../data/styles';
 import { slotOf } from '../data/teams';
-import { LEVELS, NET, RINK, SHOT, SKATER, STEP } from '../data/tuning';
+import { bulk, LEVELS, NET, RINK, SHOT, SKATER, STEP } from '../data/tuning';
 import type { Level } from '../data/tuning';
+import { isAlone } from '../sim/penalties';
 import { CENTER_X, clamp, goalLineY, outward } from '../sim/rink';
 import type { Input, Side, Skater, World } from '../sim/types';
 import { active, laneGap, random } from '../sim/world';
@@ -332,6 +333,8 @@ function defend(w: World, me: Skater, rank: number, theirs: boolean, helper: boo
     const goalSide = hounding ? -30 : theirs && near > 30 ? 16 : 0;
     head(input, me, p.x + p.vx * t, p.y + p.vy * t - out * goalSide);
     if (theirs && near < 26 && !me.prevB1) input.b1 = often(w, level.pokeRate);
+    // Beaten, with only the goalie left: a desperate reach at whatever is nearest.
+    else if (w.strict[me.side] && p.owner >= 0 && near < 52 * bulk && !me.prevB1 && isAlone(w, p.owner)) input.b1 = often(w, 0.6);
     const lined = near > 24 && near < 75 && (p.x - me.x) * input.x + (p.y - me.y) * input.y > near * 0.9;
     if (lined && !me.prevB2 && me.burstWait <= 0 && often(w, eager)) check(me, input);
     return;

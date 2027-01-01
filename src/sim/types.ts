@@ -40,8 +40,10 @@ export interface Skater {
   /** Seconds left lying on the ice, and then safe from another hit. */
   down: number;
   guard: number;
-  /** Seconds left sitting out after losing a fight. */
+  /** Seconds left sitting out after losing a fight, or for a penalty. */
   out: number;
+  /** Seconds since they last had the puck. */
+  since: number;
   /** Multiplies skating power. */
   speed: number;
   /** True for a person's skater: contact alone can steal the puck. */
@@ -114,6 +116,9 @@ export interface Puck {
   far: number;
 }
 
+/** What somebody can be sent off for. */
+export type FoulKind = 'interference' | 'boarding' | 'tripping';
+
 export type EventType =
   | 'pickup'
   | 'pass'
@@ -144,7 +149,12 @@ export type EventType =
   | 'splat'
   | 'glass'
   | 'swept'
-  | 'honk';
+  | 'honk'
+  /** Caught by a stick, then what came of it: let off, an arm in the air, or off to the box. */
+  | 'trip'
+  | 'warning'
+  | 'delayed'
+  | 'penalty';
 
 /** Something worth a sound or an effect. The simulation never reads these. */
 export interface GameEvent {
@@ -160,6 +170,9 @@ export interface GameEvent {
   on?: number;
   /** A hit that somebody had been waiting to give back. */
   payback?: boolean;
+  /** What was wrong with it, if anything, and whether it stopped somebody who was in alone. */
+  foul?: FoulKind;
+  alone?: boolean;
 }
 
 /** The dog from the backyard. Coordinates outside the boards are where it waits. */
@@ -217,9 +230,9 @@ export interface World {
   /**
    * lineup: waiting for the drop. drop: both centres going for it.
    * fight: gloves off, clock stopped. break: between periods. over: final score.
-   * dead: a shootout attempt that didn't go in.
+   * dead: a shootout attempt that didn't go in. whistle: a penalty is being called.
    */
-  phase: 'lineup' | 'drop' | 'play' | 'goal' | 'fight' | 'break' | 'dead' | 'over';
+  phase: 'lineup' | 'drop' | 'play' | 'goal' | 'fight' | 'break' | 'dead' | 'whistle' | 'over';
   /** Seconds left in the current phase, where it has a limit. */
   phaseTime: number;
   score: [number, number];
@@ -241,6 +254,8 @@ export interface World {
   goals: [number, number];
   /** Whether players can catch fire. Not in practice or a shootout. */
   arcade: boolean;
+  /** How closely the referee is watching each side: 0 is not at all, 1 would be a warning, and 2 a penalty. */
+  strict: [number, number];
   /** Who is on fire, or -1, who scored last, and how many times running. */
   hot: number;
   streak: { by: number; count: number };

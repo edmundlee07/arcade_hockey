@@ -206,6 +206,33 @@ export const FIGHT = {
   sitOut: 10,
 };
 
+/** Distances are in rink units, and times in seconds of play. */
+export const PENALTY = {
+  time: 10,
+  perPeriod: 1,
+  /** Nothing is called with less than this left in a period. */
+  until: 6,
+  /** How much of what could be called is. */
+  sees: 0.75,
+  /** A hit is late this long after they last had the puck, if it is also this far away. */
+  since: 0.75,
+  away: 62,
+  /** Boarding: how close to the boards, and how squarely from behind, in radians. */
+  boards: 34,
+  behind: 0.85,
+  /** A poke that misses from behind, this close and within this many radians, catches their skates this often. */
+  reach: 34,
+  skates: 1.2,
+  catches: 0.8,
+  trip: 0.85,
+  /** In alone is from no further out than this. */
+  alone: 330,
+  /** The shortest and longest that play goes on with an arm up, and how long the stoppage is. */
+  least: 0.5,
+  most: 7,
+  stop: 3.4,
+};
+
 /** Two goals running by the same player sets them on fire, until the other team scores. These multiply how fast they skate and how hard they shoot. */
 export const HOT = { goals: 2, speed: 1.1, shot: 1.12 };
 
