@@ -29,6 +29,8 @@ export interface Layout {
 const VIEW_HEIGHT = 480;
 /** A phone on its side is small, so everything on it is drawn bigger, and so it is in a small frame on a page. */
 const SIDEWAYS = 360;
+/** An older phone on its side is shorter still. This is the least that every screen fits in. */
+const SHORTEST = 286;
 const VIEW_WIDTH = 384;
 /** Upright screens show a little less ice at the top, where the score box is. */
 export const TOP_BAR = 30;
@@ -44,9 +46,10 @@ export function layoutFor(cssWidth: number, cssHeight: number, ratio: number, to
   const pixelWidth = cssWidth * ratio;
   const pixelHeight = cssHeight * ratio;
   const upright = pixelWidth < pixelHeight * 1.12;
+  const sideways = touch && cssHeight >= SHORTEST ? Math.min(cssHeight, SIDEWAYS) : SIDEWAYS;
   const ideal = upright
     ? Math.min(pixelWidth / VIEW_WIDTH, pixelHeight / 420)
-    : Math.min(pixelHeight / (cssHeight < (touch ? 480 : 420) ? SIDEWAYS : VIEW_HEIGHT), pixelWidth / 560);
+    : Math.min(pixelHeight / (cssHeight < (touch ? 480 : 420) ? sideways : VIEW_HEIGHT), pixelWidth / 560);
   const whole = Math.max(1, Math.round(ideal));
   const crisp = Math.abs(whole / ideal - 1) < 0.13;
   const scale = crisp ? whole : ideal;

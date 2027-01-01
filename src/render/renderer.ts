@@ -1,5 +1,5 @@
 import { ROLES, STYLES } from '../data/styles';
-import { ALL_WEARS, coloursFor, dressed, kitOf, kitsFor, nameOf, numberOf, plate, shirtOf, slotOf, TEAM_IDS, WEARS, wearsFor } from '../data/teams';
+import { ALL_WEARS, coloursFor, dressed, kitOf, kitsFor, nameOf, numberOf, edgeOf, isDark, plate, shirtOf, slotOf, TEAM_IDS, WEARS, wearsFor } from '../data/teams';
 import type { Kit, TeamId, Wear } from '../data/teams';
 import { BLURBS, EMPTY, FOULS, GOALS, lossLine, NEWS, pick, RESULTS, SOFT, WAITING, WINS } from '../data/words';
 import { bulk, DUEL, FIGHT, FLOOD, GOAL_PAUSE, LOADING, MATCH, NET, PENALTY, RINK, SHOT, SKATER, STEP, TWO_PLAYERS } from '../data/tuning';
@@ -42,16 +42,16 @@ import { handOf, Mood, REFEREE } from './outfit';
 import { BODY, Brawl, cardFoot, cardSize, CARRY, FOLK_EXTRAS, Gait, Glory, Pose, portrait, portraying, rgb, Save } from './figure';
 import { layoutFor, TOP_BAR } from './layout';
 import type { Insets, Layout, Rect } from './layout';
-import { B, board, chevrons, dusk, icon, iconFor, lean, meter, shade, slab, strip, tile } from './broadcast';
+import { board, chevrons, dusk, icon, iconFor, lean, meter, shade, slab, strip, tile } from './broadcast';
 import { fitting, GAP, LEAN, letter, span, wideAt } from './lettering';
 import { logo } from './logo';
-import { C } from './palette';
+import { B, C, CAP, CLOTH, gleam, ICER, LOOK, over, PRIZE, SPLASH, veil } from './palette';
 import { BOX, goalBar, lineup, scoreBox } from './scoreboard';
 import { Show } from './show';
 import { Stage } from './stage';
 import { drawFlood, drawSurprises, glow } from './surprises';
 import { drawLabel, drawText, makeCanvas, setTall, textWidth } from './text';
-import { nameline, SHAPE, wordmark } from './wordmark';
+import { nameline, prepareMark, SHAPE, wordmark } from './wordmark';
 
 export interface Menu {
   /** Team cards are the first two items on the team screen and have no text. */
@@ -121,7 +121,7 @@ function flame(g: CanvasRenderingContext2D, x: number, y: number, size: number, 
   const rows = way ? ['...o...', '..oo.o.', '.oyo.oo', 'ooyyooo', 'oyywyoo', 'oywwyyo', '.oywyo.', '..ooo..'] : ['....o..', '.o.oo..', 'oo.oyo.', 'oooyyoo', 'ooywyyo', 'oyywwyo', '.oywyo.', '..ooo..'];
   const put = (dx: number, dy: number, only: string) => rows.forEach((row, j) => [...row].forEach((c, i) => {
     if (c === '.') return;
-    g.fillStyle = only || (c === 'o' ? '#f06818' : c === 'y' ? '#f8c030' : '#fff4b0');
+    g.fillStyle = only || (c === 'o' ? B.flame : c === 'y' ? B.gold : B.flash);
     g.fillRect(x + (i + dx) * size, y + (j + dy) * size, size, size);
   }));
   for (const [dx, dy] of [[-1, 0], [1, 0], [0, -1], [0, 1]] as const) put(dx, dy, C.ink);
@@ -284,8 +284,17 @@ export class Renderer {
     this.stage.finish();
   }
 
-  /** Gets a little more of everything else ready, until the clock says so. False once there is nothing left. */
-  prepare(until: number, coming: readonly { teams: readonly [TeamId, TeamId]; wears: readonly [Wear, Wear] }[] = []): boolean {
+  /** Gets a little more of everything else ready, until the clock says so. False once there is nothing left. `lines` is how long the main menu is. */
+  prepare(until: number, lines: number, coming: readonly { teams: readonly [TeamId, TeamId]; wears: readonly [Wear, Wear] }[] = []): boolean {
+    // The main menu comes first, and its logo is another size.
+    const { across, space } = this.titleRoom(lines);
+    while ((space >= 90 || this.layout.upright) && prepareMark(across)) if (performance.now() >= until) return true;
+    if (!this.newsPicture) {
+      setTall(this.tall);
+      this.news();
+      setTall(false);
+      return true;
+    }
     for (const { teams, wears } of coming) for (const kit of kitsFor(teams, wears)) this.stage.expect(kit);
     do {
       // Whoever is on a menu first, then whatever the next shots need.
@@ -575,16 +584,16 @@ export class Renderer {
     if (e.type === 'hot') {
       const kit = this.kits[e.side ?? 0];
       this.tell({ text: `${nameOf(kit, e.by!)} IS ON FIRE!`, sub: `FASTER AND HARDER UNTIL ${this.kits[e.side ? 0 : 1].short} SCORE`, kit, flame: true, big: true });
-      show.ring(e.x, e.y, 70, '#f08020');
+      show.ring(e.x, e.y, 70, B.orange);
       for (let i = 0; i < 40; i++) {
         const a = i * 2.4;
-        fx.add(e.x, e.y, 6 + (i % 5) * 5, Math.cos(a) * 120, Math.sin(a) * 120, 60 + (i % 7) * 14, 0.5, 2, i % 3 ? '#f8c030' : '#f08020', 40);
+        fx.add(e.x, e.y, 6 + (i % 5) * 5, Math.cos(a) * 120, Math.sin(a) * 120, 60 + (i % 7) * 14, 0.5, 2, i % 3 ? B.gold : B.orange, 40);
       }
     } else if (e.type === 'golden') {
       this.tell({ text: 'GOLDEN PUCK!', sub: 'THE NEXT GOAL COUNTS DOUBLE', kit: null, flame: false, big: true });
       show.punch(0.08);
       for (const r of [40, 80]) show.ring(e.x, e.y, r, C.gold);
-      fx.confetti(e.x, e.y, [C.gold, '#ffe070', C.white]);
+      fx.confetti(e.x, e.y, [C.gold, B.sun, C.white]);
     } else if (e.type === 'crack') {
       if (e.power < 0.3) return fx.spray(e.x, e.y, 0, 0, 5);
       this.shake = 7;
@@ -592,17 +601,17 @@ export class Renderer {
     } else if (e.type === 'dog') {
       if (e.power === 1) this.tell({ text: 'LOOSE DOG!', sub: 'HE WANTS THE PUCK. GO AND CATCH HIM', kit: null, flame: false, big: false });
       else if (e.power > 0.6) {
-        show.word('dog', e.x, e.y, '#a86c30');
+        show.word('dog', e.x, e.y, SPLASH.dog);
         fx.spray(e.x, e.y, 0, 0, 10);
       }
     } else if (e.type === 'squall') {
       this.tell({ text: 'SNOW SQUALL!', sub: `THE PUCK IS SLOW, AND BLOWING ${w.squall.way > 0 ? 'RIGHT' : 'LEFT'}`, kit: null, flame: false, big: false });
     } else if (e.type === 'splat') {
       const n = Math.round(e.power * 22);
-      for (let i = 0; i < n; i++) fx.add(e.x, e.y, 3, Math.cos(i * 2.4) * (30 + (i % 4) * 25), Math.sin(i * 2.4) * (30 + (i % 4) * 25), 40 + (i % 5) * 16, 0.4, 1.1, i % 3 ? '#e86880' : C.white, 240);
+      for (let i = 0; i < n; i++) fx.add(e.x, e.y, 3, Math.cos(i * 2.4) * (30 + (i % 4) * 25), Math.sin(i * 2.4) * (30 + (i % 4) * 25), 40 + (i % 5) * 16, 0.4, 1.1, i % 3 ? SPLASH.slime : C.white, 240);
       if (e.power < 1) return;
-      show.word('splat', e.x, e.y, '#d84868');
-      show.ring(e.x, e.y, 34, '#f08898');
+      show.word('splat', e.x, e.y, SPLASH.octopus);
+      show.ring(e.x, e.y, 34, B.blush);
     } else if (e.type === 'glass') {
       this.shake = 9;
       show.word('glass', e.x, e.y, C.blue, 3);
@@ -613,7 +622,7 @@ export class Renderer {
       for (let i = 0; i < 70; i++) {
         const v = 20 + Math.random() * 130;
         fx.add(e.x - (dx / far) * 18 + (Math.random() - 0.5) * 26, e.y - (dy / far) * 18 + (Math.random() - 0.5) * 26, 26 + Math.random() * 24, (dx / far) * v + (Math.random() - 0.5) * 110, (dy / far) * v + (Math.random() - 0.5) * 110,
-          40 + Math.random() * 90, 0.7 + Math.random() * 0.7, 0.8 + Math.random() * 1.3, i % 3 ? '#d8f0ff' : C.white, 240);
+          40 + Math.random() * 90, 0.7 + Math.random() * 0.7, 0.8 + Math.random() * 1.3, i % 3 ? SPLASH.water : C.white, 240);
       }
     } else if (e.type === 'swept') {
       fx.spray(e.x, e.y, 0, 0, 22);
@@ -788,7 +797,7 @@ export class Renderer {
       else this.show.paint(g, view, (x, y, z) => this.onScreen(x, y, z));
     }
     if (this.goalFlash > 0.75 && !this.calm.matches) {
-      g.fillStyle = `rgba(255, 255, 255, ${(this.goalFlash - 0.75) * 2})`;
+      g.fillStyle = gleam((this.goalFlash - 0.75) * 2);
       g.fillRect(view.x, view.y, view.w, view.h);
     }
     if (o.screen === 'start') this.drawStart(o);
@@ -906,7 +915,7 @@ export class Renderer {
           const t = clamp((done < 0.5 ? shut * 1.9 - late : shut * 1.9 - (1 - late)) / 0.9, 0, 1);
           if (t <= 0) continue;
           const s = Math.ceil(size * t);
-          g.fillStyle = (x * 7 + y * 3) % 5 ? ((x + y) % 2 ? C.ice : '#b0c8f0') : C.white;
+          g.fillStyle = (x * 7 + y * 3) % 5 ? ((x + y) % 2 ? C.ice : C.frost) : C.white;
           g.fillRect(Math.round(x * size + (size - s) / 2), Math.round(y * size + (size - s) / 2), s, s);
         }
       }
@@ -1595,15 +1604,15 @@ export class Renderer {
     const full = amount >= 1;
     g.fillStyle = B.ink;
     g.fillRect(x - 2, y - 2, 44, 10);
-    g.fillStyle = full && this.menuClock % 0.2 < 0.1 ? C.white : '#6c88d0';
+    g.fillStyle = full && this.menuClock % 0.2 < 0.1 ? C.white : B.haze;
     g.fillRect(x - 1, y - 1, 42, 8);
     // Eight cells, from gold to red.
     for (let i = 0; i < 8; i++) {
       const on = amount * 8 > i;
-      g.fillStyle = on ? ['#ffe070', '#f8c030', '#f8a020', '#f06828', '#e01c34'][full ? 4 : Math.floor(i / 2)]! : B.navy;
+      g.fillStyle = on ? [B.sun, B.gold, B.amber, B.flame, B.red][full ? 4 : Math.floor(i / 2)]! : B.navy;
       g.fillRect(x + i * 5, y, 4, 6);
       if (on) {
-        g.fillStyle = 'rgba(255, 255, 255, 0.45)';
+        g.fillStyle = gleam(0.45);
         g.fillRect(x + i * 5, y, 4, 1);
       }
     }
@@ -1650,7 +1659,7 @@ export class Renderer {
     };
     box(C.ink, x, y, w + 4, h + 4);
     box(C.white, x - 2, y - 2, w + 4, h + 4);
-    box('#484848', x, y, w + 2, h + 2);
+    box(C.dark, x, y, w + 2, h + 2);
     box(color, x, y, w, h);
   }
 
@@ -1666,10 +1675,10 @@ export class Renderer {
     const down = on ? 2 : 0;
     // A cap with sides, and a dished top.
     box(B.ink, -1, down - 1, w + 2, 19 - down);
-    box(on ? C.keyDark : '#7484ac', 0, down, w, 17 - down);
-    box(on ? C.key : '#d4dcf0', 0, down, w, 14);
-    box(on ? '#f8a060' : B.white, 1, down, w - 2, 12);
-    box(on ? C.key : '#eef2fc', 2, down + 1, w - 4, 10);
+    box(on ? C.keyDark : CAP.side, 0, down, w, 17 - down);
+    box(on ? C.key : CAP.face, 0, down, w, 14);
+    box(on ? CAP.heldRim : B.white, 1, down, w - 2, 12);
+    box(on ? C.key : CAP.top, 2, down + 1, w - 4, 10);
     drawText(g, text, x + Math.floor((w - textWidth(text)) / 2), y + (on ? 5 : 3), on ? C.white : B.navy);
   }
 
@@ -1745,7 +1754,7 @@ export class Renderer {
     };
     const r = this.boardAt;
     g.globalAlpha = this.boardFade;
-    g.fillStyle = 'rgba(8, 8, 12, 0.55)';
+    g.fillStyle = veil(0.55);
     g.fillRect(r.x + 3, r.y + 3, r.w, r.h);
     scoreBox(g, r, scores);
     if (m.duel) this.dots(m.duel, r.x, r.y + r.h + 6, r.w);
@@ -1790,7 +1799,7 @@ export class Renderer {
           g.arc(cx, y + 8.5, r, 0, 7);
           g.fill();
         };
-        dot(5, next ? C.gold : list[i] === undefined ? '#50586c' : list[i] ? C.gold : '#a03038');
+        dot(5, next ? C.gold : list[i] === undefined ? C.item : list[i] ? C.gold : B.wine);
         if (list[i] === undefined) dot(next ? 3 : 4, C.ink);
         else if (!list[i]) for (const [dx, dy] of [[-2, -2], [-1, -1], [0, 0], [1, 1], [2, 2], [2, -2], [1, -1], [-1, 1], [-2, 2]] as const) {
           g.fillStyle = C.white;
@@ -1809,7 +1818,7 @@ export class Renderer {
     [['GOALS', goals], ['SHOTS', shots]].forEach(([name, count], i) => {
       const x = r.x + 8 + i * 78;
       drawText(g, name!, x, r.y + 6, C.white, { shadow: C.ink });
-      letter(g, count!, x, r.y + 25, 15, { top: '#ffe070', low: '#f8a820', edge: B.ink });
+      letter(g, count!, x, r.y + 25, 15, LOOK.gold);
     });
   }
 
@@ -1851,7 +1860,7 @@ export class Renderer {
     const down = on ? 1 : 0;
     disc(1, 10, C.ink);
     disc(down, 9, PADS[pad].colors[which === 'b1' ? 0 : 1]);
-    g.fillStyle = 'rgba(255, 255, 255, 0.25)';
+    g.fillStyle = gleam(0.25);
     if (!on) g.fillRect(x - 4, y - 7, 8, 2);
     if (pad === 'playstation') {
       // Their shapes rather than letters.
@@ -1947,7 +1956,7 @@ export class Renderer {
       const wide = textWidth(text, size) + 16;
       if (w.phase === 'drop') this.starburst(mid, y + size * 3.5, wide / 2 + 18, size * 3.5 + 18, C.red);
       else tile(g, Math.round(mid - wide / 2), y - 5, wide, size * 7 + 10);
-      if (w.phase === 'drop') letter(g, text, mid, y, size * 7, { top: '#fff0a0', low: '#f8b428', edge: B.ink, thick: 2, side: '#580818', deep: 3 }, 0.5);
+      if (w.phase === 'drop') letter(g, text, mid, y, size * 7, { top: B.flash, low: B.honey, edge: B.ink, thick: 2, side: B.maroon, deep: 3 }, 0.5);
       else drawText(g, text, mid, y, C.white, { align: 0.5 });
     }
   }
@@ -1964,12 +1973,12 @@ export class Renderer {
     const t = PENALTY.stop - 0.6 - w.phaseTime;
     const late = this.calm.matches ? 0 : clamp(1 - t / 0.2, 0, 1) ** 2;
     const [x, y] = [Math.round(layout.width / 2 - wide / 2 - late * layout.width), view.y + Math.round(view.h * (layout.upright ? 0.72 : 0.74))];
-    board(g, x, y, wide, 74, 34, kit.trim === '#101014' ? plate(kit) : kit.trim);
+    board(g, x, y, wide, 74, 34, edgeOf(kit));
     slab(g, x + 7, y + 6, 44, 61, plate(kit), kit.trim);
     const badge = logo(kit, 34, C.white);
     g.drawImage(badge, x + 39 - Math.round(badge.width / 2), y + 37 - Math.round(badge.height / 2));
-    letter(g, name, x + 70, y + 6, fitting(name, 24, wide - 84), { top: '#ffe890', low: '#f8b428', edge: B.ink });
-    letter(g, who, x + 68, y + 41, fitting(who, 12, wide - 92 - textWidth(cost)), { top: B.white, low: '#d8e2f8', edge: B.ink });
+    letter(g, name, x + 70, y + 6, fitting(name, 24, wide - 84), LOOK.name);
+    letter(g, who, x + 68, y + 41, fitting(who, 12, wide - 92 - textWidth(cost)), LOOK.white);
     drawText(g, cost, x + wide - 12, y + 44, B.gold, { align: 1, shadow: B.ink });
     drawText(g, why, x + 66, y + 60, B.pale);
   }
@@ -2002,10 +2011,10 @@ export class Renderer {
     g.beginPath();
     g.rect(x - 4, y - 4 + ((h + 10) * (1 - open)) / 2, wide + 12, (h + 10) * open);
     g.clip();
-    board(g, x, y, wide, h, tall + 11, news.kit ? (news.kit.trim === '#101014' ? plate(news.kit) : news.kit.trim) : C.gold);
+    board(g, x, y, wide, h, tall + 11, news.kit ? edgeOf(news.kit) : C.gold);
     const start = news.flame ? 12 : 0;
     if (news.flame) flame(g, Math.round(mid - wideAt(news.text, tall) / 2) - 16, y + 3, 2, this.calm.matches ? 0 : Math.floor(this.clock * 9) % 2);
-    letter(g, news.text, mid + start, y + 5, tall, { top: '#ffe890', low: '#f8a820', edge: B.ink }, 0.5);
+    letter(g, news.text, mid + start, y + 5, tall, LOOK.prize, 0.5);
     drawText(g, news.sub, mid, y + tall + 16, B.white, { align: 0.5 });
     g.restore();
   }
@@ -2035,15 +2044,15 @@ export class Renderer {
     const x = Math.round(mid - wide / 2);
     const y = view.y + (layout.upright ? 86 : this.boardAt.x + this.boardAt.w + 10 > x ? this.boardAt.y + this.boardAt.h + 10 : 14);
     board(g, x, y, wide, 48, 22, C.gold);
-    letter(g, 'CLEAN THE ICE', x + 14, y + 5, 13, { top: '#ffe890', low: '#f8a820', edge: B.ink });
+    letter(g, 'CLEAN THE ICE', x + 14, y + 5, 13, LOOK.prize);
     const hurry = f.time < 3 && Math.floor(this.menuClock * 5) % 2 === 0;
-    letter(g, String(Math.max(0, Math.ceil(f.time))), x + wide - 14, y + 5, 13, { top: hurry ? '#ff8060' : B.white, low: hurry ? '#e01c34' : '#c4d4f8', edge: B.ink }, 1);
+    letter(g, String(Math.max(0, Math.ceil(f.time))), x + wide - 14, y + 5, 13, { top: hurry ? B.hot : B.white, low: hurry ? B.red : B.sky, edge: B.ink }, 1);
     // One light for each patch.
     const each = (wide - 26) / f.patches.length;
     f.patches.forEach((_, i) => {
       g.fillStyle = B.ink;
       g.fillRect(Math.round(x + 13 + i * each), y + 29, Math.round(each) - 3, 10);
-      g.fillStyle = i < done ? C.gold : '#34488c';
+      g.fillStyle = i < done ? C.gold : B.steel;
       g.fillRect(Math.round(x + 13 + i * each) + 1, y + 30, Math.round(each) - 5, 8);
     });
     // How to, until they have had time to read it, and how to get out of it.
@@ -2097,7 +2106,7 @@ export class Renderer {
     const left = Math.ceil(clock);
     const t = left - clock;
     g.globalAlpha = this.calm.matches ? 0.5 : 0.8 * (1 - t * 0.75);
-    letter(g, String(left), view.x + view.w / 2, view.y + view.h * 0.12, this.calm.matches || t > 0.12 ? 66 : 88, { top: '#ffe070', low: '#f8a820', edge: B.ink, thick: 3, side: '#b01430', deep: 5 }, 0.5);
+    letter(g, String(left), view.x + view.w / 2, view.y + view.h * 0.12, this.calm.matches || t > 0.12 ? 66 : 88, { top: B.sun, low: B.amber, edge: B.ink, thick: 3, side: B.wine, deep: 5 }, 0.5);
     g.globalAlpha = 1;
   }
 
@@ -2127,7 +2136,7 @@ export class Renderer {
       const at = side ? out - 6 : out + mark.width + 5;
       const room = half - mark.width - 52;
       const tall = Math.min(...names.map((n) => fitting(n, 14, room)));
-      letter(g, names[side]!, at, y + 5 + (14 - tall) / 2, tall, { top: C.white, low: '#d8e2f8', edge: B.ink }, side);
+      letter(g, names[side]!, at, y + 5 + (14 - tall) / 2, tall, LOOK.white, side);
       drawText(g, `${numberOf(kit, m.centre[side]! % 3)} CENTER`, at, y + 22, C.white, { align: side, shadow: C.ink });
       // Streaks behind them on the way in.
       if (away > 0.05) {
@@ -2138,7 +2147,7 @@ export class Renderer {
         const hit = still ? 1 : age - 0.24;
         const big = hit < 0.07 ? 30 : 20;
         this.starburst(mid, y + h / 2, big, big * 0.85, C.gold);
-        letter(g, 'VS', mid + (hit < 0.12 ? dir : 0), y + h / 2 - 7, 14, { top: C.white, edge: '#a01024' }, 0.5);
+        letter(g, 'VS', mid + (hit < 0.12 ? dir : 0), y + h / 2 - 7, 14, { top: C.white, edge: B.brick }, 0.5);
       }
     }
   }
@@ -2159,21 +2168,21 @@ export class Renderer {
     for (const side of [0, 1] as const) {
       const kit = this.kits[side];
       const top = y + 24 + side * 31;
-      slab(g, x + 7, top, wide - 21, 27, '#16224e');
+      slab(g, x + 7, top, wide - 21, 27, B.row);
       slab(g, x + 7, top, name, 27, plate(kit), kit.trim);
       g.drawImage(logo(kit, 20, C.white), x + 20, top + 3);
-      letter(g, kit.name, x + 44, top + 8, fitting(kit.name, 11, name - 40), { top: B.white, low: '#d8e2f8', edge: B.ink });
+      letter(g, kit.name, x + 44, top + 8, fitting(kit.name, 11, name - 40), LOOK.white);
     }
     columns.forEach(([title, counts], i) => {
       const at = Math.round(x + name + 8 + each * (i + 0.5));
       drawText(g, title, at + 3, y + 6, C.white, { align: 0.5, shadow: C.ink });
       if (i) {
-        g.fillStyle = '#34488c';
+        g.fillStyle = B.steel;
         g.fillRect(Math.round(at - each / 2) + 2, y + 24, 1, 58);
       }
       for (const side of [0, 1] as const) {
         const best = counts[side] > counts[side ? 0 : 1];
-        letter(g, String(counts[side]), at + 3, y + 31 + side * 31, 14, best ? { top: '#ffe070', low: '#f8a820', edge: B.ink } : { top: B.white, low: '#c4d4f8', edge: B.ink }, 0.5);
+        letter(g, String(counts[side]), at + 3, y + 31 + side * 31, 14, best ? LOOK.gold : LOOK.cool, 0.5);
       }
     });
     return wide;
@@ -2224,7 +2233,7 @@ export class Renderer {
     g.restore();
     // Marked off along its length, and a gold pointer at who has the better of it.
     for (let i = 1; i < 10; i++) {
-      g.fillStyle = 'rgba(4, 6, 14, 0.35)';
+      g.fillStyle = veil(0.35);
       g.fillRect(Math.round(x + (wide * i) / 10) + 1, y + 1, 1, i === 5 ? 11 : 5);
     }
     g.fillStyle = B.ink;
@@ -2235,7 +2244,7 @@ export class Renderer {
     const say = (text: string, size: number, color: string, at: number) => {
       const w = (size > 1 ? wideAt(text, size * 7) : textWidth(text)) + 18;
       tile(g, Math.round(mid - w / 2), at - 5, w, size * 7 + 10);
-      if (size > 1) letter(g, text, mid, at, size * 7, { top: color, low: color === C.gold ? '#f8a820' : '#c4d4f8', edge: B.ink }, 0.5);
+      if (size > 1) letter(g, text, mid, at, size * 7, { top: color, low: color === C.gold ? B.amber : B.sky, edge: B.ink }, 0.5);
       else drawText(g, text, mid, at, color, { align: 0.5 });
     };
     if (f.stage === 'intro') say('DROP THE GLOVES!', 3, C.gold, top + 38);
@@ -2271,11 +2280,11 @@ export class Renderer {
     if (late === 1) return;
     const [x, y] = [Math.round(layout.width / 2 - late * layout.width - wide / 2), view.y + Math.round(view.h * 0.36) + size * 7 + 18];
     const tall = line ? 62 : 48;
-    board(g, x, y, wide, tall, 26, kit.trim === '#101014' ? plate(kit) : kit.trim);
+    board(g, x, y, wide, tall, 26, edgeOf(kit));
     slab(g, x + 7, y + 6, 38, tall - 13, plate(kit), kit.trim);
     const badge = logo(kit, tall > 50 ? 30 : 24, C.white);
     g.drawImage(badge, x + 36 - Math.round(badge.width / 2), Math.round(y + tall / 2 - badge.height / 2));
-    letter(g, name(by), x + 62, y + 6, fitting(name(by), 17, wide - 88 - textWidth(nth)), { top: '#ffe890', low: '#f8b428', edge: B.ink });
+    letter(g, name(by), x + 62, y + 6, fitting(name(by), 17, wide - 88 - textWidth(nth)), LOOK.name);
     drawText(g, nth, x + wide - 12, y + 11, (goals === 3 || w.goal.lit || w.goal.worth > 1) && this.menuClock % 0.4 < 0.2 ? B.gold : B.white, { align: 1, shadow: B.ink });
     drawText(g, help, x + 60, y + 34, B.white);
     if (line) drawText(g, line, x + 60, y + 47, B.pale);
@@ -2307,7 +2316,7 @@ export class Renderer {
     const slide = this.calm.matches ? 0 : (this.phaseAge * 90) % 48;
     for (let x = -96 + slide; x < layout.width; x += 48) {
       for (const [from, wide, light] of [[0, 20, 0.12], [27, 3, 0.2]] as const) {
-        g.fillStyle = `rgba(255, 255, 255, ${light})`;
+        g.fillStyle = gleam(light);
         g.beginPath();
         g.moveTo(x + from, top + tall);
         g.lineTo(x + from + 40, top);
@@ -2345,7 +2354,7 @@ export class Renderer {
       const ripple = age < 9 && age > 0.75 ? Math.sin(age * 9 - i * 0.8) * size * 0.45 : 0;
       const shine = age < 9 && Math.floor(age * 7) % (text.length + 3) === i;
       letter(g, text[i]!, at, y + dy + fall + ripple, big, {
-        top: shine ? '#fff0a0' : B.white, low: shine ? '#f8b428' : '#c8d8fc', edge: B.ink, thick: size > 4 ? 3 : 2, side: shade(color, -0.6), deep: size > 4 ? 5 : 2,
+        top: shine ? B.flash : B.white, low: shine ? B.honey : B.sky, edge: B.ink, thick: size > 4 ? 3 : 2, side: shade(color, -0.6), deep: size > 4 ? 5 : 2,
       });
     }
     if (!kit || age < 0.3) return;
@@ -2357,7 +2366,7 @@ export class Renderer {
   }
 
   private dim(amount: number): void {
-    this.g.fillStyle = `rgba(8, 8, 12, ${amount})`;
+    this.g.fillStyle = veil(amount);
     this.g.fillRect(0, 0, this.layout.width, this.layout.height);
   }
 
@@ -2441,7 +2450,7 @@ export class Renderer {
       levels.forEach((level, i) => {
         const set = level === value;
         const tall = Math.min(24, h - 11);
-        slab(g, from + i * each, mid - tall / 2, each - 6, tall, set ? B.red : on ? '#c8d0e4' : B.mid, set ? B.gold : '');
+        slab(g, from + i * each, mid - tall / 2, each - 6, tall, set ? B.red : on ? B.frost : B.mid, set ? B.gold : '');
         drawText(g, level, from + i * each + (each - 6) / 2 + 3, mid - 3, set ? B.white : on ? B.soft : B.pale, { align: 0.5 });
       });
       end = from - 6;
@@ -2461,7 +2470,7 @@ export class Renderer {
         end -= 14;
       }
     } else if (on && wide > 190) {
-      chevrons(g, end - 20, mid - 3, this.calm.matches ? 0 : this.menuClock - this.lit.at, B.red, '#c0c8dc');
+      chevrons(g, end - 20, mid - 3, this.calm.matches ? 0 : this.menuClock - this.lit.at, B.red, B.frost);
       end -= 26;
     }
     const about = h >= 32 && !levels ? BLURBS[name] : undefined;
@@ -2470,7 +2479,7 @@ export class Renderer {
     const tall = fitting(name, clamp(Math.round(h * (small ? 0.38 : 0.42)), 10, 20), room);
     // Taller small letters need some of the room above, where the line is a low one.
     const lift = this.tall && h < 40 ? 1 : 0;
-    letter(g, name, at, mid - tall / 2 - (small ? (this.tall ? 6 : 5) + lift : 0), tall, { top: ink, low: on ? '#1c2c64' : '#d0dcf8' });
+    letter(g, name, at, mid - tall / 2 - (small ? (this.tall ? 6 : 5) + lift : 0), tall, { top: ink, low: on ? B.dusk : B.silver });
     if (small) drawText(g, small, at, mid + tall / 2 + (this.tall ? 2 - lift * 2 : 0), on ? B.soft : B.pale);
   }
 
@@ -2488,7 +2497,7 @@ export class Renderer {
       icon(g, mark, at, y + h / 2 - 8, B.white, B.gold);
       at += 22;
     }
-    letter(g, text, at, y + 5, tall, { top: B.white, low: '#c4d4f8', edge: B.ink });
+    letter(g, text, at, y + 5, tall, LOOK.cool);
   }
 
   private tappable(r: Rect, item: number, arrows: boolean): void {
@@ -2512,7 +2521,7 @@ export class Renderer {
     // Night falls towards the top, in steps.
     const band = Math.ceil(height * (opening ? 0.075 : 0.022));
     for (let i = 0; i < (shot?.kind === 'teams' && layout.upright ? 0 : 8); i++) {
-      g.fillStyle = `rgba(6, 8, 24, ${0.88 - i * 0.11})`;
+      g.fillStyle = veil(0.88 - i * 0.11);
       g.fillRect(0, i * band, width, band);
     }
     if (!opening) {
@@ -2558,7 +2567,7 @@ export class Renderer {
     g.translate(Math.round(x + wide / 2), foot - (flat ? 0 : 12) - Math.round(h / 2));
     g.scale(near, near);
     slab(g, -wide / 2, -h / 2, wide, h, B.paper, B.red);
-    letter(g, text, -wide / 2 + tab + 14, -tall / 2, tall, { top: B.navy, low: '#1c2c64' });
+    letter(g, text, -wide / 2 + tab + 14, -tall / 2, tall, LOOK.dark);
     g.restore();
     if (flat || age < 0.16) return;
     // Who it was, on a slip in their colours.
@@ -2574,7 +2583,7 @@ export class Renderer {
     const tall = Math.round(size * 7.4);
     const thick = Math.max(1, Math.round(size / 2.4));
     letter(this.g, text, x, y, fitting(text, tall, this.layout.width - 20), {
-      top: color === C.gold ? '#ffe070' : color, low: color === C.gold ? '#f8a820' : '#b8ccf4', edge: B.ink, thick, side: '#b01430', deep: Math.max(2, size),
+      top: color === C.gold ? B.sun : color, low: color === C.gold ? B.amber : B.sky, edge: B.ink, thick, side: B.wine, deep: Math.max(2, size),
     }, align);
   }
 
@@ -2660,7 +2669,7 @@ export class Renderer {
         const x = Math.round(px - wide / 2);
         const y = Math.round(Math.min(py + 24, foot - 52)) + Math.round(Math.max(0, 0.16 - since) * 120);
         board(g, x, y, wide, 27 + lines.length * 11, 20, plate(theirs));
-        letter(g, name, px, y + 5, 13, { top: B.white, low: '#d8e2f8', edge: B.ink }, 0.5);
+        letter(g, name, px, y + 5, 13, LOOK.white, 0.5);
         lines.forEach((l, k) => drawText(g, l, px, y + 24 + k * 11, B.gold, { align: 0.5 }));
         for (let k = 0; k <= 2 - i; k++) this.starAt(px + (k - (2 - i) / 2) * 20, y - 11, 9);
       });
@@ -2712,7 +2721,7 @@ export class Renderer {
     const top = Math.round(-20 + drop * (layout.inset.top + 44));
     const open = calm ? 1 : 1 - (1 - clamp((age - 0.75) / 0.9, 0, 1)) ** 2;
     const rows = Math.round(cloth.height * open);
-    g.fillStyle = '#c8b890';
+    g.fillStyle = CLOTH;
     for (const at of [0.1, 0.9]) g.fillRect(Math.round(x + w * at), 0, 2, top);
     // In strips, so that it sways like cloth.
     const strip = 6;
@@ -2721,11 +2730,11 @@ export class Renderer {
       const wide = Math.min(strip, cloth.width - i);
       const [from, to] = [Math.round(x + i * scale), Math.round(x + (i + wide) * scale)];
       g.drawImage(cloth, i, 0, wide, rows, from, top, to - from, Math.round(rows * scale) + sway);
-      g.fillStyle = `rgba(8, 8, 20, ${0.1 + 0.1 * Math.sin(i * 0.13 + (calm ? 0 : this.menuClock * 2.2))})`;
+      g.fillStyle = veil(0.1 + 0.1 * Math.sin(i * 0.13 + (calm ? 0 : this.menuClock * 2.2)));
       // The point at the bottom has no cloth to shade.
       g.fillRect(from, top, to - from, Math.round(Math.min(rows, cloth.height - 27) * scale));
     }
-    for (const [dy, color] of [[-5, C.ink], [-4, '#f8d878'], [-1, '#a87820']] as const) {
+    for (const [dy, color] of [[-5, C.ink], [-4, B.sun], [-1, PRIZE.dark]] as const) {
       g.fillStyle = color;
       g.fillRect(x - 8, top + dy, w + 16, dy === -5 ? 9 : 3);
     }
@@ -2772,7 +2781,7 @@ export class Renderer {
       const badge = logo(kit, 24, C.white);
       g.drawImage(badge, roomy ? x + 20 : Math.round(x + 9 + wide / 2 - badge.width / 2), foot + 8);
       if (!roomy) return;
-      drawText(g, kit.city, x + 52, foot + 11, '#ffffff', { shadow: C.ink });
+      drawText(g, kit.city, x + 52, foot + 11, B.white, { shadow: C.ink });
       letter(g, kit.name, x + 51, foot + 21, fitting(kit.name, 10, wide - 52), { top: B.white, edge: B.ink });
     });
     if (this.calm.matches || this.menuClock % 1.1 < 0.75) {
@@ -2781,8 +2790,8 @@ export class Renderer {
       // In the corner, clear of the highlights, where there is one to spare.
       const x = Math.round(layout.upright || !o.shot || o.shot.kind === 'open' || o.shot.by < 0 ? mid - wide / 2 : width - wide - 26 - layout.inset.right);
       slab(g, x, foot - 42, wide, 28, B.red, B.gold);
-      letter(g, text, x + 20, foot - 35, 13, { top: B.white, edge: '#580818' });
-      chevrons(g, x + wide - 22, foot - 32, this.menuClock, B.white, '#f08898');
+      letter(g, text, x + 20, foot - 35, 13, { top: B.white, edge: B.maroon });
+      chevrons(g, x + wide - 22, foot - 32, this.menuClock, B.white, B.blush);
     }
   }
 
@@ -2877,7 +2886,7 @@ export class Renderer {
       if (upright) {
         g.drawImage(mark, 26, Math.round(y + h / 2 - mark.height / 2 + 4));
         drawText(g, kit.city, 101, y + h / 2 - 14, C.white, { shadow: C.ink });
-        letter(g, kit.name, 98, y + h / 2 - 2, fitting(kit.name, 21, width - 196), { top: C.white, low: '#d8e2f8', edge: B.ink, thick: 2 });
+        letter(g, kit.name, 98, y + h / 2 - 2, fitting(kit.name, 21, width - 196), { top: C.white, low: B.silver, edge: B.ink, thick: 2 });
         // Only as far down as the belt.
         this.figure(kit, width - 48, y + h + 22 * fine, 0, fine);
       } else {
@@ -2889,7 +2898,7 @@ export class Renderer {
         this.figure(kit, cx - 4, low, 0, fine);
       }
       if (age < 0.4) {
-        g.fillStyle = `rgba(255, 255, 255, ${0.5 * (1 - age / 0.4)})`;
+        g.fillStyle = gleam(0.5 * (1 - age / 0.4));
         g.fillRect(x - 40, y - 20, w + 80, h + 40);
       }
       g.restore();
@@ -2910,7 +2919,7 @@ export class Renderer {
     const top = layout.inset.top + 38;
     const low = Math.round((top + foot - 152 + 50 * fine) / 2);
     const base = kitOf(this.home[0]);
-    g.fillStyle = '#4c5c80';
+    g.fillStyle = B.steel;
     g.fillRect(0, 0, width, foot);
     g.fillStyle = plate(base);
     g.fillRect(0, low - 6 * fine, width, foot);
@@ -2922,7 +2931,7 @@ export class Renderer {
     g.fillRect(0, low + 15, width, 2);
     // Slanted light along the wall, and dots over all of it.
     for (let x = -60; x < width; x += 74) {
-      g.fillStyle = 'rgba(255, 255, 255, 0.07)';
+      g.fillStyle = gleam(0.07);
       g.beginPath();
       g.moveTo(x + 60, 0);
       g.lineTo(x + 86, 0);
@@ -2946,10 +2955,10 @@ export class Renderer {
       this.figure(kit, x, low + drop, step, fine);
       if (drop) return;
       const wide = each - 18;
-      slab(g, x - wide / 2 - 4, low + 24, wide, 38, B.mid, kit.trim === '#101014' ? kit.jersey : kit.trim);
+      slab(g, x - wide / 2 - 4, low + 24, wide, 38, B.mid, isDark(kit) ? kit.jersey : kit.trim);
       drawText(g, wear === 'alternate' ? 'ALTERNATE' : wear.toUpperCase(), x + 5, low + 30, B.pale, { align: 0.5, shadow: C.ink });
       const tall = fitting(names[i]!, 14, wide - 32);
-      letter(g, names[i]!, x + 5, low + 41 + (14 - tall) / 2, tall, { top: '#ffe070', low: '#f8b428', edge: B.ink }, 0.5);
+      letter(g, names[i]!, x + 5, low + 41 + (14 - tall) / 2, tall, { top: B.sun, low: B.honey, edge: B.ink }, 0.5);
     });
   }
 
@@ -2967,8 +2976,11 @@ export class Renderer {
     // Three different ones each time.
     const from = Math.floor(m.world.seed % 97);
     const waiting = [0, 1, 2].map((i) => pick(WAITING[this.place], from + i));
-    const under = 19;
-    const total = 58 + under + 10 + panel + 14 + 38;
+    // A short screen does without the name of the rink, and puts everything closer together.
+    const short = height - inset.top - inset.bottom < 312;
+    const under = short ? 0 : 19;
+    const gap = short ? 8 : 14;
+    const total = 58 + under + (short ? 2 : 10) + panel + gap + 38;
     this.dim(0.55);
     let y = Math.max(inset.top + 4, Math.round((height - total) / 2));
 
@@ -2990,19 +3002,21 @@ export class Renderer {
       const room = side ? at - x - 32 : x + half - at - 24;
       drawText(g, kit.city, at, y + 11, C.white, { align: side, shadow: C.ink });
       const tall = Math.min(...this.kits.map((k) => fitting(k.name, 20, room)));
-      letter(g, kit.name, at, y + 23 + (20 - tall) / 2, tall, { top: B.white, low: '#d8e2f8', edge: B.ink }, side);
+      letter(g, kit.name, at, y + 23 + (20 - tall) / 2, tall, LOOK.white, side);
       g.restore();
     }
     this.starburst(mid, y + 27, 22, 19, C.gold);
-    letter(g, 'VS', mid, y + 20, 14, { top: B.white, edge: '#a01024' }, 0.5);
+    letter(g, 'VS', mid, y + 20, 14, { top: B.white, edge: B.brick }, 0.5);
     y += 58;
-    tile(g, left + 10, y, wide - 20, under - 4);
-    drawText(g, `${o.cup ? `${o.cup} CUP FINAL AT` : m.duel ? 'SHOOTOUT AT' : 'AT'} ${this.rinkName}`, mid, y + 4, C.white, { align: 0.5 });
-    y += under + 10;
+    if (!short) {
+      tile(g, left + 10, y, wide - 20, under - 4);
+      drawText(g, `${o.cup ? `${o.cup} CUP FINAL AT` : m.duel ? 'SHOOTOUT AT' : 'AT'} ${this.rinkName}`, mid, y + 4, C.white, { align: 0.5 });
+    }
+    y += under + (short ? 2 : 10);
 
     board(g, left, y, wide, panel, 25);
     icon(g, o.touch ? 'sticks' : 'keys', left + 14, y + 8, B.white, B.gold);
-    letter(g, 'HOW TO PLAY', left + 36, y + 7, 13, { top: B.white, low: '#c4d4f8', edge: B.ink });
+    letter(g, 'HOW TO PLAY', left + 36, y + 7, 13, LOOK.cool);
     const top = y + 36;
     if (two) {
       const across = beside ? wide / 2 : 0;
@@ -3011,7 +3025,7 @@ export class Renderer {
     } else this.howTo(left, top, wide, m.people[0] ? o.soloSet : 1, '', o, m.strict);
     const keys = PLAYER_KEYS[two ? 0 : o.soloSet];
     const foot = y + panel - 48;
-    g.fillStyle = '#34488c';
+    g.fillStyle = B.steel;
     g.fillRect(left + 14, foot - 5, wide - 28, 1);
     const [pass, shoot] = o.touch ? ['PASS', 'PUNCH'] : two ? ['PASS', 'SHOOT'] : o.pad ? [PADS[o.pad].b1, PADS[o.pad].b2] : [label(keys.b1), label(keys.b2)];
     const [first, second] = m.duel
@@ -3027,7 +3041,7 @@ export class Renderer {
       drawText(g, name, left + 24, foot + 2 + i * 13, B.gold);
       drawText(g, text, left + 84, foot + 2 + i * 13, B.white);
     });
-    y += panel + 14;
+    y += panel + gap;
     this.resurfacer(left, y, wide, o.loaded);
     drawText(g, this.calm.matches ? waiting[0]! : pick(waiting, this.screenAge / (LOADING / 3)), left, y + 28, C.white, { shadow: C.ink });
     drawText(g, o.touch ? 'TAP TO SKIP' : `${o.pad ? PADS[o.pad].pick : 'ENTER'} SKIPS`, left + wide, y + 28, B.gold, { align: 1, shadow: C.ink });
@@ -3097,15 +3111,15 @@ export class Renderer {
   private resurfacer(x: number, y: number, wide: number, done: number): void {
     const { g } = this;
     const h = 20;
-    this.plaque({ x, y, w: wide, h }, '#b8c8e4');
+    this.plaque({ x, y, w: wide, h }, B.mist);
     const box = (dx: number, dy: number, w: number, tall: number, color: string) => {
       g.fillStyle = color;
       g.fillRect(Math.round(x + dx), y + dy, w, tall);
     };
     // Scratched ice ahead of it, and wet shining ice behind.
-    for (let i = 0; i < wide - 8; i += 9) box(4 + i, 3 + ((i * 7) % 13), 5, 1, '#e8f0fc');
+    for (let i = 0; i < wide - 8; i += 9) box(4 + i, 3 + ((i * 7) % 13), 5, 1, ICER.snow);
     const at = Math.round(clamp(done, 0, 1) * (wide - 34));
-    box(0, 0, at + 4, h, '#e4f0fc');
+    box(0, 0, at + 4, h, ICER.clean);
     box(0, 4, at + 4, 1, C.white);
     box(0, 13, at + 4, 1, C.white);
     const jolt = this.calm.matches ? 0 : Math.floor(this.menuClock * 9) % 2;
@@ -3115,13 +3129,13 @@ export class Renderer {
     box(at + 4, 3 + jolt, 26, 12, C.ink);
     box(at + 5, 4 + jolt, 24, 10, color);
     box(at + 5, 10 + jolt, 24, 2, kit.trim);
-    box(at + 18, 4 + jolt, 11, 4, '#e8ecf4');
+    box(at + 18, 4 + jolt, 11, 4, ICER.cab);
     box(at + 8, -4 + jolt, 6, 9, C.ink);
-    box(at + 9, -3 + jolt, 4, 3, '#e8b088');
+    box(at + 9, -3 + jolt, 4, 3, ICER.face);
     box(at + 9, 0 + jolt, 4, 4, kit.trim);
     for (const wheel of [9, 22]) {
       box(at + wheel, 13, 6, 6, C.ink);
-      box(at + wheel + 2, 15, 2, 2, '#8890a0');
+      box(at + wheel + 2, 15, 2, 2, ICER.hub);
     }
   }
 
@@ -3132,22 +3146,20 @@ export class Renderer {
     const { width, height, inset, upright } = layout;
     if (upright) dusk(g, width, height, height * 0.72, 'foot');
     else dusk(g, width, height, width * 0.66, 'left');
-    const count = o.menu?.items.length ?? 0;
     const low = height - inset.bottom - 26;
-    const menu = count * (this.row + 4);
     const left = inset.left + (upright ? 14 : 30);
     const wide = Math.min(width - left - 26, upright ? 352 : 316);
-    const top = low - menu - (upright ? 14 : 10);
-    // The name takes what is left above.
-    const space = top - inset.top - 14;
-    const mark = wordmark(clamp(Math.min(upright ? width * 0.86 : 320, space / SHAPE), 90, 420));
-    const y = inset.top + Math.round((top - inset.top - mark.height) * (upright ? 0.34 : 0.6));
+    const { top, space, across } = this.titleRoom(o.menu?.items.length ?? 0);
     // A phone on its side has room beside the menu instead, on one line, as the players are underneath.
     if (space < 90 && !upright) {
       const room = width - inset.right - left - wide - 24;
       const beside = nameline(clamp(Math.floor(room / 16), 12, 22));
       g.drawImage(beside, Math.round(left + wide + 24 + (room - beside.width) / 2), inset.top + 8);
-    } else if (mark.height < space + 10) g.drawImage(mark, upright ? Math.round((width - mark.width) / 2) : left - 6, y);
+    } else {
+      const mark = wordmark(across);
+      const y = inset.top + Math.round((top - inset.top - mark.height) * (upright ? 0.34 : 0.6));
+      if (mark.height < space + 10) g.drawImage(mark, upright ? Math.round((width - mark.width) / 2) : left - 6, y);
+    }
     if (o.menu) this.drawMenu(o.menu, top, 0, left, wide);
 
     if (!upright && !o.touch) {
@@ -3158,6 +3170,14 @@ export class Renderer {
       drawText(g, text, x + 8, low - 22, B.white);
     }
     this.ticker(low, height - low);
+  }
+
+  /** Where the main menu starts when it has `count` lines, and how wide the name can be in what is left above it. */
+  private titleRoom(count: number): { top: number; space: number; across: number } {
+    const { width, height, inset, upright } = this.layout;
+    const top = height - inset.bottom - 26 - count * (this.row + 4) - (upright ? 14 : 10);
+    const space = top - inset.top - 14;
+    return { top, space, across: clamp(Math.min(upright ? width * 0.86 : 320, space / SHAPE), 90, 420) };
   }
 
   /** Scores and news, running along the bottom. */
@@ -3177,7 +3197,7 @@ export class Renderer {
     slab(g, -12, y + 2, head + 6, 24, B.red, '');
     g.drawImage(logo(null, 18), layout.inset.left + 8, y + 4);
     drawText(g, 'AROUND', layout.inset.left + 34, y + (this.tall ? 4 : 6), B.white);
-    drawText(g, 'THE RINKS', layout.inset.left + 34, y + 15, '#ffc8d0');
+    drawText(g, 'THE RINKS', layout.inset.left + 34, y + 15, B.pink);
   }
   private newsPicture: HTMLCanvasElement | null = null;
 
@@ -3204,7 +3224,7 @@ export class Renderer {
     }
     tag('NEWS');
     for (const line of NEWS) parts.push({ wide: textWidth(line) + 28, draw: (g, x) => {
-      drawText(g, line, x, 7, '#dce4f8');
+      drawText(g, line, x, 7, B.silver);
       g.fillStyle = B.red;
       g.fillRect(x + textWidth(line) + 11, 9, 4, 4);
     } });
@@ -3271,7 +3291,7 @@ export class Renderer {
       const lit = on[side];
       slab(g, x, name, wide, plateTall, lit ? B.paper : B.navy, side ? '' : lit ? B.red : kit.trim);
       if (side) slab(g, x + wide - 9, name, 9, plateTall, lit ? B.red : kit.trim);
-      const badge = logo(kit, 34, lit ? '#08080c' : C.white);
+      const badge = logo(kit, 34, lit ? C.ink : C.white);
       const out = side ? x + wide - 14 - badge.width : x + 22;
       g.drawImage(badge, out, name + 4);
       const at = side ? out - 8 : out + badge.width + 7;
@@ -3279,7 +3299,7 @@ export class Renderer {
       const who = side === 0 ? (o.two ? 'PLAYER 1' : 'YOU') : o.two ? 'PLAYER 2' : upright ? 'CPU' : 'COMPUTER';
       drawText(g, side ? `${who}   ${kit.city}` : `${kit.city}   ${who}`, at, name + 7, lit ? B.soft : B.pale, { align: side });
       const tall = fitting(big[side], upright ? 17 : 21, room);
-      letter(g, big[side], at, name + 18 + (21 - tall) / 2, tall, lit ? { top: B.navy, low: '#1c2c64' } : { top: B.white, low: '#d0dcf8' }, side);
+      letter(g, big[side], at, name + 18 + (21 - tall) / 2, tall, lit ? LOOK.dark : { top: B.white, low: B.silver }, side);
       // The arrows either side of whoever can be changed.
       const y = Math.round((top + floor) / 2);
       const near = cut(y) + (side ? 1 : -1) * (upright ? 8 : leveled ? 132 : 146);
@@ -3287,7 +3307,7 @@ export class Renderer {
       const beat = lit && !this.calm.matches ? Math.round(Math.sin(this.menuClock * 5) * 1.5) : 0;
       for (const way of [-1, 1] as const) {
         const edge = way < 0 ? Math.min(near, far) : Math.max(near, far);
-        const ink = { top: lit ? '#ffe070' : B.white, low: lit ? '#f8a820' : '#c4d4f8', edge: B.ink, thick: 2 };
+        const ink = { top: lit ? B.sun : B.white, low: lit ? B.amber : B.sky, edge: B.ink, thick: 2 };
         letter(g, way < 0 ? '<' : '>', edge + way * beat, y - 11, 22, ink, way < 0 ? 0 : 1);
       }
       this.tappable({ x: side ? mid : 0, y: top, w: side ? width - mid : mid, h: name + plateTall - top }, side, true);
@@ -3365,7 +3385,7 @@ export class Renderer {
     g.fillStyle = this.halftone();
     g.fillRect(0, 0, width, foot);
     for (let i = 0; i < 8; i++) {
-      g.fillStyle = `rgba(6, 10, 28, ${0.09 * (i + 1)})`;
+      g.fillStyle = veil(0.09 * (i + 1));
       g.fillRect(0, foot - 104 + i * 13, width, 13);
     }
     g.restore();
@@ -3373,7 +3393,7 @@ export class Renderer {
       const x = Math.round(cut(y));
       g.fillStyle = B.ink;
       g.fillRect(x - 4, y, 8, 1);
-      g.fillStyle = y % 2 ? '#e4ecff' : B.white;
+      g.fillStyle = y % 2 ? B.paper : B.white;
       g.fillRect(x - 2, y, 4, 1);
     }
     this.halves[side] = { key, canvas };
@@ -3433,7 +3453,7 @@ export class Renderer {
   private halftone(): CanvasPattern {
     if (!this.dotted) {
       const [canvas, g] = makeCanvas(6, 6);
-      g.fillStyle = 'rgba(255, 255, 255, 0.07)';
+      g.fillStyle = gleam(0.07);
       g.fillRect(0, 0, 2, 2);
       g.fillRect(3, 3, 2, 2);
       this.dotted = this.g.createPattern(canvas, 'repeat')!;
@@ -3487,14 +3507,14 @@ export class Renderer {
       const picture = VIEWS[id];
       if (picture.complete && picture.naturalWidth) g.drawImage(picture, (168 - pw / scale) / 2, (86 - ph / scale) / 2, pw / scale, ph / scale, px, py, pw, ph);
       if (!on) {
-        g.fillStyle = 'rgba(6, 10, 28, 0.45)';
+        g.fillStyle = veil(0.45);
         g.fillRect(px, py, pw, ph);
       }
       const { name, about } = PLACES[id];
       const tall = 14;
       const [bx, by, bw] = upright ? [r.x + pw + 9, r.y + 6, w - pw - 24] : [r.x + 4, r.y + ph - 13, pw - 22];
       slab(g, bx, by, bw, 24, on ? B.paper : B.navy, on ? B.red : B.line);
-      letter(g, name, bx + 20, by + 5, fitting(name, tall, bw - 30), on ? { top: B.navy, low: '#1c2c64' } : { top: B.white, low: '#d0dcf8' });
+      letter(g, name, bx + 20, by + 5, fitting(name, tall, bw - 30), on ? LOOK.dark : { top: B.white, low: B.silver });
       const tx = upright ? r.x + pw + 14 : r.x + 11;
       let ty = upright ? r.y + 37 : r.y + ph + 18;
       for (const line of about) {
@@ -3555,7 +3575,7 @@ export class Renderer {
           const better = points > kits[side ? 0 : 1][key];
           // The cells fill up one after another when a team changes.
           const shown = this.calm.matches ? 5 : Math.floor((since[side] - 0.1) * 18);
-          meter(g, mid + (side ? 34 : -33), y + (step - 5) / 2 - 5, Math.min(points, shown), side ? 1 : -1, cell, 10, better ? B.gold : '#8ca0d8');
+          meter(g, mid + (side ? 34 : -33), y + (step - 5) / 2 - 5, Math.min(points, shown), side ? 1 : -1, cell, 10, better ? B.gold : B.pale);
         }
         drawText(g, name, mid + 2, y + (step - 5) / 2 - 3, B.white, { align: 0.5, shadow: B.ink });
       });
@@ -3654,16 +3674,16 @@ export class Renderer {
     const brief = r.h < 90;
     // On a phone on its side there is only room for the choices, so those are big.
     const short = !upright && r.h < 220;
-    board(g, r.x, r.y, r.w, r.h, 0, kit.trim === '#ffffff' || kit.trim === '#101014' ? B.red : kit.trim);
+    board(g, r.x, r.y, r.w, r.h, 0, kit.trim === B.white || isDark(kit) ? B.red : kit.trim);
     // Lights behind, so that dark ones stand out.
     if (!brief && !short) {
       const [fine, floor, cx] = upright ? [3, r.y + r.h - 6, r.x + r.w * 0.29] : [4, r.y + r.h - 82, r.x + r.w / 2];
       const [w, h] = [upright ? r.w * 0.5 : r.w - 20, floor - r.y - 9];
       for (let i = 0; i < 6; i++) {
-        g.fillStyle = ['#3c5088', '#465c98', '#5068a4', '#5068a4', '#465c98', '#3c5088'][i]!;
+        g.fillStyle = shade(B.wave, [-0.24, -0.1, 0, 0, -0.1, -0.24][i]!);
         g.fillRect(Math.round(cx - w / 2 + (i * w) / 6), r.y + 7, Math.ceil(w / 6), h);
       }
-      g.fillStyle = '#b8c8e8';
+      g.fillStyle = B.mist;
       g.fillRect(Math.round(cx - w / 2), floor - 7, Math.round(w), 5);
       this.shadow(cx, floor - 5, 8 * fine, 3);
       this.figure(kit, cx, floor - 3 + this.nod(this.worn[side]!.at), BACKS[side], fine);
@@ -3684,14 +3704,14 @@ export class Renderer {
         g.fillStyle = B.red;
         g.fillRect(Math.round(tab.x), Math.round(tab.y), Math.round(tab.w), Math.round(tab.h));
       }
-      g.fillStyle = on ? B.paper : '#24366c';
+      g.fillStyle = on ? B.paper : B.blue;
       g.fillRect(Math.round(tab.x) + 2, Math.round(tab.y) + 2, Math.round(tab.w) - 4, Math.round(tab.h) - 4);
       const beside = upright && !brief;
       const [sx, sy] = beside ? [tab.x + (n > 3 ? 3 : 7), tab.y + tab.h / 2 - 13] : [tab.x + tab.w / 2 - 13, tab.y + (brief ? 5 : 11)];
       for (const [dx, dy] of [[-1, 0], [1, 0], [0, -1], [0, 1]] as const) icon(g, 'shirt', sx + dx, sy + dy, B.ink, B.ink, 2);
       if (locked) {
         // Only its shape can be seen until it is won.
-        icon(g, 'shirt', sx, sy, '#101a40', '#1c2c5c', 2);
+        icon(g, 'shirt', sx, sy, B.night, B.mid, 2);
         icon(g, 'lock', sx + 7, sy + 7, B.gold, B.ink);
       } else icon(g, 'shirt', sx, sy, jersey, trim, 2);
       const label = locked ? (beside ? 'WIN CUP' : 'WIN') : wear === 'alternate' ? 'ALT' : wear.toUpperCase();
@@ -3745,13 +3765,13 @@ export class Renderer {
     // Over the rink, they would cover a replay. The pause button stays.
     const hidden = this.film && !layout.upright;
     if (!fight && !hidden) {
-      disc(x, y, stick.r + 3, 'rgba(4, 6, 14, 0.6)');
-      disc(x, y, stick.r + 1, 'rgba(140, 164, 224, 0.7)');
-      disc(x, y, stick.r - 1, 'rgba(12, 20, 48, 0.92)');
+      disc(x, y, stick.r + 3, veil(0.6));
+      disc(x, y, stick.r + 1, over(B.pale, 0.7));
+      disc(x, y, stick.r - 1, over(B.navy, 0.92));
       // An arrow each way.
       for (const [ax, ay] of [[0, -1], [1, 0], [0, 1], [-1, 0]] as const) {
         const lit = held && s.dx * ax + s.dy * ay > 0.5;
-        g.fillStyle = lit ? B.gold : '#5068a8';
+        g.fillStyle = lit ? B.gold : B.wave;
         for (let i = 0; i < 5; i++) {
           const [px, py] = [x + ax * (stick.r - 6 - i), y + ay * (stick.r - 6 - i)];
           g.fillRect(Math.round(px - (ay ? i : 0)), Math.round(py - (ax ? i : 0)), ay ? i * 2 + 1 : 1, ax ? i * 2 + 1 : 1);
@@ -3759,27 +3779,27 @@ export class Renderer {
       }
       const knob = stick.r * 0.46;
       disc(x + s.dx * (stick.r - knob * 0.6), y + s.dy * (stick.r - knob * 0.6), knob, B.ink);
-      disc(x + s.dx * (stick.r - knob * 0.6), y + s.dy * (stick.r - knob * 0.6) - 1, knob - 2, held ? C.gold : '#a4b4dc');
-      disc(x + s.dx * (stick.r - knob * 0.6), y + s.dy * (stick.r - knob * 0.6) - 1, knob - 6, held ? '#ffe070' : '#c8d4f0');
+      disc(x + s.dx * (stick.r - knob * 0.6), y + s.dy * (stick.r - knob * 0.6) - 1, knob - 2, held ? C.gold : B.pale);
+      disc(x + s.dx * (stick.r - knob * 0.6), y + s.dy * (stick.r - knob * 0.6) - 1, knob - 6, held ? B.sun : B.sky);
     }
 
     const button = (c: { x: number; y: number; r: number }, text: string, color: string, on: boolean, strong: boolean) => {
       const y = c.y + (on ? 3 : 0);
-      disc(c.x, c.y + 4, c.r + 1, 'rgba(4, 6, 14, 0.75)');
+      disc(c.x, c.y + 4, c.r + 1, veil(0.75));
       g.globalAlpha = strong ? 0.96 : 0.6;
       disc(c.x, y, c.r, on ? C.white : shade(color, 0.35));
-      disc(c.x, y + 1, c.r - 2, on ? '#d8e0f4' : shade(color, -0.35));
+      disc(c.x, y + 1, c.r - 2, on ? B.silver : shade(color, -0.35));
       disc(c.x, y, c.r - 4, on ? C.white : color);
       if (!on) {
         // Light across the top half.
-        g.fillStyle = 'rgba(255, 255, 255, 0.13)';
+        g.fillStyle = gleam(0.13);
         g.beginPath();
         g.arc(Math.round(c.x), Math.round(y), c.r - 5, Math.PI, 0);
         g.fill();
       }
       g.globalAlpha = 1;
       const tall = fitting(text, 15, c.r * 1.7);
-      letter(g, text, c.x, y - tall / 2, tall, on ? { top: B.navy } : { top: C.white, low: '#d8e2f8', edge: B.ink }, 0.5);
+      letter(g, text, c.x, y - tall / 2, tall, on ? { top: B.navy } : LOOK.white, 0.5);
     };
     const lone = m?.duel ? (m.duel.side === 0 ? 'SHOOT' : 'DIVE') : '';
     const ready = me ? me.burstWait <= 0 : true;
@@ -3835,11 +3855,11 @@ export class Renderer {
     g.beginPath();
     g.rect(r.x, r.y, r.w, r.h);
     g.clip();
-    g.fillStyle = '#24387c';
+    g.fillStyle = B.blue;
     g.fillRect(r.x, r.y, r.w, r.h);
     const spin = this.calm.matches ? 0 : this.menuClock * 0.25;
     for (let i = 0; i < 12; i += 1) {
-      g.fillStyle = i % 2 ? '#34509c' : '#5070bc';
+      g.fillStyle = i % 2 ? B.steel : B.wave;
       g.beginPath();
       g.moveTo(cx, cy);
       for (const d of [-0.1, 0.1]) g.lineTo(cx + Math.cos((i / 12) * Math.PI * 2 + spin + d) * 400, cy + Math.sin((i / 12) * Math.PI * 2 + spin + d) * 400);
@@ -3849,12 +3869,12 @@ export class Renderer {
       const fine = clamp(Math.floor((r.h - 8) / 43), 1, 4);
       this.shadow(cx, r.y + r.h - 6, 8 * fine, 3);
       this.figure(kit, cx, r.y + r.h - 5, this.calm.matches ? 3 : Math.floor(this.menuClock * 7) % TURN, fine);
-    } else icon(g, 'puck', cx - 39, cy - 39 + (this.calm.matches ? 0 : Math.round(Math.sin(this.menuClock * 2.4) * 4)), '#b87808', '#ffd848', 6);
+    } else icon(g, 'puck', cx - 39, cy - 39 + (this.calm.matches ? 0 : Math.round(Math.sin(this.menuClock * 2.4) * 4)), PRIZE.dark, PRIZE.light, 6);
     g.restore();
     const [tx, room] = [x + Math.round(wide * 0.5) + 20, Math.round(wide * 0.5) - 34];
     const name = kit ? JERSEYS[kit.name]![3] : 'GOLD PUCK';
     const lines = kit ? [`THE ${kit.name}`, 'RETRO JERSEY'] : ['FOR WINNING', 'THE CUP ON HARD'];
-    letter(g, name, tx, y + 36, fitting(name, 18, room), { top: '#ffe890', low: '#f8a820', edge: B.ink });
+    letter(g, name, tx, y + 36, fitting(name, 18, room), LOOK.prize);
     lines.forEach((l, i) => drawText(g, l, tx, y + 62 + i * 13, B.white));
     const where = kit ? ["IT'S WITH YOUR", 'OTHER JERSEYS'] : ["IT'S ON THE", 'MAIN MENU'];
     if (tall > 110) where.forEach((l, i) => drawText(g, l, tx, y + 96 + i * 13, B.pale));
@@ -3876,16 +3896,18 @@ export class Renderer {
     const title = o.cup && solo ? (mine ? 'CHAMPIONS!' : 'SO CLOSE!') : solo ? (mine ? 'YOU WIN!' : lossLine(Math.abs(score[0] - score[1]), m.world.time)) : `${this.kits[winner].name} WIN!`;
     const menu = (o.menu?.items.length ?? 0) * (this.row + 4);
     const spare = layout.height - layout.inset.bottom - 168 - menu;
-    let y = Math.max(layout.inset.top + 8, Math.round(beside ? spare / 2 : spare * 0.94)) + 16;
+    // A short screen has no room for the line above the title.
+    const short = spare < 8;
+    let y = short ? layout.inset.top + 1 : Math.max(layout.inset.top + 8, Math.round(beside ? spare / 2 : spare * 0.94)) + 16;
     // As big as fits, without crowding whoever is beside it.
     const room = (beside ? layout.width * 0.56 : layout.width - 16) - 60;
     const tall = fitting(title, 30, room);
-    if (o.cup) this.slip(`${o.cup} ${CUP}`, mid, y - 17, 0.5, this.kits[winner], 1);
-    else if (mine) this.slip(pick(WINS[m.teams[winner]], m.world.time), mid, y - 17, 0.5, this.kits[winner], 1);
+    if (o.cup && !short) this.slip(`${o.cup} ${CUP}`, mid, y - 17, 0.5, this.kits[winner], 1);
+    else if (mine && !short) this.slip(pick(WINS[m.teams[winner]], m.world.time), mid, y - 17, 0.5, this.kits[winner], 1);
     this.heading(title, mid, y + 5 + (30 - tall) / 2, tall);
-    y += 54;
+    y += short ? 46 : 54;
     const wide = this.boxScore(m, y, mid);
-    if (o.menu) this.drawMenu(o.menu, y + 98, 0, Math.round(mid - wide / 2), wide - 8);
+    if (o.menu) this.drawMenu(o.menu, y + (short ? 95 : 98), 0, Math.round(mid - wide / 2), wide - 8);
   }
 
   /** Every control for both players. Pick a square, then press its new key. */
@@ -3903,19 +3925,19 @@ export class Renderer {
     const y = Math.max(8, Math.round((layout.height - tall) / 2));
     board(g, left, y, wide, tall, 29);
     icon(g, 'keys', left + 14, y + 9, B.white, B.gold);
-    letter(g, 'CONTROLS', left + 36, y + 7, 16, { top: B.white, low: '#c4d4f8', edge: B.ink });
+    letter(g, 'CONTROLS', left + 36, y + 7, 16, LOOK.cool);
     const asked = o.asking === null ? '' : ACTION_NAMES[ACTIONS[o.asking >> 1]!];
     drawText(g, asked ? 'ESC CANCELS' : TWO_PLAYERS ? 'PLAYING ALONE, EITHER SET WORKS' : 'BOTH SETS WORK', left + wide - 14, y + 12, B.pale, { align: 1 });
     const top = y + 58;
     for (const who of [0, 1] as const) {
       const x = left + 12 + names + who * (cell + 4);
-      slab(g, x, y + 38, cell - 6, 15, B.mid, who ? '#5878d8' : B.gold);
+      slab(g, x, y + 38, cell - 6, 15, B.mid, who ? B.haze : B.gold);
       drawText(g, KEY_SETS[who]!, x + cell / 2 + 2, y + 42, B.white, { align: 0.5 });
     }
     ACTIONS.forEach((action, row) => {
       const at = top + row * step;
       const mine = o.menu!.index >> 1 === row;
-      g.fillStyle = mine ? '#24387c' : row % 2 ? '#101a40' : '#162250';
+      g.fillStyle = mine ? B.blue : row % 2 ? B.night : B.row;
       g.fillRect(left + 8, at, wide - 16, step - 2);
       if (mine) {
         g.fillStyle = B.red;
@@ -3944,7 +3966,7 @@ export class Renderer {
       const i = ACTIONS.length * 2 + k;
       this.line({ x: left + 11 + k * (half + 4), y: foot, w: half, h: 27 }, o.menu.items[i]!, i, o.menu.index === i);
     }
-    drawText(g, asked ? `NEW KEY FOR ${asked}` : o.note || 'PICK A KEY TO CHANGE IT', mid, foot + 37, o.note || asked ? B.gold : B.white, { align: 0.5 });
+    drawText(g, o.note || (asked ? `NEW KEY FOR ${asked}` : 'PICK A KEY TO CHANGE IT'), mid, foot + 37, o.note || asked ? B.gold : B.white, { align: 0.5 });
   }
 }
 

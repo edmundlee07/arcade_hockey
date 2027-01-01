@@ -144,7 +144,7 @@ function thump(out: Float32Array, at: number, from: number, to: number, fade: nu
 }
 
 /** One person's voice, added to a crowd. `wrap` carries the end round to the start, for loops. */
-function voice(out: Float32Array, from: number, seconds: number, mouth: Vowel, high: number, pitch: (t: number) => number, shape: (t: number) => number, volume: number, wrap = false): void {
+function* voice(out: Float32Array, from: number, seconds: number, mouth: Vowel, high: number, pitch: (t: number) => number, shape: (t: number) => number, volume: number, wrap = false): Generator<void, void> {
   const own = spread(0.1);
   const bands = mouth.map((f, i) => new Band(f * own, [0.16, 0.12, 0.12][i]!));
   const start = round(from * rate);
@@ -153,6 +153,7 @@ function voice(out: Float32Array, from: number, seconds: number, mouth: Vowel, h
   let turn = random();
   let f = high;
   for (let i = 0; i < long; i++) {
+    if (i % 6000 === 5999) yield;
     let at = start + i;
     if (at >= out.length) {
       if (!wrap) return;
@@ -230,7 +231,7 @@ function* shout(seconds: number, count: number, mouth: Vowel, pitch: (t: number)
   const near = blank(seconds);
   for (let i = 0; i < count; i++) {
     const wait = random() ** 1.5 * late;
-    voice(near, wait, (seconds - wait) * (0.55 + random() * 0.45), mouth, throatOf() * louder, pitch, swell(up * spread(0.4), down), 0.2 + random() ** 2 * 0.8);
+    yield* voice(near, wait, (seconds - wait) * (0.55 + random() * 0.45), mouth, throatOf() * louder, pitch, swell(up * spread(0.4), down), 0.2 + random() ** 2 * 0.8);
     yield;
   }
   const [a, b, c] = mouth;
@@ -243,7 +244,7 @@ function* shout(seconds: number, count: number, mouth: Vowel, pitch: (t: number)
 /** One person calling out. */
 function* lone(): Making {
   const out = blank(0.55);
-  voice(out, 0, 0.5, [560, 1750, 2600], throatOf() * 1.2, (t) => 1.5 - t * 0.35, swell(0.08, 0.5), 1);
+  yield* voice(out, 0, 0.5, [560, 1750, 2600], throatOf() * 1.2, (t) => 1.5 - t * 0.35, swell(0.08, 0.5), 1);
   yield;
   return level(out);
 }
@@ -255,6 +256,7 @@ function* blow({ pipes, bright, blasts, air, climb, sag = 0 }: Horn): Making {
   // How far open the valve is, and how much pressure is behind it.
   const [open, bend] = [new Float32Array(out.length), new Float32Array(out.length)];
   for (let i = 0; i < out.length; i++) {
+    if (i % 9000 === 8999) yield;
     const t = i / rate;
     let pressure = 1;
     for (const [start, long] of blasts) {
@@ -287,7 +289,10 @@ function* blow({ pipes, bright, blasts, air, climb, sag = 0 }: Horn): Making {
       }
     }
   }
-  for (let i = 0; i < out.length; i++) out[i]! += breath.run(hiss()) * air * open[i]!;
+  for (let i = 0; i < out.length; i++) {
+    if (i % 9000 === 8999) yield;
+    out[i]! += breath.run(hiss()) * air * open[i]!;
+  }
   return level(out);
 }
 
@@ -386,7 +391,7 @@ export const MAKERS = {
   oof: { copies: 4, make: function* (): Making {
     const out = blank(0.28);
     const high = 118 + random() * 45;
-    voice(out, 0, 0.26, [540, 930, 2400], high, (t) => 1.25 - t * 0.5, (t) => min(1, t / 0.06) * (1 - t) ** 1.2, 1);
+    yield* voice(out, 0, 0.26, [540, 930, 2400], high, (t) => 1.25 - t * 0.5, (t) => min(1, t / 0.06) * (1 - t) ** 1.2, 1);
     const air = new Band(1100, 0.9);
     for (let i = 0; i < out.length; i++) out[i]! += air.run(hiss()) * 0.5 * (1 - i / out.length) ** 2;
     return level(out);
@@ -413,7 +418,7 @@ export const MAKERS = {
         // A few words, then somebody else's turn.
         for (let left = 3 + random() * 9; left > 0 && at < 7; left--) {
           const long = 0.11 + random() * 0.16;
-          voice(near, at, long, VOWELS[Math.floor(random() * VOWELS.length)]!, high * spread(0.18), (t) => 1.05 - t * 0.12, swell(0.25, 0.4), close, true);
+          yield* voice(near, at, long, VOWELS[Math.floor(random() * VOWELS.length)]!, high * spread(0.18), (t) => 1.05 - t * 0.12, swell(0.25, 0.4), close, true);
           at += long * (0.9 + random() * 0.5);
         }
         at += 1 + random() * 3;
@@ -463,7 +468,10 @@ export const MAKERS = {
   /** The whole building clapping once, for clapping along. */
   clap: { copies: 3, make: function* (): Making {
     const out = blank(0.2);
-    for (let who = 0; who < 26; who++) clap(out, random() ** 1.4 * 0.055, 0.2 + random() * 0.8);
+    for (let who = 0; who < 26; who++) {
+      clap(out, random() ** 1.4 * 0.055, 0.2 + random() * 0.8);
+      if (who % 5 === 4) yield;
+    }
     return level(out);
   } },
 } satisfies Record<string, { copies: number; dull?: boolean; make: (copy: number) => Making }>;

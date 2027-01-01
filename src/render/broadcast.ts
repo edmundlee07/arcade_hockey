@@ -1,5 +1,5 @@
 import { LEAN } from './lettering';
-import { rgb } from './palette';
+import { B, PANEL, rgb, veil } from './palette';
 import { makeCanvas } from './text';
 
 /**
@@ -9,11 +9,6 @@ import { makeCanvas } from './text';
  */
 
 type G = CanvasRenderingContext2D;
-
-export const B = {
-  ink: '#04060e', deep: '#080e24', navy: '#0c1430', mid: '#1c2a60', line: '#2c4c9c', pale: '#a4b4dc', soft: '#58658c',
-  white: '#ffffff', paper: '#f0f2fa', red: '#e01c34', gold: '#f8c030', ember: '#d87818',
-} as const;
 
 /** Lighter above 0, darker below. */
 export const shade = (hex: string, by: number): string => {
@@ -49,7 +44,7 @@ function paint(key: string, w: number, h: number, make: () => (x: number, y: num
   return canvas;
 }
 
-const SHADOW = '#04060e90';
+const SHADOW = PANEL.shadow;
 
 /** The bands a face is painted in, mixed where they meet: light at the top, dark at the foot. */
 function bands(face: string): (part: number, odd: boolean) => string {
@@ -131,12 +126,12 @@ export function board(g: G, x: number, y: number, w: number, h: number, head = 0
   g.drawImage(paint(`board${w}x${h}x${head}${accent}`, w + 4, h + 4, () => {
     const inside = (px: number, py: number, by = 0) => px >= by && py >= by && px < w - by && py < h - by
       && px + py >= cut + by && w - 1 - px + (h - 1 - py) >= cut + by;
-    const tone = bands('#182450');
+    const tone = bands(PANEL.head);
     return (px, py) => {
       if (!inside(px, py)) return inside(px - 4, py - 4) ? SHADOW : '';
       if (!inside(px, py, 1)) return B.ink;
       const odd = (px + py) % 2 === 1;
-      if (!inside(px, py, 2)) return py < h / 2 ? '#5470b8' : '#24387c';
+      if (!inside(px, py, 2)) return py < h / 2 ? PANEL.rimTop : B.blue;
       if (!inside(px, py, 3)) return B.ink;
       if (head && py < head) return tone(py / head, odd);
       if (head && py < head + 2) return accent;
@@ -144,10 +139,10 @@ export function board(g: G, x: number, y: number, w: number, h: number, head = 0
       // Brackets in the corners that aren't cut.
       const [right, low] = [w - 1 - px, h - 1 - py];
       const first = head ? py - head : py;
-      if ((right >= 6 && right < 16 && first === 7) || (right === 6 && first >= 7 && first < 14)) return '#40589c';
-      if ((px >= 6 && px < 16 && low === 6) || (px === 6 && low >= 6 && low < 13)) return '#40589c';
-      if (px % 6 === 3 && py % 6 === 3) return '#1c2a58f4';
-      return (py - head) / h + (odd ? 0.06 : -0.06) < 0.3 ? '#0e1838f4' : '#0a1028f4';
+      if ((right >= 6 && right < 16 && first === 7) || (right === 6 && first >= 7 && first < 14)) return PANEL.line;
+      if ((px >= 6 && px < 16 && low === 6) || (px === 6 && low >= 6 && low < 13)) return PANEL.line;
+      if (px % 6 === 3 && py % 6 === 3) return PANEL.dot;
+      return (py - head) / h + (odd ? 0.06 : -0.06) < 0.3 ? PANEL.top : PANEL.foot;
     };
   }), Math.round(x), Math.round(y));
 }
@@ -161,11 +156,11 @@ export function tile(g: G, x: number, y: number, w: number, h: number, accent: s
     if (u < -1 || v < -1 || u >= w + 1 || v >= h + 1) return B.ink;
     if (u < 2) return v < h * 0.45 ? shade(accent, 0.2) : accent;
     if (u === 2) return B.ink;
-    if (v === -1) return '#6c88d0';
-    if (u === w || v === h) return '#203068';
+    if (v === -1) return B.haze;
+    if (u === w || v === h) return PANEL.tileRim;
     const odd = (px + py) % 2 === 1;
-    if (h > 20 && u % 6 === 3 && v % 6 === 3) return '#22326c';
-    return v / h + (odd ? 0.08 : -0.08) < 0.4 ? '#182452' : B.navy;
+    if (h > 20 && u % 6 === 3 && v % 6 === 3) return PANEL.tileDot;
+    return v / h + (odd ? 0.08 : -0.08) < 0.4 ? PANEL.tile : B.navy;
   }), Math.round(x) - 2, Math.round(y) - 2);
 }
 
@@ -175,12 +170,12 @@ export function meter(g: G, x: number, y: number, points: number, way: 1 | -1, c
     const on = i < points;
     const left = Math.round(way > 0 ? x + i * cell : x - (i + 1) * cell + 2);
     g.drawImage(paint(`cell${cell}x${tall}${on ? color : ''}`, cell + lean(tall), tall, () => {
-      const tone = bands(on ? color : '#1c2a58');
+      const tone = bands(on ? color : PANEL.plain);
       return (px, py) => {
         const u = px - Math.round((tall - 1 - py) * LEAN);
         if (u < 0 || u >= cell - 2) return '';
-        if (py === 0) return shade(on ? color : '#1c2a58', on ? 0.6 : 0.2);
-        return py === tall - 1 ? shade(on ? color : '#1c2a58', -0.45) : tone(py / tall, (px + py) % 2 === 1);
+        if (py === 0) return shade(on ? color : PANEL.plain, on ? 0.6 : 0.2);
+        return py === tall - 1 ? shade(on ? color : PANEL.plain, -0.45) : tone(py / tall, (px + py) % 2 === 1);
       };
     }), left, Math.round(y));
   }
@@ -238,7 +233,7 @@ export function dusk(g: G, w: number, h: number, reach: number, from: 'left' | '
   const steps = 14;
   const each = Math.ceil(reach / steps);
   for (let i = 0; i < steps; i++) {
-    g.fillStyle = `rgba(6, 10, 28, ${(0.94 * (1 - i / steps) ** 1.3).toFixed(3)})`;
+    g.fillStyle = veil(+(0.94 * (1 - i / steps) ** 1.3).toFixed(3));
     if (from === 'left') g.fillRect(i * each, 0, each, h);
     else g.fillRect(0, h - (i + 1) * each, w, each);
   }
@@ -251,9 +246,9 @@ export function strip(g: G, y: number, w: number, h: number): void {
     g.fillRect(0, Math.round(y) + at, w, tall);
   };
   row(0, h, B.navy);
-  row(0, Math.round(h * 0.4), '#121c44');
+  row(0, Math.round(h * 0.4), PANEL.strip);
   row(-1, 1, B.ink);
   row(0, 2, B.red);
-  row(2, 1, '#6c1028');
-  row(3, 1, '#2c3c78');
+  row(2, 1, PANEL.stripRed);
+  row(3, 1, PANEL.stripLine);
 }

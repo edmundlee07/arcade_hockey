@@ -70,6 +70,10 @@ export type TeamId = keyof typeof TEAMS;
 export const TEAM_IDS = Object.keys(TEAMS) as TeamId[];
 export const kitOf = (id: TeamId): Kit => TEAMS[id];
 export const plate = (kit: Kit): string => kit.plate ?? kit.jersey;
+/** Whether its second colour is the black that everything is outlined in, which wouldn't show. */
+export const isDark = (kit: Kit): boolean => kit.trim === '#101014';
+/** The colour for the edge of a board about that team. */
+export const edgeOf = (kit: Kit): string => (isDark(kit) ? plate(kit) : kit.trim);
 
 export const WEARS = ['home', 'away', 'alternate'] as const;
 /** The ones everybody has, and one that has to be earned. */

@@ -6,9 +6,9 @@ import { HEAD, headOf, headPaint, HELMET, helmetMesh, helmetPaint, PAINT } from 
 import type { Grid, Surface } from './head';
 import { drawReferee, DUTIES } from './official';
 import { lookOf, REFEREE, STAFF, worn } from './outfit';
-import { shirtFor } from './fabric';
+import { shirting } from './fabric';
 import { atOnce } from './slowly';
-import { gearFor, goalieColours } from './goalie';
+import { gearing, goalieColours } from './goalie';
 import { paintEverything } from './gear';
 import { withoutHidden } from './hidden';
 import { MASK, MASK_CELLS, maskMesh, maskPaint } from './mask';
@@ -297,8 +297,8 @@ const CARRIED = 6;
 
 function* picture(kit: Kit, { data, corners, heads }: Body, angle: number, fine: number, who = 0): Generator<void, HTMLCanvasElement> {
   // Only a goalie wears the half of it that is painted for each team.
-  const gear = who === 3 ? gearFor(kit) : paintEverything();
-  const shirt = shirtFor(kit, who);
+  const gear = who === 3 ? yield* gearing(kit) : paintEverything();
+  const shirt = yield* shirting(kit, who);
   yield;
   let sewn = shirtDots.get(shirt);
   if (!sewn) shirtDots.set(shirt, (sewn = shirt.getContext('2d')!.getImageData(0, 0, SHIRT.wide, SHIRT.tall).data));

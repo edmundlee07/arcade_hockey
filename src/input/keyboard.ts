@@ -77,19 +77,32 @@ export class Keyboard {
   /** Keys pressed since the last step, so a very quick tap is never missed. */
   private readonly tapped = new Set<string>();
 
-  constructor(private readonly onPress: (code: string) => void) {
+  /** `asking` is whether the next key is the one somebody is choosing, whatever it would do otherwise. */
+  constructor(private readonly onPress: (code: string) => void, asking: () => boolean) {
+    /** A key that was chosen, and mustn't press the button it was on as it is let go. */
+    let chosen = '';
     addEventListener('keydown', (e) => {
       // Leave browser shortcuts alone.
       if (e.ctrlKey || e.metaKey || e.altKey) return;
       // These press the button that they are on, which does the rest.
-      if (e.target instanceof HTMLButtonElement && /^(Enter|NumpadEnter|Space)$/.test(e.code)) return;
+      if (e.target instanceof HTMLButtonElement && /^(Enter|NumpadEnter|Space)$/.test(e.code)) {
+        if (!asking() && e.code !== chosen) return;
+        e.preventDefault();
+        chosen = e.code;
+      }
       if (e.code === 'Space' || PLAYER_KEYS.some((k) => ACTIONS.some((a) => k[a] === e.code))) e.preventDefault();
       if (e.repeat) return;
       this.held.add(e.code);
       this.tapped.add(e.code);
       this.onPress(e.code);
     });
-    addEventListener('keyup', (e) => this.held.delete(e.code));
+    addEventListener('keyup', (e) => {
+      if (e.code === chosen) {
+        e.preventDefault();
+        chosen = '';
+      }
+      this.held.delete(e.code);
+    });
     addEventListener('blur', () => this.clear());
   }
 

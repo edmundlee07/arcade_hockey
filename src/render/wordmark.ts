@@ -172,13 +172,36 @@ class Art {
 }
 
 const done = new Map<string, HTMLCanvasElement>();
-function once(key: string, draw: () => HTMLCanvasElement): HTMLCanvasElement {
+/** Draws it if that hasn't been done, or the rest of it if it has been started. */
+function once(key: string, draw: () => Drawing): HTMLCanvasElement {
   let canvas = done.get(key);
   if (!canvas) {
-    if (done.size > 12) done.clear();
-    done.set(key, (canvas = draw()));
+    const work = begun?.key === key ? begun.work : draw();
+    let step = work.next();
+    while (!step.done) step = work.next();
+    canvas = keep(key, step.value);
   }
   return canvas;
+}
+
+/** A logo takes a phone longer than one frame, so it can be drawn a part at a time. */
+type Drawing = Generator<void, HTMLCanvasElement>;
+let begun: { key: string; work: Drawing } | null = null;
+function keep(key: string, canvas: HTMLCanvasElement): HTMLCanvasElement {
+  if (begun?.key === key) begun = null;
+  if (done.size > 12) done.clear();
+  done.set(key, canvas);
+  return canvas;
+}
+
+/** Draws another part of the logo in a size that will be wanted soon. False if it is ready. */
+export function prepareMark(wide: number): boolean {
+  const key = `${Math.round(wide)}`;
+  if (done.has(key)) return false;
+  if (begun?.key !== key) begun = { key, work: drawMark(Math.round(wide)) };
+  const step = begun.work.next();
+  if (step.done) keep(key, step.value);
+  return true;
 }
 
 /** How wide the logo is in units, and how tall it is for its width. */
@@ -186,26 +209,38 @@ const WIDE = 327;
 export const SHAPE = 0.55;
 
 /** The logo, as near to `wide` dots across as it goes. */
-export function wordmark(wide: number): HTMLCanvasElement {
-  wide = Math.round(wide);
-  return once(`${wide}`, () => {
-    const a = new Art(342, 206, wide / WIDE);
-    // The trail of the puck, behind it all.
-    ['#2c5cd0', '#58a0f0', WHITE, '#58a0f0', '#2c5cd0'].forEach((color, i) => a.lined(a.poly(30, 103 + i * 2, 330 - i * 14, 93 + i * 7, 330 - i * 14, 97 + i * 7), 1, color));
-    a.plate(10, 22, 264, 66, RED).plate(40, 118, 268, 66, GOLD);
-    for (const [x, y] of [[37, 30], [69, 126]] as const) {
-      const m = a.words('COAST', x, y, 50);
-      a.put(a.grow(a.deep(m, a.line(4)), a.line(2)), SIDE).metal(m, y, 50);
-    }
-    a.burst(164, 103, 45, 23, 19).puck(26, 102, 16);
-    if (a.k > 0.6) a.glint(76, 37, 12).glint(274, 134, 13);
-    return a.cut();
-  });
+export const wordmark = (wide: number): HTMLCanvasElement => once(`${Math.round(wide)}`, () => drawMark(Math.round(wide)));
+
+function* drawMark(wide: number): Drawing {
+  const a = new Art(342, 206, wide / WIDE);
+  // The trail of the puck, behind it all.
+  for (const [i, color] of ['#2c5cd0', '#58a0f0', WHITE, '#58a0f0', '#2c5cd0'].entries()) {
+    a.lined(a.poly(30, 103 + i * 2, 330 - i * 14, 93 + i * 7, 330 - i * 14, 97 + i * 7), 1, color);
+    yield;
+  }
+  a.plate(10, 22, 264, 66, RED);
+  yield;
+  a.plate(40, 118, 268, 66, GOLD);
+  yield;
+  for (const [x, y] of [[37, 30], [69, 126]] as const) {
+    const m = a.words('COAST', x, y, 50);
+    yield;
+    a.put(a.grow(a.deep(m, a.line(4)), a.line(2)), SIDE);
+    yield;
+    a.metal(m, y, 50);
+    yield;
+  }
+  a.burst(164, 103, 45, 23, 19);
+  yield;
+  a.puck(26, 102, 16);
+  if (a.k > 0.6) a.glint(76, 37, 12).glint(274, 134, 13);
+  yield;
+  return a.cut();
 }
 
 /** The name on one line, for a corner. `tall` is the height of its letters. */
 export function nameline(tall: number): HTMLCanvasElement {
-  return once(`line${tall}`, () => {
+  return once(`line${tall}`, function* () {
     const u = 50 / 12;
     const a = new Art(760, 90, tall / 50);
     const [first, to, last] = [40, 40 + (span('COAST') + 5) * u, 40 + (span('COAST TO') + 6.5) * u];

@@ -7,6 +7,7 @@ import type { Rect } from './layout';
 import { fitting, letter, wideAt } from './lettering';
 import type { Ink } from './lettering';
 import { logo } from './logo';
+import { B, C, SCORE } from './palette';
 import { drawText, textWidth } from './text';
 
 /** Everything a score box can show. */
@@ -34,15 +35,15 @@ interface Scores {
 
 type G = CanvasRenderingContext2D;
 
-const INK = '#08080c';
-const NIGHT = '#141a28';
-const WHITE = '#ffffff';
-const GOLD = '#f8c030';
-const HOT = '#ff5848';
+const INK = C.ink;
+const NIGHT = SCORE.night;
+const WHITE = B.white;
+const GOLD = B.gold;
+const HOT = SCORE.hot;
 const SIDES = [0, 1] as const;
 /** White letters, and gold ones for whoever has just scored. */
-const PLAIN: Ink = { top: WHITE, low: '#ccd8f8', edge: INK };
-const PROUD: Ink = { top: '#fff0a0', low: '#f8b428', edge: INK };
+const PLAIN: Ink = { top: WHITE, low: SCORE.low, edge: INK };
+const PROUD: Ink = { top: B.flash, low: B.honey, edge: INK };
 
 const fill = (g: G, x: number, y: number, w: number, h: number, color: string): void => {
   g.fillStyle = color;
@@ -57,8 +58,8 @@ const badge = (g: G, kit: Kit | null, cx: number, cy: number, size: number): voi
 /** A raised line all round a box, and a red one under it. */
 function frame(g: G, { x, y, w, h }: Rect): void {
   fill(g, x - 2, y - 2, w + 4, h + 5, INK);
-  fill(g, x - 1, y - 1, w + 2, h + 2, '#5c78c0');
-  fill(g, x - 1, y + h + 1, w + 2, 1, '#e01c34');
+  fill(g, x - 1, y - 1, w + 2, h + 2, SCORE.rim);
+  fill(g, x - 1, y + h + 1, w + 2, 1, B.red);
 }
 
 /** A small arrow beside whoever has the puck. */
@@ -67,7 +68,7 @@ const arrow = (g: G, x: number, y: number): void => {
 };
 
 /** Team colour, or gold for a moment after they score. */
-const colorOf = (s: Scores, side: Side): string => (s.goal === side ? '#d8a010' : plate(s.kits[side]));
+const colorOf = (s: Scores, side: Side): string => (s.goal === side ? SCORE.goal : plate(s.kits[side]));
 
 /** How big the score box is, floating over the rink, and how much of that is the badge that can be left off. */
 export const BOX = { w: 268, h: 53, mark: 42 };
@@ -79,19 +80,19 @@ export function scoreBox(g: G, { x, y, w, h }: Rect, s: Scores): void {
   const [mark, goals, shots, clock] = [w < BOX.w ? 0 : BOX.mark, 26, 28, 60];
   const teams = w - mark - goals - shots - clock;
   frame(g, { x, y, w, h });
-  block(g, x, y, w, top, s.extra ? '#c08c10' : '#1c3c70');
+  block(g, x, y, w, top, s.extra ? SCORE.extra : SCORE.head);
   drawText(g, s.extra ? `${s.kits[s.extra.side].name} POWER PLAY` : s.note, x + 6, y + 3, WHITE, { shadow: INK });
   if (s.extra) drawText(g, s.extra.time, x + w - 6, y + 3, WHITE, { align: 1, shadow: INK });
   else {
     const wide = s.replay ? 48 : 43;
-    slab(g, x + w - wide - 3, y, wide, top, s.replay ? '#b87c08' : '#d01c30');
+    slab(g, x + w - wide - 3, y, wide, top, s.replay ? SCORE.replay : SCORE.live);
     if (!s.replay) fill(g, x + w - 38, y + 4, 5, 5, WHITE);
     drawText(g, s.replay ? 'REPLAY' : 'LIVE', x + w - 6, y + 3, WHITE, { align: 1, shadow: INK });
   }
   const body = y + top;
   fill(g, x, body, w, row * 2, INK);
   if (mark) {
-    block(g, x, body, mark - 1, row * 2, '#182450');
+    block(g, x, body, mark - 1, row * 2, SCORE.badge);
     badge(g, null, x + mark / 2, body + row, 32);
   }
   for (const side of SIDES) {
@@ -105,7 +106,7 @@ export function scoreBox(g: G, { x, y, w, h }: Rect, s: Scores): void {
     if (s.puck === side) {
       arrow(g, left + teams - 8, at + row / 2);
       fill(g, left + teams - 19, at + row / 2 - 1, 8, 4, INK);
-      fill(g, left + teams - 18, at + row / 2 - 1, 6, 1, '#98a0b0');
+      fill(g, left + teams - 18, at + row / 2 - 1, 6, 1, SCORE.puck);
     }
     block(g, left + teams, at, goals, row, shade(color, -0.45));
     letter(g, String(s.score[side]), left + teams + goals / 2, at + 3, 14, s.goal === side ? PROUD : PLAIN, 0.5);
@@ -113,11 +114,11 @@ export function scoreBox(g: G, { x, y, w, h }: Rect, s: Scores): void {
     if (side) fill(g, left, at, teams + goals, 1, INK);
   }
   const sog = x + mark + teams + goals;
-  fill(g, sog, body, shots, row * 2, '#242c3c');
+  fill(g, sog, body, shots, row * 2, SCORE.shots);
   const mid = sog + shots / 2 + 1;
   drawText(g, String(s.shots[0]), mid, body + 4, WHITE, { align: 0.5 });
-  fill(g, sog + 2, body + row - 6, shots - 4, 11, '#101420');
-  drawText(g, 'SOG', mid, body + row - 4, '#a8b0c8', { align: 0.5 });
+  fill(g, sog + 2, body + row - 6, shots - 4, 11, SCORE.shotsLabel);
+  drawText(g, 'SOG', mid, body + row - 4, SCORE.label, { align: 0.5 });
   drawText(g, String(s.shots[1]), mid, body + row * 2 - 10, WHITE, { align: 0.5 });
   const late = sog + shots;
   block(g, late, body, clock, row * 2, NIGHT);
@@ -125,9 +126,9 @@ export function scoreBox(g: G, { x, y, w, h }: Rect, s: Scores): void {
   // A light for each period so far.
   for (let i = 0; i < 3; i++) {
     fill(g, late + clock - 30 + i * 8, body + 6, 6, 6, INK);
-    fill(g, late + clock - 29 + i * 8, body + 7, 4, 4, i < s.period ? GOLD : '#34406c');
+    fill(g, late + clock - 29 + i * 8, body + 7, 4, 4, i < s.period ? GOLD : SCORE.rule);
   }
-  fill(g, late + 6, body + 16, clock - 12, 1, '#34406c');
+  fill(g, late + 6, body + 16, clock - 12, 1, SCORE.rule);
   drawText(g, s.time, late + clock / 2 + 1, body + 19, s.hot ? HOT : WHITE, { size: 2, align: 0.5, shadow: INK });
 }
 
@@ -149,16 +150,16 @@ export function lineup(g: G, { x, y, w, h }: Rect, kit: Kit, numbers: readonly s
     const off = i === out;
     const role = i < 3 ? ROLES[i]!.name : 'GOALIE';
     if (wide) {
-      letter(g, numbers[i]!, left + 24, y + 9, 17, off ? { top: '#707890' } : PROUD, 1);
-      letter(g, name, left + 32, y + 8, fitting(name, 12, each - 54), off ? { top: '#707890' } : { top: WHITE, low: '#ccd8f8' });
-      drawText(g, role, left + 31, y + 23, off ? '#505868' : '#98a8d4');
+      letter(g, numbers[i]!, left + 24, y + 9, 17, off ? { top: SCORE.off } : PROUD, 1);
+      letter(g, name, left + 32, y + 8, fitting(name, 12, each - 54), off ? { top: SCORE.off } : { top: WHITE, low: SCORE.low });
+      drawText(g, role, left + 31, y + 23, off ? SCORE.offRole : SCORE.role);
     } else {
       const at = y + Math.round((h - 17) / 2) + 1;
-      drawText(g, numbers[i]!, left, at, off ? '#707890' : GOLD);
-      drawText(g, name, left + 18, at, off ? '#707890' : WHITE);
-      drawText(g, role, left + 18, at + 10, off ? '#505868' : '#98a8d4');
+      drawText(g, numbers[i]!, left, at, off ? SCORE.off : GOLD);
+      drawText(g, name, left + 18, at, off ? SCORE.off : WHITE);
+      drawText(g, role, left + 18, at + 10, off ? SCORE.offRole : SCORE.role);
     }
-    if (i) slab(g, x + head + each * i - 4, y + 7, 2, h - 12, '#34488c');
+    if (i) slab(g, x + head + each * i - 4, y + 7, 2, h - 12, B.steel);
   });
 }
 
@@ -172,7 +173,7 @@ export function goalBar(g: G, { x, y, w, h }: Rect, kit: Kit, text: string, more
   // Their colours, as far as the button to skip.
   const end = w - textWidth(skip) - 26;
   slab(g, x + head - 6, y + 3, end - head, h - 3, plate(kit), kit.trim);
-  slab(g, x - 14, y + 3, head + 8, h - 3, '#d01c30');
+  slab(g, x - 14, y + 3, head + 8, h - 3, SCORE.live);
   if (lit) fill(g, x + 9, mid - 3, 6, 6, WHITE);
   if (wide) letter(g, 'REPLAY', x + 24, mid - 7, tall, PLAIN);
   else drawText(g, 'REPLAY', x + 20, mid - 3, WHITE, { shadow: INK });

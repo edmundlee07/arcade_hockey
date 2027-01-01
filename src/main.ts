@@ -122,7 +122,7 @@ renderer.show.onBang = () => {
 renderer.touches.onTouch = (what, x, y) => {
   if (mode !== 'demo') sound.touch(what, x, y);
 };
-const keys = new Keyboard(onKey);
+const keys = new Keyboard(onKey, () => overlay.asking !== null);
 overlay.held = keys.held;
 const pads = new Gamepads(onPad);
 overlay.buttons = pads.held;
@@ -178,21 +178,21 @@ function getOn(from: Reel, ease: number): void {
   const now = performance.now();
   if (now < rested) return;
   renderer.busy = true;
-  if (renderer.hurried || !(turns = !turns) || from.scout(SPARE)) renderer.prepare(performance.now() + SPARE, overlay.screen === 'start' ? from.coming : [{ teams: picks, wears }, ...from.coming]);
+  if (renderer.hurried || !(turns = !turns) || from.scout(SPARE)) renderer.prepare(performance.now() + SPARE, menuItems('title').length, overlay.screen === 'start' ? from.coming : [{ teams: picks, wears }, ...from.coming]);
   const done = performance.now();
   rested = done + (done - now) * ease;
 }
 
 // ------------------------------------------------------------------- menus
 
-function menuItems(): Item[] {
+function menuItems(screen = overlay.screen): Item[] {
   const audio: Item = {
     text: { on: 'SOUND: ON', effects: 'SOUND: NO MUSIC', off: 'SOUND: OFF' }[sound.mode],
     pick: nextSound,
   };
   const changing: Item[] = overlay.touch ? [] : [{ text: 'CONTROLS', pick: openKeys }];
   const main: Item = { text: 'MAIN MENU', pick: () => start('demo') };
-  switch (overlay.screen) {
+  switch (screen) {
     case 'title': return [
       { text: 'CUP FINAL', pick: () => openTeams('cup') },
       { text: 'QUICK MATCH', pick: () => openPlaces('one') },
@@ -298,7 +298,9 @@ function tell(): void {
   telling = false;
   const { screen, menu } = overlay;
   const lines = menu ? menu.items.map((_, i) => lineOf(overlay, i)) : [];
-  const line = [overlay.asking === null ? lines[menuIndex] ?? '' : 'Press the new key.', plain(overlay.note)].filter(Boolean).join('. ');
+  // The line already says which key it has now.
+  const note = / IS NOW /.test(overlay.note) ? '' : plain(overlay.note).replaceAll(' / ', ' or ');
+  const line = [overlay.asking === null ? lines[menuIndex] ?? '' : note ? '' : 'Press the new key.', note].filter(Boolean).join('. ');
   const fresh = told.screen !== screen;
   if (fresh || told.line !== line) say([fresh ? headingOf(overlay, teams, world.score, !!match?.duel) : '', line].filter(Boolean).join(' '));
   told = { screen, line };
@@ -324,6 +326,8 @@ function pickButton(i: number): void {
   sound.start();
   looking = true;
   const { screen } = overlay;
+  // What is read out next is about the line that was pressed.
+  if (i < items.length) menuIndex = i;
   if (screen === 'start') enter();
   else if (screen === 'loading') skipLoading();
   else if (screen === 'scene') skipScenes();
@@ -495,6 +499,8 @@ function closeKeys(): void {
 function askForKey(square: number | null, note = ''): void {
   overlay.asking = square;
   overlay.note = note;
+  // So that it is read out as well.
+  showMenu();
 }
 
 function giveKey(code: string): void {

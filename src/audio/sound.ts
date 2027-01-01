@@ -72,11 +72,19 @@ export class Sound {
   private swelling = 0;
   /** The made sounds, a few of each, and which was used last. */
   private readonly made: Partial<Record<SampleName, { copies: AudioBuffer[]; last: number }>> = {};
+  /** Most of them are made before anybody presses a key, while there is nothing to hear yet. */
   private making: Generator<void> | null = null;
-  /** When to go on with that. It rests for as long as it worked. */
+  /** When to go on with that. */
   private rested = 0;
-  /** Recordings go first, as they take the place of sounds that would be made. */
-  private unpacking = false;
+  /** Sounds that are still to come out of a recording, so they aren't made as well. */
+  private readonly coming = new Set<SampleName>();
+  private readonly real = new Set<SampleName>();
+  /** Two seconds of noise, and what the hall does to a clap in each ear. */
+  private hissing!: Float32Array<ArrayBuffer>;
+  private echoes: Float32Array<ArrayBuffer>[] = [];
+  /** When sound was first allowed, and which sounds have been left running since. */
+  private since = 0;
+  private readonly running = new Set<SampleName>();
   /** Where the play is. Things further away are quieter. */
   private readonly ear = { x: CENTER_X, y: 0 };
   /** Seconds until someone in the crowd does something, and until everybody claps along. */
@@ -87,7 +95,10 @@ export class Sound {
   private playing: { tune: Tune; notes: Note[]; seconds: number; from: number; next: number; loop: boolean } | null = null;
 
   /** `recordings` are used in place of our own sounds, if there are any: data: addresses, by their names in PIECES. */
-  constructor(private readonly recordings: Readonly<Record<string, string>> = {}) {}
+  constructor(private readonly recordings: Readonly<Record<string, string>> = {}) {
+    for (const name of Object.keys(recordings)) for (const piece of Object.keys(PIECES[name] ?? {})) this.coming.add(piece as SampleName);
+    this.making = this.make();
+  }
 
   /** Browsers only allow sound after a key press or click. */
   start(): void {
@@ -112,13 +123,12 @@ export class Sound {
     out.gain.value = 0.85;
     this.master.connect(squeeze).connect(out).connect(ctx.destination);
     this.hall = ctx.createConvolver();
-    this.hall.buffer = echo(ctx);
     this.walls = ctx.createGain();
     this.hall.connect(this.walls).connect(this.master);
 
-    this.noise = ctx.createBuffer(1, ctx.sampleRate * 2, ctx.sampleRate);
-    const data = this.noise.getChannelData(0);
-    for (let i = 0; i < data.length; i++) data[i] = Math.random() * 2 - 1;
+    while (this.making && !this.hissing) this.making.next();
+    this.noise = ctx.createBuffer(1, this.hissing.length, ctx.sampleRate);
+    this.noise.copyToChannel(this.hissing, 0);
 
     this.organ = ctx.createGain();
     this.organ.gain.value = 1;
@@ -147,17 +157,18 @@ export class Sound {
     this.blades = ctx.createGain();
     this.blades.gain.value = 0;
     this.blades.connect(this.master);
-    this.unpacking = true;
-    // Whatever can't be unpacked is made as usual.
+    this.since = performance.now();
+    // Whatever can't be unpacked is made instead.
     // One at a time and a moment later, as the picture is busy when a key is first pressed.
     void (async () => {
       for (const [name, address] of Object.entries(this.recordings)) {
         await pause(120);
-        await this.unpack(ctx, address, PIECES[name] ?? {}).catch(() => {});
+        const pieces = PIECES[name] ?? {};
+        const fine = await this.unpack(ctx, address, pieces).then(() => true, () => false);
+        for (const piece of Object.keys(pieces) as SampleName[]) this.coming.delete(piece);
+        if (!fine) this.making = this.make();
       }
-      this.unpacking = false;
     })();
-    this.making = this.make(ctx);
   }
 
   /** Cuts a recording into its pieces. */
@@ -180,28 +191,55 @@ export class Sound {
         copies.push(piece);
       }
       this.made[name] = { copies, last: -1 };
+      this.real.add(name);
     }
   }
 
   /** True once every sound has been made, a few seconds after the first key press. */
   get ready(): boolean {
-    return !this.ctx || !this.making;
+    return !this.making && !(this.ctx && this.coming.size);
   }
 
-  private *make(ctx: AudioContext): Generator<void> {
+  /** Makes whatever there isn't yet, a little at a time. */
+  private *make(): Generator<void> {
+    if (!this.hissing) {
+      const data = new Float32Array(NOISE);
+      for (let i = 0; i < NOISE; i++) data[i] = Math.random() * 2 - 1;
+      this.hissing = data;
+    }
+    yield;
+    if (!this.echoes.length) this.echoes = yield* echo();
     for (const name of SAMPLE_NAMES) {
-      const real = this.made[name];
+      if (this.coming.has(name)) continue;
       const set = (this.made[name] ??= { copies: [], last: -1 });
-      for (let i = 0; !real && i < MAKERS[name].copies; i++) {
+      // A recording may have more of them, or fewer.
+      for (let i = set.copies.length; !this.real.has(name) && i < MAKERS[name].copies; i++) {
         const data = yield* make(name, i);
-        const buffer = ctx.createBuffer(1, data.length, rateOf(name));
+        const buffer = new AudioBuffer({ length: data.length, sampleRate: rateOf(name) });
         buffer.getChannelData(0).set(data);
         set.copies.push(buffer);
         yield;
       }
-      // These two never stop, only get louder and quieter.
-      const out = name === 'murmur' ? this.crowd : name === 'glide' ? this.blades : null;
-      if (!out) continue;
+    }
+  }
+
+  /** Puts to work what was made before there was sound, one thing at a time. */
+  private settle(ctx: AudioContext): void {
+    if (!this.hall.buffer) {
+      // Nobody misses an echo in the first moment, and taking it in stops a phone for a while.
+      if (this.echoes.length && performance.now() > this.since + 350) {
+        const b = ctx.createBuffer(2, this.echoes[0]!.length, ctx.sampleRate);
+        this.echoes.forEach((data, c) => b.copyToChannel(data, c));
+        this.hall.buffer = b;
+      }
+      return;
+    }
+    // These two never stop, only get louder and quieter.
+    for (const name of ['murmur', 'glide'] as const) {
+      const set = this.made[name];
+      if (!set || this.running.has(name) || (!this.real.has(name) && set.copies.length < MAKERS[name].copies)) continue;
+      this.running.add(name);
+      const out = name === 'murmur' ? this.crowd : this.blades;
       set.copies.forEach((copy, i) => {
         const loop = ctx.createBufferSource();
         loop.buffer = copy;
@@ -253,11 +291,15 @@ export class Sound {
   /** Call every frame, to keep the music going and finish making the sounds. */
   update(): void {
     // A few thousandths of a second each frame, so that a phone never has to stop for it.
+    // Before anybody has pressed a key there is no hurry, and the opening film to keep smooth.
     const now = performance.now();
-    if (this.making && !this.unpacking && now > this.rested) {
-      while (this.making && performance.now() < now + 4) if (this.making.next().done) this.making = null;
-      this.rested = performance.now() * 2 - now;
+    if (this.making && now > this.rested) {
+      const [spend, ease] = this.ctx ? [4, 1] : [2, 4];
+      while (this.making && performance.now() < now + spend) if (this.making.next().done) this.making = null;
+      const done = performance.now();
+      this.rested = done + (done - now) * ease;
     }
+    if (this.ctx) this.settle(this.ctx);
     const p = this.playing;
     if (!p || !this.ctx) return;
     const ahead = this.ctx.currentTime + 0.35;
@@ -873,19 +915,21 @@ function surge(data: Float32Array, rate: number, build: number, fade: number): v
   }
 }
 
+/** How many dots of sound that is: two seconds, or near enough, whatever the speed of the device's sound. */
+const NOISE = 96000;
 /** What a clap sounds like in a big, hard building: a second and a half of fading noise, different in each ear. */
-function echo(ctx: BaseAudioContext): AudioBuffer {
-  const long = Math.round(ctx.sampleRate * 1.5);
-  const b = ctx.createBuffer(2, long, ctx.sampleRate);
-  for (let c = 0; c < 2; c++) {
-    const data = b.getChannelData(c);
+function* echo(): Generator<void, Float32Array<ArrayBuffer>[]> {
+  const long = 72000;
+  const ears = [new Float32Array(long), new Float32Array(long)];
+  for (const data of ears) {
     let soft = 0;
     for (let i = 0; i < long; i++) {
       // Duller as it fades, the way walls and people soak up the high notes.
       const t = i / long;
       soft += (Math.random() * 2 - 1 - soft) * (0.6 - 0.45 * t);
       data[i] = soft * (1 - t) ** 3 * 0.4;
+      if (i % 9000 === 8999) yield;
     }
   }
-  return b;
+  return ears;
 }

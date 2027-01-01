@@ -475,9 +475,9 @@ describe('thumb controls', () => {
   });
 
   it('keeps the smallest letters readable on phones, either way up', () => {
-    for (const [w, h, ratio] of [...sizes, [750, 342, 3], [640, 290, 2], [863, 360, 2.625]] as const) {
-      // They are seven dots tall.
-      expect(7 / layoutFor(w, h, ratio, true, none).unit, `${w}x${h}`).toBeGreaterThan(5.5);
+    for (const [w, h, ratio] of [...sizes, [750, 342, 3], [667, 325, 2], [640, 290, 2], [863, 360, 2.625]] as const) {
+      // They are nine dots tall.
+      expect(9 / layoutFor(w, h, ratio, true, none).unit, `${w}x${h}`).toBeGreaterThanOrEqual(h === 568 ? 7.4 : 8.3);
     }
   });
 
