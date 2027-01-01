@@ -144,6 +144,13 @@ const VIEWS = Object.fromEntries(Object.entries({ arena, classic, pond, backyard
   return [id, picture];
 })) as Record<Place, HTMLImageElement>;
 
+/** How tall a goalie is for the camera, mask and all, and the net behind. */
+const GOALIE_TALL = 58;
+/** How far in front of somebody the puck is. */
+const STICK = 14;
+/** As far out as a shootout is shown from, on a wide screen and on an upright phone, where everybody is bigger. */
+const FURTHEST = [-0.34, -0.45] as const;
+
 /** Whoever is in the penalty box, and not just waiting for their turn in a shootout. */
 const boxed = (w: World): Skater | undefined => w.skaters.find((s) => s.out > 0 && s.out < Infinity);
 
@@ -1047,28 +1054,58 @@ export class Renderer {
       }
       return;
     }
-    if (m?.duel) return this.followDuel(m.duel, puck, dt, dx, dy);
+    if (m?.duel) return this.followDuel(m.duel, w, puck, dt, dx, dy);
     const me = spots[m ? Math.max(0, m.control[0]) : 0]!;
     // With one person, keep them in mind. With two, the puck is the only fair target.
     const share = (people[0] && people[1]) || !people[0] ? 0 : 0.25;
     const lead = clamp(w.puck.vy * 0.22, -50, 50);
-    cam.track(puck.x + (me.x - puck.x) * share, puck.y + (me.y - puck.y) * share + lead, 4.5, dt, dx, dy);
+    let aim = cam.within(puck.y + (me.y - puck.y) * share + lead);
+    // Closing in on the far net, show what there is to shoot at.
+    const line = goalLineY(1);
+    const near = clamp((360 - (puck.y - line)) / 120, 0, 1);
+    if (near > 0) {
+      const [low, high] = cam.between(line, GOALIE_TALL, this.clearTop(false), puck.y + STICK, this.clearLow());
+      aim += (Math.max(Math.min(aim, high), Math.min(aim, low)) - aim) * near;
+    }
+    cam.track(puck.x + (me.x - puck.x) * share, aim, 4.5, dt, dx, dy, true);
+  }
+
+  /** How far up the picture, from -1 to 1, a goalie in the far net can be without the score box in the way. */
+  private clearTop(duel: boolean): number {
+    const { layout, boardAt: r } = this;
+    const mid = layout.view.x + layout.view.w / 2;
+    const covered = r.x + r.w > mid - 50 ? r.y + r.h + (duel ? 29 : 6) - layout.view.y : 10;
+    return 1 - (2 * covered) / layout.view.h;
+  }
+
+  /** How far down it somebody can be and still have room for the number and the hint under them. */
+  private clearLow(): number {
+    return -1 + (2 * 60) / this.layout.view.h;
   }
 
   private flooding = false;
 
-  /** A shootout: the usual view, but closing in on the shooter and the goalie as they meet. */
-  private followDuel(d: Duel, puck: Spot, dt: number, dx: number, dy: number): void {
+  /**
+   * A shootout: the usual view, but with both the shooter and the goalie in it,
+   * clear of the score box, and closing in on them as they meet.
+   */
+  private followDuel(d: Duel, w: World, puck: Spot, dt: number, dx: number, dy: number): void {
+    const { cam } = this;
     const net: Side = d.side === 0 ? 1 : 0;
     const line = goalLineY(net);
     const depth = Math.max(0, (puck.y - line) * outward(net));
     const near = 1 - clamp((depth - 60) / 300, 0, 1);
-    const want = 0.1 + near * near * 0.26;
-    // Drifts in and out, whatever the puck does.
-    this.closing += (want - this.closing) * (1 - Math.exp(-3.5 * dt));
-    this.cam.zoom += this.closing;
-    // Ahead of the shooter, so that the goalie comes into view early.
-    this.cam.track(puck.x, line + outward(net) * Math.max(20, depth * 0.8 - 40), 5, dt, dx, dy);
+    const [far, close] = net === 1 ? [line, Math.max(puck.y + STICK, line + 24)] : [Math.min(puck.y, line - 24), line];
+    const [top, low] = [this.clearTop(true), this.clearLow()];
+    const room = cam.fitting(far, GOALIE_TALL, top, close, low);
+    const want = Math.max(FURTHEST[this.layout.upright ? 1 : 0], Math.min(0.1 + near * near * 0.26, room));
+    // Drifts in and out, whatever the puck does, but is there when it starts.
+    this.closing += (want - this.closing) * (w.phase === 'lineup' ? 1 : 1 - Math.exp(-3.5 * dt));
+    cam.zoom += this.closing;
+    const [from, to] = cam.between(far, GOALIE_TALL, top, close, low, this.closing);
+    // With no room for both, the one who is skating comes first.
+    const keep = (y: number) => net === 1 ? Math.max(from, Math.min(to, y)) : Math.min(to, Math.max(from, y));
+    cam.track(puck.x, keep(cam.within(line + outward(net) * Math.max(20, depth * 0.8 - 40), this.closing)), 6, dt, dx, dy, true);
   }
   private closing = 0;
 

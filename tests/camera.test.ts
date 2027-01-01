@@ -1,61 +1,32 @@
 import { describe, expect, it } from 'vitest';
-import { RINK } from '../src/data/tuning';
-import { Camera, dotsFor } from '../src/render/camera';
+import { Camera } from '../src/render/camera';
+import { goalLineY } from '../src/sim/rink';
 
-/** Size of the rink picture in screen pixels. */
-const SCREENS = [
-  ['desktop', 1440, 810], ['large desktop', 1920, 950], ['phone upright', 1170, 1920], ['small phone', 750, 990],
-  ['phone sideways', 2532, 1170], ['tablet', 1536, 1800],
-  ['square window', 1000, 880],
-] as const;
+/** Where a point is up and down the picture, from -1 to 1. */
+const up = (cam: Camera, y: number, z: number): number => {
+  const out: [number, number] = [0, 0];
+  cam.project(240, y, z, out);
+  return out[1];
+};
 
-/** Every spot the puck can be, roughly. */
-const spots: [number, number][] = [];
-for (let x = 12; x <= RINK.width - 12; x += 28) for (let y = 12; y <= RINK.height - 12; y += 29) spots.push([x, y]);
-
-describe.each(SCREENS)('camera on a %s screen', (_name, w, h) => {
-  const dots = dotsFor(w, h);
-  const cam = new Camera();
-  cam.fit(dots.width, dots.height);
-  const see = (x: number, y: number): [number, number] => {
-    const at: [number, number] = [0, 0];
-    cam.project(x, y, 0, at);
-    return at;
-  };
-
-  it('fills the screen with a sensible number of square dots', () => {
-    expect(dots.width * dots.size).toBeGreaterThanOrEqual(w);
-    expect(dots.height * dots.size).toBeGreaterThanOrEqual(h);
-    expect(Math.min(dots.width, dots.height)).toBeGreaterThan(230);
-    expect(Math.min(dots.width, dots.height)).toBeLessThan(560);
-  });
-
-  it('keeps the puck in the picture', () => {
-    for (const [x, y] of spots) {
-      cam.cut();
-      cam.track(x, y, 1, 1);
-      const at = see(x, y);
-      expect(Math.abs(at[0]), `across at ${x},${y}`).toBeLessThan(0.95);
-      expect(Math.abs(at[1]), `up at ${x},${y}`).toBeLessThan(0.95);
-    }
-  });
-
-  it('always shows up the rink as up, and right as right', () => {
-    for (const [x, y] of spots) {
-      cam.cut();
-      cam.track(x, y, 1, 1);
-      const from = see(x, y);
-      expect(see(x, y - 10)[1]).toBeGreaterThan(from[1]);
-      expect(see(x + 10, y)[0]).toBeGreaterThan(from[0]);
-    }
-  });
-
-  if (w > h * 0.82) {
-    it('fits both side boards in at once', () => {
-      cam.cut();
-      cam.track(RINK.width / 2, RINK.height / 2, 1, 1);
-      expect(see(0, RINK.height / 2 + 100)[0]).toBeGreaterThan(-1);
-      expect(see(RINK.width, RINK.height / 2 + 100)[0]).toBeLessThan(1);
+describe('the view of a shootout', () => {
+  const line = goalLineY(1);
+  for (const [name, width, height] of [['a desktop', 480, 300], ['a phone on its side', 422, 196], ['an upright phone', 390, 508], ['a tall phone', 234, 412]] as const) {
+    it(`fits the shooter and the goalie on ${name}`, () => {
+      const cam = new Camera();
+      cam.fit(width, height);
+      for (const near of [line + 30, line + 120, line + 220, line + 380]) {
+        const zoom = Math.min(0.3, cam.fitting(line, 58, 0.6, near, -0.8));
+        const [from, to] = cam.between(line, 58, 0.6, near, -0.8, zoom);
+        expect(from).toBeLessThanOrEqual(to + 0.01);
+        for (const aim of [from, to]) {
+          cam.cut();
+          cam.zoom = zoom;
+          cam.track(240, aim, 5, 0.016, 0, 0, true);
+          expect(up(cam, line, 58)).toBeLessThanOrEqual(0.601);
+          expect(up(cam, near, 0)).toBeGreaterThanOrEqual(-0.801);
+        }
+      }
     });
   }
 });

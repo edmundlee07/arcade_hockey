@@ -58,21 +58,43 @@ export class Camera {
     this.ready = false;
   }
 
-  /** Follows the play. The offset is for shaking. */
-  track(x: number, y: number, speed: number, dt: number, dx = 0, dy = 0): void {
+  /**
+   * How far up the ice from where the playing view points something `z` tall
+   * shows up at `v`, from -1 at the bottom of the picture to 1 at the top.
+   */
+  reach(v: number, z = 0, zoom = 0): number {
+    const d = (tallFor(this.width / this.height) / LONG_LENS) * (1 - zoom);
+    const slope = v * LONG_LENS;
+    return (slope * (d - z * Math.sin(TILT)) - z * Math.cos(TILT)) / (Math.sin(TILT) - slope * Math.cos(TILT));
+  }
+
+  /**
+   * Where the playing view can point with one thing below `top` and another,
+   * further down the ice, above `low`. From low to high, unless they don't fit.
+   */
+  between(far: number, tall: number, top: number, near: number, low: number, zoom = 0): [number, number] {
+    return [near + this.reach(low, 0, zoom), far + this.reach(top, tall, zoom)];
+  }
+
+  /** How far to zoom, out if it has to be, for both of them to fit. */
+  fitting(far: number, tall: number, top: number, near: number, low: number): number {
+    const gap = (zoom: number) => {
+      const [from, to] = this.between(far, tall, top, near, low, zoom);
+      return to - from;
+    };
+    // What fits grows evenly with the distance.
+    return gap(0) / (gap(0) - gap(1));
+  }
+
+  /** Follows the play, stopping near the ends unless it is told where to point. The offset is for shaking. */
+  track(x: number, y: number, speed: number, dt: number, dx = 0, dy = 0, free = false): void {
     const shape = this.width / this.height;
     const tall = tallFor(shape);
-    // How far up and down the ice the picture reaches from where it points.
-    const high = (tall / LONG_LENS) * Math.sin(TILT);
-    const reach = (angle: number) => high / Math.tan(angle);
-    const up = reach(TILT - Math.atan(LONG_LENS)) - reach(TILT);
-    const down = reach(TILT) - reach(TILT + Math.atan(LONG_LENS));
     // Slide across only as far as it takes to see the boards. Less fits across
     // the bottom of the picture, so allow for that.
     const slide = Math.max(0, CENTER_X + 30 - tall * shape * 0.86);
     const tx = CENTER_X + ((x - CENTER_X) / CENTER_X) * slide;
-    // Stop with a little of the crowd showing past either end.
-    const ty = clamp(y, Math.min(CENTER_Y, up - 118), Math.max(CENTER_Y, RINK.height + 56 - down));
+    const ty = free ? y : this.within(y);
     const ease = this.ready ? 1 - Math.exp(-speed * dt) : 1;
     this.ready = true;
     this.x += (tx - this.x) * ease;
@@ -86,6 +108,11 @@ export class Camera {
     this.grid[1] = Math.round(((this.middle[1] + 1) / 2) * this.height) & 3;
   }
   private readonly middle: [number, number] = [0, 0];
+
+  /** Stops with a little of the crowd showing past either end. */
+  within(y: number, zoom = 0): number {
+    return clamp(y, Math.min(CENTER_Y, this.reach(1, 0, zoom) - 118), Math.max(CENTER_Y, RINK.height + 56 + this.reach(-1, 0, zoom)));
+  }
 
   /** A close-up of the play itself, from further back when everybody is bigger. */
   near(s: Shot, dx = 0, dz = 0): void {
