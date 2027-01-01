@@ -5,7 +5,7 @@
  * Run with: npm run newcomer   (add "-- easy" for one level)
  */
 import type { Level } from '../src/data/tuning';
-import { STEP } from '../src/data/tuning';
+import { LEVELS, STEP } from '../src/data/tuning';
 import { createMatch, stepMatch } from '../src/sim/match';
 import type { Match } from '../src/sim/match';
 import { CENTER_X, goalLineY } from '../src/sim/rink';
@@ -58,7 +58,7 @@ function regular(m: Match, t: number): Input {
 }
 
 const only = process.argv[2] as Level | undefined;
-for (const level of only ? [only] : (['easy', 'normal', 'hard'] as Level[])) {
+for (const level of only ? [only] : (Object.keys(LEVELS).filter((l) => l !== 'mate') as Level[])) {
   for (const [name, play, delay] of [['newcomer', newcomer, 0.3], ['regular', regular, 0.18]] as const) {
     let us = 0;
     let them = 0;

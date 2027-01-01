@@ -40,7 +40,7 @@ the odd fight. See [PLAN.md](PLAN.md) for the thinking behind it.
 - **Breakable glass:** a big enough hit along the boards shatters the pane.
 - **Clean the ice:** drive the ice resurfacer between periods. The more snow you clear, the faster your
   team is in the next one. The pass button skips it and the shoot button honks.
-- **Prizes:** win the Cup Final with a team for its retro jersey, and win it on hard for a gold puck.
+- **Prizes:** win the Cup Final with a team for its retro jersey, and win it on All-Star or Hall of Fame for a gold puck.
 
 ## Controls
 

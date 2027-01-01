@@ -132,7 +132,7 @@ describe('shootout', () => {
 
   it('never catches anyone who keeps coming', () => {
     for (let seed = 1; seed <= 40; seed++) {
-      const m = begin(seed, [seed % 2 === 0, false], (['easy', 'normal', 'hard'] as const)[seed % 3]);
+      const m = begin(seed, [seed % 2 === 0, false], (['easy', 'normal', 'hard', 'fame'] as const)[seed % 4]);
       while (m.world.phase !== 'over') {
         stepMatch(m, [m.duel!.side === 0 ? attack(m) : defend(m), input()]);
         expect(m.duel!.how).not.toBe('back');

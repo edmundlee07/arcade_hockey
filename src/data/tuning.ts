@@ -334,10 +334,12 @@ export const DUEL = {
   idle: 0.35,
   keen: 1.25,
   /** How often the computer's goalie guesses right and throws everything at it. */
-  reads: { easy: 0.14, normal: 0.28, hard: 0.42 },
+  reads: { easy: 0.14, normal: 0.28, hard: 0.42, fame: 0.58 },
 };
 
-export type Level = 'easy' | 'normal' | 'hard';
+export type Level = 'easy' | 'normal' | 'hard' | 'fame';
+/** What they are called, from the easiest up. */
+export const LEVEL_NAMES: Readonly<Record<Level, string>> = { easy: 'ROOKIE', normal: 'PRO', hard: 'ALL-STAR', fame: 'HALL OF FAME' };
 
 /** How good the computer's team is. */
 /** 'mate' is how a person's computer teammates play, whatever the difficulty. */
@@ -360,4 +362,6 @@ export const LEVELS: Record<Level | 'mate', {
   easy: { speed: 0.7, pokeRate: 0.3, shootRate: 1.5, passRate: 0.4, oneTimer: 0.1, aim: 0.1, drop: 0.5, longShot: 0.9, goalie: 0.54, yourGoalie: 2.3, punch: 3, notice: 0.28, fumble: 0.13, wild: 0.2 },
   normal: { speed: 0.785, pokeRate: 0.45, shootRate: 1.9, passRate: 0.65, oneTimer: 0.2, aim: 0.3, drop: 0.38, longShot: 0.8, goalie: 0.89, yourGoalie: 2.2, punch: 4.2, notice: 0.13, fumble: 0.09, wild: 0.14 },
   hard: { speed: 0.875, pokeRate: 1, shootRate: 2.6, passRate: 1.2, oneTimer: 0.55, aim: 0.5, drop: 0.24, longShot: 0.8, goalie: 1.05, yourGoalie: 2, punch: 5.5, notice: 0.07, fumble: 0.05, wild: 0.08 },
+  // As fast as a person, and better at everything.
+  fame: { speed: 1, pokeRate: 1.9, shootRate: 3.6, passRate: 1.9, oneTimer: 0.85, aim: 0.8, drop: 0.16, longShot: 0.9, goalie: 1.24, yourGoalie: 1.9, punch: 7, notice: 0.02, fumble: 0.01, wild: 0.03 },
 };

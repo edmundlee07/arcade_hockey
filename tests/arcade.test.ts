@@ -323,6 +323,7 @@ describe('prizes', () => {
     expect(fresh.map((f) => f.kind)).toEqual(['retro', 'gold']);
     expect(prizes).toMatchObject({ gold: true, golden: false });
     expect(win(prizes, 'motors', 'hard').fresh).toEqual([]);
+    expect(win(none, 'motors', 'fame').fresh).toEqual(fresh);
   });
 
   it('makes every old jersey its own, and always finds the visitors something to wear against it', () => {

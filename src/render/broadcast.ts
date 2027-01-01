@@ -228,7 +228,7 @@ export function icon(g: G, name: Icon, x: number, y: number, main: string, other
 const MATCHING: readonly (readonly [string, Icon])[] = [
   ['CUP', 'cup'], ['QUICK', 'sticks'], ['FACE', 'sticks'], ['2 PL', 'sticks'], ['SHOOTOUT', 'net'], ['PRACTICE', 'cone'], ['CONTROLS', 'keys'], ['RESET', 'keys'],
   ['SOUND', 'sound'], ['KEEP', 'play'], ['START', 'again'], ['REMATCH', 'again'], ['MAIN', 'home'], ['CHANGE', 'shirt'], ['PICK J', 'shirt'],
-  ['PICK YOUR T', 'shirt'], ['PICK YOUR J', 'shirt'], ['PICK YOUR I', 'ice'], ['BACK', 'back'], ['LEVEL', 'level'], ['PUCK', 'puck'], ['PLAY WITH', 'puck'], ['WEAR', 'shirt'], ['LATER', 'back'],
+  ['PICK YOUR T', 'shirt'], ['PICK YOUR J', 'shirt'], ['PICK YOUR I', 'ice'], ['BACK', 'back'], ['DIFFICULTY', 'level'], ['PUCK', 'puck'], ['PLAY WITH', 'puck'], ['WEAR', 'shirt'], ['LATER', 'back'],
 ];
 export const iconFor = (text: string): Icon | null => MATCHING.find(([start]) => text.startsWith(start))?.[1] ?? null;
 

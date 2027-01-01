@@ -257,6 +257,31 @@ export class Sound {
     return !this.muted && this.ctx?.state === 'suspended';
   }
 
+  /** True if it would be heard, if only somebody had touched the page. */
+  get waiting(): boolean {
+    return !this.muted && this.ctx?.state !== 'running';
+  }
+
+  /**
+   * Starts by itself where the browser allows that, such as for somebody who has
+   * already clicked on the same site. Asks with an empty one first, as setting
+   * everything up would be for nothing if it doesn't.
+   */
+  async startAlone(): Promise<void> {
+    try {
+      const ask = new AudioContext();
+      for (let i = 0; i < 10 && ask.state !== 'running' && !this.ctx; i++) await pause(50);
+      const fine = ask.state === 'running';
+      void ask.close();
+      if (fine) this.start();
+    } catch { /* then it waits to be asked */ }
+  }
+
+  /** Carries on after being away, if there was anything to hear before. */
+  wake(): void {
+    void this.ctx?.resume();
+  }
+
   get muted(): boolean {
     return this.mode === 'off';
   }

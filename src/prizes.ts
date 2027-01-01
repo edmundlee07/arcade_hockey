@@ -7,7 +7,7 @@ import { load, save } from './store';
 export interface Prizes {
   /** Teams whose old sweaters are out of the attic: win the cup with a team to get theirs. */
   retro: readonly TeamId[];
-  /** The gold puck, for winning the cup on hard, and whether it is the one in use. */
+  /** The gold puck, for winning the cup on one of the two hardest levels, and whether it is the one in use. */
   gold: boolean;
   golden: boolean;
 }
@@ -30,9 +30,10 @@ export function savePrizes(p: Prizes): void {
 export function win(had: Prizes, team: TeamId, level: Level): { prizes: Prizes; fresh: Prize[] } {
   const fresh: Prize[] = [];
   if (!had.retro.includes(team)) fresh.push({ kind: 'retro', team });
-  if (level === 'hard' && !had.gold) fresh.push({ kind: 'gold' });
+  const gold = level === 'hard' || level === 'fame';
+  if (gold && !had.gold) fresh.push({ kind: 'gold' });
   return {
-    prizes: { ...had, retro: TEAM_IDS.filter((t) => t === team || had.retro.includes(t)), gold: had.gold || level === 'hard' },
+    prizes: { ...had, retro: TEAM_IDS.filter((t) => t === team || had.retro.includes(t)), gold: had.gold || gold },
     fresh,
   };
 }

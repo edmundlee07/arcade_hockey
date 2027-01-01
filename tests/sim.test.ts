@@ -8,6 +8,7 @@ import { lookOf } from '../src/render/outfit';
 import { HEAD, headOf, helmetMesh } from '../src/render/head';
 import { maskPaint } from '../src/render/mask';
 import { textWidth } from '../src/render/text';
+import { STYLES } from '../src/data/styles';
 import { layoutFor } from '../src/render/layout';
 import { describe, expect, it } from 'vitest';
 import { bodyOf } from '../src/render/figure';
@@ -16,7 +17,7 @@ import { withoutHidden } from '../src/render/hidden';
 import { BLADE, Brawl, drawBench, drawChampion, drawDog, drawFighter, drawFolk, drawGoalie, drawSkater, drawStaff, Gait, Glory, joint, LIE, M, Mold, Pose, Save, SHAFT, SHIN, SKATER, stickAt, THIGH } from '../src/render/body';
 import { SHORTS, SLEEVE } from '../src/render/player';
 import type { P3 } from '../src/render/body';
-import { GOAL_PAUSE, HAT_PAUSE, MATCH, NET, PUCK, RINK, STEP } from '../src/data/tuning';
+import { DUEL, GOAL_PAUSE, HAT_PAUSE, LEVEL_NAMES, LEVELS, MATCH, NET, PUCK, RINK, STEP } from '../src/data/tuning';
 import { CENTER_X, CENTER_Y, crossesGoal, goalLineY } from '../src/sim/rink';
 import { createMatch, stepMatch } from '../src/sim/match';
 import type { Match } from '../src/sim/match';
@@ -404,6 +405,31 @@ describe('rink sounds', () => {
       expect(lengthOf(h.blasts)).toBeLessThan(3);
       expect(run('horn', i).length / rateOf('horn')).toBeCloseTo(lengthOf(h.blasts) + 0.25, 1);
     });
+  });
+});
+
+describe('difficulty', () => {
+  it('gives the computer more of an edge at every step up', () => {
+    const steps = ['easy', 'normal', 'hard', 'fame'] as const;
+    expect(Object.keys(LEVEL_NAMES)).toEqual([...steps]);
+    steps.slice(1).forEach((id, i) => {
+      const [now, was] = [LEVELS[id], LEVELS[steps[i]!]];
+      for (const key of ['speed', 'pokeRate', 'shootRate', 'passRate', 'oneTimer', 'aim', 'goalie', 'punch'] as const) expect(now[key], `${id} ${key}`).toBeGreaterThan(was[key]);
+      for (const key of ['drop', 'notice', 'fumble', 'wild', 'yourGoalie'] as const) expect(now[key], `${id} ${key}`).toBeLessThan(was[key]);
+      expect(DUEL.reads[id]).toBeGreaterThan(DUEL.reads[steps[i]!]);
+    });
+  });
+});
+
+describe('the scouting report', () => {
+  it('says what each team really is best at', () => {
+    const best = { privateers: 'hits', hounds: 'speed', owls: 'goalie', pigeons: 'shot' } as const;
+    for (const [id, key] of Object.entries(best) as [keyof typeof best, 'hits' | 'speed' | 'goalie' | 'shot'][]) {
+      for (const other of TEAM_IDS) if (other !== id) expect(TEAMS[id][key]).toBeGreaterThan(TEAMS[other][key]);
+    }
+    const { speed, shot, hits, goalie } = TEAMS.beavers;
+    expect(Math.min(speed, shot, hits, goalie)).toBeGreaterThanOrEqual(3);
+    for (const id of TEAM_IDS) for (const line of STYLES[id].scout) expect(textWidth(line)).toBeLessThan(200);
   });
 });
 

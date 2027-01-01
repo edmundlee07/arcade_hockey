@@ -14,17 +14,17 @@ export interface Style {
   pass: number;
   /** How far up the ice somebody waits for a long pass. */
   stretch: number;
-  /** What a scout would say about them. */
-  scout: string;
+  /** What they are best at, and what comes with it. It has to agree with their ratings. */
+  scout: readonly [best: string, also: string];
 }
 
 export const STYLES: Record<TeamId, Style> = {
-  privateers: { check: 2, press: 0.2, trap: 0, shoot: 1, long: 1, pass: 0.8, stretch: 1, scout: 'HITS ANYTHING THAT MOVES' },
-  hounds: { check: 0.5, press: 0, trap: 0, shoot: 1.1, long: 0.5, pass: 1.3, stretch: 2.2, scout: 'ALWAYS HAS A MAN UP ICE' },
-  motors: { check: 1.1, press: 1, trap: 0, shoot: 1, long: 0.8, pass: 0.9, stretch: 1, scout: 'WILL CHASE YOU TO THE PARKING LOT' },
-  owls: { check: 0.7, press: 0, trap: 1, shoot: 0.9, long: 0.7, pass: 1, stretch: 1.5, scout: 'WAITS FOR YOU TO MESS UP' },
-  pigeons: { check: 0.8, press: 0.2, trap: 0, shoot: 1.6, long: 3.4, pass: 0.55, stretch: 1, scout: 'SHOOTS FROM THE CAR' },
-  beavers: { check: 0.9, press: 0, trap: 0.2, shoot: 1.05, long: 0.3, pass: 1.9, stretch: 1, scout: 'ONE MORE PASS. THEN ONE MORE' },
+  privateers: { check: 2, press: 0.2, trap: 0, shoot: 1, long: 1, pass: 0.8, stretch: 1, scout: ['HARDEST HITTERS', 'BIG CHECKS, SLOW SKATERS'] },
+  hounds: { check: 0.5, press: 0, trap: 0, shoot: 1.1, long: 0.5, pass: 1.3, stretch: 2.2, scout: ['FASTEST SKATERS', 'OUTRUNS ANYONE, HITS LIGHT'] },
+  motors: { check: 1.1, press: 1, trap: 0, shoot: 1, long: 0.8, pass: 0.9, stretch: 1, scout: ['SPEED AND BIG HITS', 'QUICK TO THE PUCK, WEAK SHOT'] },
+  owls: { check: 0.7, press: 0, trap: 1, shoot: 0.9, long: 0.7, pass: 1, stretch: 1.5, scout: ['BEST GOALIE', 'HARD TO SCORE ON, WEAK SHOT'] },
+  pigeons: { check: 0.8, press: 0.2, trap: 0, shoot: 1.6, long: 3.4, pass: 0.55, stretch: 1, scout: ['HARDEST SHOT', 'FAST TOO, BUT A SHAKY GOALIE'] },
+  beavers: { check: 0.9, press: 0, trap: 0.2, shoot: 1.05, long: 0.3, pass: 1.9, stretch: 1, scout: ['NO WEAK SPOT', 'SOLID AT ALL FOUR'] },
 };
 
 /** What each of the three skaters is for: centre, left wing, right wing. A fourth is only on without a goalie. */

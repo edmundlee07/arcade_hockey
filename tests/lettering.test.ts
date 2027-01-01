@@ -28,6 +28,6 @@ describe('lettering', () => {
 
 describe('menu lines', () => {
   it('each have an icon', () => {
-    for (const line of [...Object.keys(BLURBS), 'KEEP PLAYING', 'START AGAIN', 'MAIN MENU', 'REMATCH', 'CHANGE TEAMS', 'PICK JERSEYS', 'FACE OFF!', 'BACK', 'LEVEL', 'RESET TO DEFAULT']) expect(iconFor(line), line).not.toBeNull();
+    for (const line of [...Object.keys(BLURBS), 'KEEP PLAYING', 'START AGAIN', 'MAIN MENU', 'REMATCH', 'CHANGE TEAMS', 'PICK JERSEYS', 'FACE OFF!', 'BACK', 'DIFFICULTY', 'RESET TO DEFAULT']) expect(iconFor(line), line).not.toBeNull();
   });
 });

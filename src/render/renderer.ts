@@ -2,7 +2,7 @@ import { ROLES, STYLES } from '../data/styles';
 import { ALL_WEARS, coloursFor, dressed, kitOf, kitsFor, nameOf, numberOf, edgeOf, isDark, plate, shirtOf, slotOf, TEAM_IDS, WEARS, wearsFor } from '../data/teams';
 import type { Kit, TeamId, Wear } from '../data/teams';
 import { BLURBS, EMPTY, FOULS, GOALS, lossLine, NEWS, pick, RESULTS, SOFT, WAITING, WINS } from '../data/words';
-import { bulk, DUEL, FIGHT, FLOOD, GOAL_PAUSE, LOADING, MATCH, NET, PENALTY, RINK, SHOT, SKATER, STEP, TWO_PLAYERS } from '../data/tuning';
+import { bulk, DUEL, FIGHT, FLOOD, GOAL_PAUSE, LEVEL_NAMES, LOADING, MATCH, NET, PENALTY, RINK, SHOT, SKATER, STEP, TWO_PLAYERS } from '../data/tuning';
 import { ACTIONS, keyAt, keyLabel as label, MUTE, PLAYER_KEYS } from '../input/keyboard';
 import type { Action } from '../input/keyboard';
 import type { Touch } from '../input/touch';
@@ -68,8 +68,15 @@ export interface Menu {
 interface Tap extends Rect {
   item: number;
   /** -1 or 1 for the two halves of something with arrows. */
-  dir: -1 | 0 | 1;
+  dir: number;
 }
+
+/** Teams, jerseys, places and keys are picked from, and are not buttons that go anywhere. */
+const isCard = ({ screen, menu }: Overlay, i: number): boolean =>
+  screen === 'places' ? i < PLACE_IDS.length : screen === 'keys' ? i <= MUTE : (screen === 'teams' || screen === 'jerseys') && !menu!.items[i];
+
+/** What the sound button on the opening screen counts as, where there is no menu. */
+export const SOUND_TAP = -2;
 
 export interface Overlay {
   screen: 'start' | 'title' | 'places' | 'teams' | 'jerseys' | 'loading' | 'scene' | 'play' | 'paused' | 'keys' | 'prize' | 'over';
@@ -109,6 +116,8 @@ export interface Overlay {
   buttons: Readonly<{ b1: boolean; b2: boolean }>;
   /** Set while the browser won't allow any sound yet. */
   quiet: boolean;
+  /** For the opening screen: whether there is sound, or it has to be asked for first. */
+  hear: 'ask' | 'on' | 'effects' | 'off';
 }
 
 /** A slanted sheet in one team's colours, both teams slamming together, or frost. */
@@ -782,6 +791,7 @@ export class Renderer {
     if (o.screen !== this.screen) [this.screen, this.screenAge] = [o.screen, 0];
     this.main = o.menu?.main ?? -1;
     this.resting = !o.menu?.aimed;
+    this.yields = !!o.menu?.aimed && o.menu.index !== this.main && !isCard(o, o.menu.index);
     if (this.resting && o.menu?.index === this.main) this.lit.key = '';
     this.screenAge += real;
     if (!film) {
@@ -883,7 +893,10 @@ export class Renderer {
     if (o.screen === 'start') this.drawStart(o);
     // The highlights change behind whatever there is to press.
     if (o.shot) this.drawWipe(real);
-    if (o.screen === 'start') this.drawStartBar(o);
+    if (o.screen === 'start') {
+      this.drawStartBar(o);
+      this.startSound(o);
+    }
     this.drawInterface(w, m, o);
     if (o.screen === 'play' && layout.pads) this.drawPads(w, m, touch);
     if (o.screen !== 'paused' && !o.shot) this.drawWipe(real);
@@ -916,7 +929,7 @@ export class Renderer {
     if (!this.calm.matches) this.effects.rafters(p.y, paperFor(this.kits[this.scored]!));
   }
 
-  /** Whether the puck is the gold one you get for winning the cup on hard. */
+  /** Whether the puck is the gold one you get for winning the cup on a hard level. */
   goldPuck = false;
 
   /** The replay camera: down by the ice, in front of the net or behind it. */
@@ -2524,6 +2537,8 @@ export class Renderer {
   private main = -1;
   /** Whether nobody is on any line, and the main button is only where the keys would start. */
   private resting = false;
+  /** Whether another button is picked out, as only one of them is white at a time. */
+  private yields = false;
 
   /**
    * One line of a menu. It turns white from the left when it is picked out, and is then `grow` longer. The main one
@@ -2535,12 +2550,13 @@ export class Renderer {
     const state = /^(.*): (.*)$/.exec(text);
     const name = (slider ?? state)?.[1] ?? text;
     const value = (slider ?? state)?.[2] ?? '';
-    const levels = r.w >= 270 ? CHOICES[name] ?? null : null;
+    const choices = CHOICES[name];
+    const levels = choices && r.w >= (choices.length < 4 ? 270 : 350) ? choices : null;
     const key = `${this.screen}${item}`;
     const main = item === this.main;
     const aimed = on && !(main && this.resting);
     if (aimed && this.lit.key !== key) this.lit = { key, at: this.menuClock };
-    this.writing(r, name, value, levels, slider !== null, main ? 'main' : 'plain', r.w - grow);
+    this.writing(r, name, value, levels, slider !== null, main && !this.yields ? 'main' : 'plain', r.w - grow);
     if (aimed) {
       const open = this.calm.matches ? 1 : 1 - (1 - clamp((this.menuClock - this.lit.at) / 0.13, 0, 1)) ** 3;
       g.save();
@@ -2552,19 +2568,27 @@ export class Renderer {
     }
     if (levels) {
       // Straight to the level that was pressed.
-      const { x, each } = this.levelsAt(r, name, levels.length);
+      const spots = this.levelsAt(r, name, levels);
       const now = levels.indexOf(value);
-      levels.forEach((_, i) => {
-        if (i !== now) this.taps.push({ x: x + i * each, y: r.y, w: each, h: r.h, item, dir: (i - now + levels.length) % levels.length === 1 ? 1 : -1 });
+      spots.forEach(({ x, w }, i) => {
+        if (i !== now) this.taps.push({ x, y: r.y, w, h: r.h, item, dir: i - now });
       });
-      this.taps.push({ ...r, w: x - r.x, item, dir: 1 });
+      this.taps.push({ ...r, w: spots[0]!.x - r.x, item, dir: 1 });
     } else this.tappable(r, item, slider !== null);
   }
 
   /** Where the choices go on a line that shows them all. */
-  private levelsAt(r: Rect, name: string, many: number): { x: number; each: number } {
-    const x = r.x + 48 + wideAt(name, 12) + 14;
-    return { x, each: Math.floor(Math.min(90, (r.x + r.w - 12 - x) / many)) };
+  private levelsAt(r: Rect, name: string, levels: readonly string[]): { x: number; w: number }[] {
+    const few = levels.length < 4;
+    // Longer names get more of the room. With many of them, what it is called is in small letters.
+    let x = few ? r.x + 48 + wideAt(name, 12) + 14 : r.x + Math.round(r.h * 0.26) + (r.w < 400 ? 14 : r.h >= 56 ? 51 : 38) + textWidth(name) + 11;
+    const room = r.x + r.w - 12 - x;
+    const words = levels.reduce((sum, level) => sum + textWidth(level), 0);
+    return levels.map((level) => {
+      const w = Math.floor(few ? Math.min(90, room / levels.length) : textWidth(level) + Math.min(34, (room - words) / levels.length));
+      x += w;
+      return { x: x - w, w };
+    });
   }
 
   /** What is on a line: an icon, what it is called, what it is for, and how it is set. */
@@ -2576,7 +2600,8 @@ export class Renderer {
     const mid = Math.round(y + h / 2);
     const [ink, extra] = on ? [B.navy, B.red] : [B.white, B.gold];
     const size = h >= 56 ? 2 : 1;
-    const mark = iconFor(name);
+    // There is no room for one next to four choices on an upright phone.
+    const mark = levels && levels.length > 3 && r.w < 400 ? null : iconFor(name);
     const narrow = wide < 130;
     let at = x + Math.round(h * 0.26) + (narrow ? 8 : 14);
     if (mark) {
@@ -2585,14 +2610,16 @@ export class Renderer {
     }
     let end = x + wide - 10;
     if (levels) {
-      const { x: from, each } = this.levelsAt(r, name, levels.length);
+      const spots = this.levelsAt(r, name, levels);
       levels.forEach((level, i) => {
+        const { x: from, w: each } = spots[i]!;
         const set = level === value;
         const tall = Math.min(24, h - 11);
-        slab(g, from + i * each, mid - tall / 2, each - 6, tall, set ? B.red : on ? B.frost : B.mid, set ? B.gold : '');
-        drawText(g, level, from + i * each + (each - 6) / 2 + 3, mid - 3, set ? B.white : on ? B.soft : B.pale, { align: 0.5 });
+        slab(g, from, mid - tall / 2, each - 6, tall, set ? B.red : on ? B.frost : B.mid, set ? B.gold : '');
+        drawText(g, level, from + (each - 6) / 2 + (levels.length > 3 ? 5 : 3), mid - 3, set ? B.white : on ? B.soft : B.pale, { align: 0.5 });
       });
-      end = from - 6;
+      end = spots[0]!.x - 6;
+      if (levels.length > 3) return drawText(g, name, at, mid - 3, ink);
     } else if (value) {
       const tall = 11;
       const loose = { top: on ? B.red : B.gold };
@@ -2667,7 +2694,8 @@ export class Renderer {
     if (!opening) {
       // Out of the way at the top, on one line.
       const small = nameline(clamp(Math.round(width / 42), 12, 20));
-      g.drawImage(small, Math.round(mid - small.width / 2), inset.top + 6);
+      // The sound is in the other corner, and there isn't room for both on an upright phone.
+      g.drawImage(small, layout.upright ? inset.left + 8 : Math.round(mid - small.width / 2), inset.top + 6);
       this.caption(shot);
       return;
     }
@@ -3307,36 +3335,44 @@ export class Renderer {
       this.soundButton(o.menu, lines, o.touch);
     }
 
-    if (!upright && !o.touch) {
-      const text = o.pad ? `STICK TO CHOOSE   ${PADS[o.pad].pick} TO PICK` : 'ARROWS TO CHOOSE   ENTER TO PICK';
-      const long = textWidth(text) + 16;
-      const x = width - inset.right - long - 14;
-      tile(g, x, low - 27, long, 17);
-      drawText(g, text, x + 8, low - 22, B.white);
-    }
     this.ticker(low, height - low);
   }
 
   /** Whether there is sound, in the corner. What it is set to is spelled out while somebody is on it, and for a moment after it changes. */
   private soundButton(menu: Menu, item: number, touch: boolean): void {
-    const { g, layout } = this;
     const text = menu.items[item]!;
     const on = menu.aimed && menu.index === item;
+    if (this.heard.text !== text) this.heard = { text, at: this.heard.text ? this.menuClock : -9 };
+    const name = text.endsWith('OFF') ? 'mute' : text.endsWith('ON') ? 'sound' : 'hush';
+    this.corner(name, on || this.menuClock - this.heard.at <= 1.6 ? text : '', on, item, touch);
+  }
+  private heard = { text: '', at: -9 };
+
+  /** The same on the opening screen, where the film has no sound until somebody asks for it. */
+  private startSound(o: Overlay): void {
+    const { width } = this.layout;
+    const text = o.hear !== 'ask' ? '' : o.touch ? 'TAP FOR SOUND' : 'CLICK FOR SOUND';
+    // The big name comes first where there isn't room for both.
+    const snug = !this.layout.upright && (!o.shot || o.shot.kind === 'open') && width < this.layout.height * 1.45;
+    this.corner(o.hear === 'on' ? 'sound' : o.hear === 'effects' ? 'hush' : 'mute', snug ? '' : text, false, SOUND_TAP, o.touch);
+  }
+
+  private corner(name: 'sound' | 'hush' | 'mute', text: string, on: boolean, item: number, touch: boolean): void {
+    const { g, layout } = this;
     const size = touch ? this.row : 30;
     const x = layout.width - layout.inset.right - size - lean(size) - 8;
     const y = layout.inset.top + 8;
-    if (this.heard.text !== text) this.heard = { text, at: this.heard.text ? this.menuClock : -9 };
     slab(g, x, y, size, size, on ? B.paper : B.navy, on ? B.red : B.line);
     const big = size >= 40 ? 2 : 1;
-    const name = text.endsWith('OFF') ? 'mute' : text.endsWith('ON') ? 'sound' : 'hush';
     icon(g, name, x + Math.round((size + lean(size) * 2 - 13 * big) / 2), y + Math.round((size - 13 * big) / 2), on ? B.navy : B.white, on ? B.red : B.gold, big);
     this.tappable({ x, y, w: size + lean(size), h: size }, item, false);
-    if (!on && this.menuClock - this.heard.at > 1.6) return;
+    if (!text) return;
     const wide = textWidth(text) + 16;
     tile(g, x - wide - 8, y + (size >> 1) - 9, wide, 17);
     drawText(g, text, x - wide, y + (size >> 1) - 4, B.white);
+    // The words are part of the button too.
+    this.tappable({ x: x - wide - 8, y, w: wide + 8, h: size }, item, false);
   }
-  private heard = { text: '', at: -9 };
 
   /** Where the main menu starts when it has `count` lines, and how wide the name can be in what is left above it. */
   private titleRoom(count: number): { top: number; space: number; across: number } {
@@ -3415,7 +3451,7 @@ export class Renderer {
     const mid = Math.round(width / 2);
     const last = Math.min(o.menu.items.length, MENU_END[o.screen] ?? 99);
     const { row } = this;
-    const leveled = o.menu.items[2]!.startsWith('LEVEL');
+    const leveled = o.menu.items[2]!.startsWith('DIFFICULTY');
     // The level, or which puck to use.
     const setting = leveled ? 2 : o.menu.items.findIndex((i) => i.startsWith('PUCK'));
     const stacked = upright && setting >= 0 ? 2 : 1;
@@ -3446,11 +3482,13 @@ export class Renderer {
     }
 
     this.heading(title, mid, inset.top + 7, 14);
-    if (!o.touch && !upright && leveled) {
+    // Only two people sharing a keyboard need telling whose keys are whose.
+    const told = !!tip && !o.touch && !upright;
+    if (told && leveled) {
       tile(g, mid - textWidth(tip) / 2 - 8, inset.top + 40, textWidth(tip) + 18, 13);
       drawText(g, tip, mid + 1, inset.top + 43, B.pale, { align: 0.5 });
     }
-    extra(upright ? { x: 6, y: foot - need - 8, w: width - 12, h: need } : { x: mid - (leveled ? 124 : 138), y: inset.top + (leveled ? 62 : 46), w: leveled ? 248 : 276, h: name - inset.top - (leveled ? 66 : 50) });
+    extra(upright ? { x: 6, y: foot - need - 8, w: width - 12, h: need } : { x: mid - (leveled ? 124 : 138), y: inset.top + (told && leveled ? 62 : 46), w: leveled ? 248 : 276, h: name - inset.top - (told && leveled ? 66 : 50) });
 
     for (const side of [0, 1] as const) {
       const kit = kits[side];
@@ -3495,14 +3533,14 @@ export class Renderer {
       press(back, ...left, at);
       press(go, ...right, at);
     } else {
-      const [w1, w2] = [Math.min(270, all * 0.34), Math.min(120, all * 0.19)];
+      const [w1, w2] = [Math.min(270, all * (leveled ? 0.27 : 0.34)), Math.min(120, all * (leveled ? 0.16 : 0.19))];
       press(back, from, w2, y);
       press(go, to - w1, w1, y);
       // Whatever else there is goes between them.
       const between = (from + w2 + to - w1) / 2;
-      const wide = Math.min(384, all - w1 - w2 - 24);
+      const wide = Math.min(430, all - w1 - w2 - 24);
       if (setting >= 0) press(setting, between - wide / 2, wide, y);
-      else if (width > 700 && !o.touch) drawText(g, tip, between, y + row / 2 - 3, B.pale, { align: 0.5 });
+      else if (width > 700 && told) drawText(g, tip, between, y + row / 2 - 3, B.pale, { align: 0.5 });
     }
   }
 
@@ -3707,7 +3745,6 @@ export class Renderer {
     strip(g, low, width, height - low);
     const wide = Math.min(150, width * 0.4);
     this.line({ x: inset.left + (upright ? 6 : 14), y: low + 7, w: wide, h: this.row }, o.menu.items[n]!, n, o.menu.index === n);
-    if (!o.touch && !upright) drawText(g, o.pad ? `STICK TO CHANGE   ${PADS[o.pad].pick} GOES ON` : 'ARROWS TO CHANGE   ENTER GOES ON', width - inset.right - 18, low + 7 + this.row / 2 - 3, B.pale, { align: 1 });
   }
   private picking: Place = 'arena';
   private pickedAt = -1;
@@ -3719,7 +3756,7 @@ export class Renderer {
 
   private drawTeams(o: Overlay): void {
     const { g } = this;
-    const tip = o.two ? 'A D AND < > CHANGE TEAMS   ENTER GOES ON' : o.pad ? `STICK TO CHANGE   ${PADS[o.pad].pick} GOES ON` : 'ARROWS TO CHANGE   ENTER GOES ON';
+    const tip = o.two ? 'A D AND < > CHANGE TEAMS' : '';
     const kits = kitsFor(o.picks, o.wears);
     for (const side of [0, 1] as const) {
       const was = (this.picked[side] ??= { id: o.picks[side], at: -1 });
@@ -3766,23 +3803,27 @@ export class Renderer {
         tile(g, r.x + 6, top - 2, r.w - 12, 30);
         lines.forEach((line, side) => {
           drawText(g, kits[side as Side].short, r.x + 18, top + 3 + side * 12, B.gold);
-          drawText(g, line, r.x + 46, top + 3 + side * 12, B.white);
+          drawText(g, line[0], r.x + 46, top + 3 + side * 12, B.white);
+          const from = r.x + 46 + textWidth(line[0]) + 12;
+          if (from + textWidth(line[1]) < r.x + r.w - 10) drawText(g, line[1], from, top + 3 + side * 12, B.pale);
         });
         return;
       }
-      if (r.h - (top - r.y) < 96) return;
-      board(g, r.x + 4, top, r.w - 8, 94, 19);
+      const gap = this.tall ? 11 : 9;
+      const each = gap * 2 + 7;
+      const spare = r.h - (top - r.y) - 2;
+      const least = 24 + each * 2;
+      if (spare < least) return;
+      const where = spare >= least + 20;
+      board(g, r.x + 4, top, r.w - 8, least + (where ? 20 : 0), 19);
       drawText(g, 'SCOUTING REPORT', mid, top + 7, B.white, { align: 0.5, shadow: B.ink });
       lines.forEach((line, side) => {
         const kit = kits[side as Side];
-        const y = top + 27 + side * 20;
-        g.drawImage(logo(kit, 14, C.white), r.x + 11, y - 1);
-        const words = textWidth(line) > r.w - 44 ? line.split(' ') : [line];
-        const half = words.length > 1 ? Math.ceil(words.length / 2) : 1;
-        const rows = words.length > 1 ? [words.slice(0, half).join(' '), words.slice(half).join(' ')] : words;
-        rows.forEach((text, i) => drawText(g, text, r.x + 32, y + 3 + (rows.length > 1 ? i * (this.tall ? 11 : 9) - 4 : 0), B.white));
+        const y = top + 27 + side * each;
+        g.drawImage(logo(kit, 14, C.white), r.x + 11, y);
+        line.forEach((text, i) => drawText(g, text, r.x + 32, y + i * gap, i ? B.white : B.gold));
       });
-      drawText(g, `AT ${kits[0].rink}`, mid, top + 77, B.gold, { align: 0.5 });
+      if (where) drawText(g, `AT ${kits[0].rink}`, mid, top + least + 3, B.gold, { align: 0.5 });
     }, this.needed('teams'));
   }
 
@@ -3833,7 +3874,7 @@ export class Renderer {
     }
     const index = o.menu?.index ?? -1;
     const theirs = index === 1 || (index >= 4 + ALL_WEARS.length && !o.menu!.items[index]);
-    const tip = o.two ? 'A D AND < > CHANGE JERSEYS   ENTER STARTS' : o.pad ? `STICK TO CHANGE   ${PADS[o.pad].pick} STARTS` : 'ARROWS TO CHANGE   ENTER STARTS';
+    const tip = o.two ? 'A D AND < > CHANGE JERSEYS' : '';
     const names = [0, 1].map((side) => JERSEYS[kits[side as Side].name]![ALL_WEARS.indexOf(worn[side as Side])]!) as [string, string];
     const { upright } = this.layout;
     this.faceOff(o, o.two ? 'PICK YOUR JERSEYS' : 'PICK YOUR JERSEY', tip, kits, names, [o.two || !theirs, o.two || theirs], [this.screenAge, this.screenAge], (r) => {
@@ -4029,7 +4070,7 @@ export class Renderer {
     const y = top + 42;
     this.heading('UNLOCKED!', mid, top + 4, fitting('UNLOCKED!', 26, width - 60));
     board(g, x, y, wide, tall, 22, C.gold);
-    drawText(g, prize.kind === 'retro' ? 'FROM THE ATTIC' : 'WON ON HARD', x + 14, y + 8, B.gold);
+    drawText(g, prize.kind === 'retro' ? 'FROM THE ATTIC' : 'CUP FINAL PRIZE', x + 14, y + 8, B.gold);
     // Beams of light, turning slowly behind it.
     const [cx, cy] = [x + Math.round(wide * 0.27), y + Math.round((tall + 22) / 2)];
     const r = { x: x + 8, y: y + 27, w: Math.round(wide * 0.5), h: tall - 35 };
@@ -4055,13 +4096,13 @@ export class Renderer {
     g.restore();
     const [tx, room] = [x + Math.round(wide * 0.5) + 20, Math.round(wide * 0.5) - 34];
     const name = kit ? JERSEYS[kit.name]![3] : 'GOLD PUCK';
-    const lines = kit ? [`THE ${kit.name}`, 'RETRO JERSEY'] : ['FOR WINNING', 'THE CUP ON HARD'];
+    const lines = kit ? [`THE ${kit.name}`, 'RETRO JERSEY'] : ['CUP FINAL WON ON', 'ALL-STAR OR HIGHER'];
     letter(g, name, tx, y + 36, fitting(name, 18, room), LOOK.prize);
     lines.forEach((l, i) => drawText(g, l, tx, y + 62 + i * 13, B.white));
     const where = kit ? ["IT'S WITH YOUR", 'OTHER JERSEYS'] : ['PICK IT ON THE', 'JERSEY SCREEN'];
     if (tall > 110) where.forEach((l, i) => drawText(g, l, tx, y + 96 + i * 13, B.pale));
     // What is still to be won.
-    if (kit && !o.goldWon && tall > 150) ['WIN ON HARD FOR', 'THE GOLD PUCK'].forEach((l, i) => drawText(g, l, tx, y + tall - 36 + i * 13, B.gold));
+    if (kit && !o.goldWon && tall > 150) ['WIN ON ALL-STAR', 'FOR THE GOLD PUCK'].forEach((l, i) => drawText(g, l, tx, y + tall - 36 + i * 13, B.gold));
     // The way on is the first in the menu, but on the right.
     const [left, right] = this.pair(x + 6, wide - 26);
     for (const [i, [at, w]] of [right, left].entries()) {
@@ -4175,7 +4216,7 @@ const SLIDE = 0.22;
 const PLATE = 44;
 const MENU_END: Partial<Record<Overlay['screen'], number>> = { jerseys: 4 };
 /** Settings that show everything they can be, as the menu spells them. */
-const CHOICES: Record<string, readonly string[]> = { LEVEL: ['EASY', 'NORMAL', 'HARD'], PUCK: ['BLACK', 'GOLD'] };
+const CHOICES: Record<string, readonly string[]> = { DIFFICULTY: Object.values(LEVEL_NAMES), PUCK: ['BLACK', 'GOLD'] };
 const PODIUM = [[-14, 6, -0.25], [-46, -26, -0.5], [2, -40, 0.1]] as const;
 
 /** Pictures in one turn of a player on a card. */

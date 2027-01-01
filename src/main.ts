@@ -7,13 +7,13 @@ import { PLACE_IDS, PLACES } from './data/places';
 import type { Place } from './data/places';
 import { ALL_WEARS, TEAM_IDS, WEARS, wearsFor } from './data/teams';
 import type { TeamId, Wear } from './data/teams';
-import { enlarge, LOADING, LOADING_AGAIN, ON_PHONES, STEP, TWO_PLAYERS } from './data/tuning';
+import { enlarge, LEVEL_NAMES, LOADING, LOADING_AGAIN, ON_PHONES, STEP, TWO_PLAYERS } from './data/tuning';
 import type { Level } from './data/tuning';
 import { ACTIONS, canUse, changeKey, FIXED, isPassing, keyAt, Keyboard, keyLabel, MUTE, PLAYER_KEYS, resetKeys } from './input/keyboard';
 import { Gamepads, PADS } from './input/gamepad';
 import type { PadPress } from './input/gamepad';
 import { Touch } from './input/touch';
-import { Renderer, squareName } from './render/renderer';
+import { Renderer, SOUND_TAP, squareName } from './render/renderer';
 import type { Overlay, Sweep } from './render/renderer';
 import { HONOURS, LASTS, LIFTED, LINEUPS, LIT, OPENING, STARS, THEIRS } from './render/ceremony';
 import type { SceneKind } from './render/ceremony';
@@ -36,9 +36,9 @@ type Mode = 'demo' | 'one' | 'two' | 'cup' | 'shootout' | 'practice';
 type Side = 0 | 1;
 /** One line of a menu. `step` is set for lines that change with left and right. */
 /** The main button of a screen is white all the time. */
-interface Item { text: string; main?: true; pick: () => void; step?: (by: -1 | 1) => void }
+interface Item { text: string; main?: true; pick: () => void; step?: (by: number) => void }
 
-const LEVEL_NAMES: readonly Level[] = ['easy', 'normal', 'hard'];
+const LEVEL_IDS = Object.keys(LEVEL_NAMES) as Level[];
 const SOUND_MODES: readonly SoundMode[] = ['on', 'effects', 'off'];
 
 const seed = (): number => (Math.random() * 2 ** 32) >>> 0;
@@ -59,7 +59,7 @@ if (Math.min(screen.width, screen.height) < 500) enlarge(ON_PHONES);
 let mode: Mode = 'demo';
 /** The game that teams are being picked for. */
 let chosen: Mode = 'cup';
-let level: Level = LEVEL_NAMES.find((l) => l === load('level')) ?? 'easy';
+let level: Level = LEVEL_IDS.find((l) => l === load('level')) ?? 'easy';
 /** Where matches are played, and where this one is. Practice and the Cup Final are always in the arena. */
 let place: Place = PLACE_IDS.find((p) => p === load('place')) ?? 'arena';
 let venue: Place = 'arena';
@@ -110,7 +110,7 @@ let looking = true;
 
 const overlay: Overlay = {
   screen: 'start', menu: null, touch: matchMedia('(pointer: coarse)').matches, hints: [null, null], soloSet: 0,
-  loaded: 0, stats: null, held: new Set(), picks, wears, two: false, asking: null, clash: null, note: '', shot: null, cup: '', scene: null, place, pad: null, buttons: { b1: false, b2: false }, quiet: false,
+  loaded: 0, stats: null, held: new Set(), picks, wears, two: false, asking: null, clash: null, note: '', shot: null, cup: '', scene: null, place, pad: null, buttons: { b1: false, b2: false }, quiet: false, hear: 'ask',
   retro: prizes.retro, prize: null, goldWon: prizes.gold,
 };
 renderer.setTouch(overlay.touch);
@@ -216,7 +216,7 @@ function menuItems(screen = overlay.screen): Item[] {
       return [
         { text: '', pick: begin, step: (by) => changeTeam(0, by) },
         { text: '', pick: begin, step: (by) => changeTeam(1, by) },
-        ...(overlay.two ? [] : [{ text: `LEVEL  < ${level.toUpperCase()} >`, pick: begin, step: changeLevel }]),
+        ...(overlay.two ? [] : [{ text: `DIFFICULTY  < ${LEVEL_NAMES[level]} >`, pick: begin, step: changeLevel }]),
         { text: 'PICK JERSEYS', main: true, pick: begin },
         { text: 'BACK', pick: leaveTeams },
       ];
@@ -229,7 +229,7 @@ function menuItems(screen = overlay.screen): Item[] {
         { text: 'FACE OFF!', main: true, pick: begin },
         { text: 'BACK', pick: backToTeams },
         // Every jersey can be clicked too. Keys never land on these, but they do on the puck after them, once there are two to choose from.
-        ...([0, 1] as const).flatMap((side) => (side ? WEARS : ALL_WEARS).map((wear) => ({ text: '', step: (by: -1 | 1) => changeWear(side, by), pick: () => {
+        ...([0, 1] as const).flatMap((side) => (side ? WEARS : ALL_WEARS).map((wear) => ({ text: '', step: (by: number) => changeWear(side, by), pick: () => {
           overlay.note = '';
           if (side === 0 && !closet(picks[0]).includes(wear)) overlay.note = 'LOCKED';
           else if (side === 0) wearMine(wear);
@@ -309,8 +309,8 @@ function tell(): void {
   const fresh = told.screen !== screen;
   if (fresh || told.line !== line) say([fresh ? headingOf(overlay, teams, world.score, !!match?.duel) : '', line].filter(Boolean).join(' '));
   told = { screen, line };
-  const extra = { start: 'Start', loading: 'Skip', scene: 'Skip', play: 'Pause' }[screen as string];
-  const labels = extra ? [extra] : lines;
+  const extra = { loading: 'Skip', scene: 'Skip', play: 'Pause' }[screen as string];
+  const labels = screen === 'start' ? ['Start', 'Sound on or off'] : extra ? [extra] : lines;
   while (buttons.children.length > labels.length) buttons.lastChild!.remove();
   labels.forEach((label, i) => {
     let button = buttons.children[i] as HTMLButtonElement | undefined;
@@ -328,14 +328,17 @@ function tell(): void {
 }
 
 function pickButton(i: number): void {
+  const { waiting } = sound;
   sound.start();
   looking = true;
   const { screen } = overlay;
   // What is read out next is about the line that was pressed.
   aimed = keyed = true;
   if (i < items.length) menuIndex = i;
-  if (screen === 'start') enter();
-  else if (screen === 'loading') skipLoading();
+  if (screen === 'start') {
+    if (i) hear(waiting);
+    else enter();
+  } else if (screen === 'loading') skipLoading();
   else if (screen === 'scene') skipScenes();
   else if (screen === 'play') go('paused');
   // Lines that change with left and right go round and round. Every jersey has a button of its own.
@@ -368,6 +371,14 @@ function yieldSwipes(on: boolean): void {
   document.documentElement.style.overscrollBehavior = document.body.style.overscrollBehavior = on ? 'auto' : '';
 }
 if (embedded) yieldSwipes(true);
+
+/** Whether nothing could be heard yet when a finger or the mouse went down. */
+let asked = false;
+/** Sound for the opening film, without leaving it. Once there is some, this turns it off and on. */
+function hear(first: boolean): void {
+  if (!first) mute();
+  showMenu();
+}
 
 /** Leaves the opening screen. */
 function enter(): void {
@@ -441,7 +452,7 @@ function collect(): void {
   overlay.goldWon = prizes.gold;
 }
 
-function changeWear(side: Side, by: -1 | 1): void {
+function changeWear(side: Side, by: number): void {
   overlay.note = '';
   const mine = closet(picks[0]);
   if (side === 0) return wearMine(mine[(mine.indexOf(wears[0]) + by + mine.length) % mine.length]!);
@@ -451,7 +462,7 @@ function changeWear(side: Side, by: -1 | 1): void {
   overlay.wears = wears = [wears[0], free[(at + by + free.length) % free.length]!];
 }
 
-function changeTeam(side: Side, by: -1 | 1): void {
+function changeTeam(side: Side, by: number): void {
   const other = picks[side === 0 ? 1 : 0];
   let at = TEAM_IDS.indexOf(picks[side]);
   // Both sides in the same shirts would be chaos, so skip that one.
@@ -464,8 +475,8 @@ function changeTeam(side: Side, by: -1 | 1): void {
   if (!closet(picks[0]).includes(wears[0])) wearMine('home');
 }
 
-function changeLevel(by: -1 | 1): void {
-  level = LEVEL_NAMES[(LEVEL_NAMES.indexOf(level) + by + 3) % 3]!;
+function changeLevel(by: number): void {
+  level = LEVEL_IDS[(LEVEL_IDS.indexOf(level) + by + LEVEL_IDS.length) % LEVEL_IDS.length]!;
   save('level', level);
 }
 
@@ -488,7 +499,7 @@ function choose(index: number): void {
   showMenu();
 }
 
-function nudge(index: number, by: -1 | 1): void {
+function nudge(index: number, by: number): void {
   const change = items[index]?.step;
   if (!change) return;
   change(by);
@@ -708,10 +719,11 @@ function onPad(what: PadPress): void {
 
 function press(code: string): void {
   aimed = keyed = true;
+  const { waiting } = sound;
   sound.start();
   setTouch(false);
   looking = true;
-  if (overlay.screen === 'start') return enter();
+  if (overlay.screen === 'start') return code === keyAt(MUTE) ? hear(waiting) : enter();
   if (overlay.asking !== null) return giveKey(code);
   if (code === keyAt(MUTE)) {
     mute();
@@ -806,7 +818,10 @@ function away(): void {
   sound.suspend();
 }
 addEventListener('blur', away);
-addEventListener('focus', () => (looking = true));
+addEventListener('focus', () => {
+  looking = true;
+  sound.wake();
+});
 document.addEventListener('visibilitychange', () => {
   if (document.hidden) away();
 });
@@ -825,6 +840,7 @@ for (const gone of ['blur', 'pointerdown']) canvas.addEventListener(gone, () => 
 canvas.addEventListener('pointerdown', (e) => {
   canvas.focus();
   looking = true;
+  asked = sound.waiting;
   sound.start();
   setTouch(e.pointerType === 'touch');
   if (overlay.touch) overlay.pad = null;
@@ -855,8 +871,8 @@ canvas.addEventListener('pointerup', (e) => {
   // Phones only allow sound once a finger lifts.
   sound.start();
   touch.up(e.pointerId);
-  if (overlay.screen === 'start') return enter();
   const tap = renderer.tapAt(e.clientX, e.clientY);
+  if (overlay.screen === 'start') return tap?.item === SOUND_TAP ? hear(asked) : enter();
   if (e.pointerType === 'touch') letGo();
   // Only counts if the finger went down on the same line.
   if (!tap || pressed !== `${overlay.screen}${tap.item}`) return;
@@ -889,6 +905,7 @@ function highlight(e: PointerEvent): void {
   const tap = renderer.tapAt(e.clientX, e.clientY);
   if (e.type === 'pointerdown') pressed = tap ? `${overlay.screen}${tap.item}` : '';
   canvas.style.cursor = tap ? 'pointer' : '';
+  if (overlay.screen === 'start') return;
   const over = !!tap && !(tap.dir && e.pointerType === 'touch');
   // A mouse left lying still doesn't take over from the keys.
   if (keyed && !over && e.pointerType !== 'touch') return;
@@ -1086,7 +1103,8 @@ function frame(now: number): void {
   }
   if (overlay.screen === 'loading') getReady(dt);
   if (overlay.screen === 'scene') runScene(dt);
-  if (overlay.screen === 'title' || overlay.screen === 'places' || overlay.screen === 'teams' || overlay.screen === 'jerseys' || overlay.screen === 'loading') sound.music(THEME, true);
+  overlay.hear = sound.waiting ? 'ask' : sound.mode;
+  if (overlay.screen === 'start' || overlay.screen === 'title' || overlay.screen === 'places' || overlay.screen === 'teams' || overlay.screen === 'jerseys' || overlay.screen === 'loading') sound.music(THEME, true);
   sound.update();
   listen(running ? dt : 0);
   if (reel && renderer.covered(overlay)) {
@@ -1157,6 +1175,7 @@ if (renderer.works) {
   requestAnimationFrame(() => setTimeout(() => {
     startReel();
     frame(performance.now());
+    void sound.startAlone();
     document.getElementById('wait')?.remove();
   }));
   canvas.focus();

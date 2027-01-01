@@ -13,7 +13,7 @@ describe('what a screen reader says', () => {
   it('reads lines as words, not letters', () => {
     expect(speech.lineOf(on('title', ['QUICK MATCH']), 0)).toBe('Quick Match');
     expect(speech.lineOf(on('title', ['SOUND: ON']), 0)).toBe('Sound: On');
-    expect(speech.lineOf(on('teams', ['', '', 'LEVEL  < EASY >']), 2)).toBe('Level: Easy');
+    expect(speech.lineOf(on('teams', ['', '', 'DIFFICULTY  < ROOKIE >']), 2)).toBe('Difficulty: Rookie');
   });
 
   it('calls keys by their names, not by what is printed on them', () => {
@@ -27,7 +27,7 @@ describe('what a screen reader says', () => {
   });
 
   it('has words for everything that is only drawn', () => {
-    const teams = on('teams', ['', '', 'LEVEL  < EASY >', 'PICK JERSEYS', 'BACK']);
+    const teams = on('teams', ['', '', 'DIFFICULTY  < ROOKIE >', 'PICK JERSEYS', 'BACK']);
     expect(speech.lineOf(teams, 0)).toMatch(/^Your team: Montreal Owls\. Speed \d/);
     const jerseys = on('jerseys', ['', '', 'FACE OFF!', 'BACK', ...Array<string>(7).fill('')]);
     for (let i = 0; i < 11; i++) expect(speech.lineOf(jerseys, i), `line ${i}`).not.toBe('');
