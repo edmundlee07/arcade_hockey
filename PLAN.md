@@ -136,7 +136,14 @@ Everything here is only for show. None of it can change how a match goes.
   charge in and meet at VS, GO! bursts out on the drop, and the winner's colours
   ring the dot.
 - **Goals.** The letters of GOAL! slam down one at a time, with fireworks,
-  spotlights and confetti in team colours. A third goal brings hats onto the ice.
+  spotlights and confetti in team colours. A third goal by the same player brings hats raining down in waves.
+- **The rituals** (`src/render/ceremony.ts`). Starting lineups with the lights down, one spotlight a player.
+  The three stars of the game (`src/sim/stars.ts`), picked on goals, assists, saves and hits, third star first. A
+  handshake line after the Cup Final, before anybody touches the cup. Quick matches have the first two, in the arena
+  and at the Outdoor Classic only, and a rematch goes straight to the face-off. All can be skipped.
+- **Small touches** (`src/render/touches.ts`). Sticks that snap now and then on a full-power shot, a goalie who has a
+  drink at a break, a bottle on each net that flies off when a goal goes in high, benches that bang their sticks on the
+  boards after a goal, hit or big save, and fans who bang on the glass when somebody is hit in front of them.
 - **Fire.** Full-power shots burn. So does anyone who is on fire.
 - **Sounds of a real rink.** Worked out by the game as it starts, so there is
   still nothing to download. The skating, crowd and horns were shaped to match
@@ -146,8 +153,7 @@ Everything here is only for show. None of it can change how a match goes.
   Sticks call for passes and work the puck, never at a steady beat. A hit is
   shoulder, breath, dropped stick and a slide, with the boards and glass if it is
   near them. The crowd is thousands blurred into one, different in each ear. A
-  goal takes it a second to build and then it stays up. The bench bangs its sticks
-  on the boards for a good play.
+  goal takes it a second to build and then it stays up.
 - **Real skating and crowds.** The recordings in `src/audio/recorded/` (`skates.mp3`,
   `crowd.mp3`) are used in place of the made ones. The crowd is one steady nine
   seconds; its roars and cheers are the same nine seconds, swelling. Without the
@@ -232,7 +238,7 @@ reflections, rafters and detailed players only appear in close-ups, to keep play
 Startup screen (any key or a tap) → title → pick teams and a level (Easy, Normal or Hard) → pick jerseys
 → eight seconds of loading screen showing everyone's controls (Enter or a tap skips it)
 → match → the winners celebrating beside a table of numbers, with **Rematch** already selected. From the
-title to the first face-off should take under 15 seconds.
+title to the first face-off should take under 15 seconds, or about 20 with the starting lineups.
 
 ### Difficulty
 

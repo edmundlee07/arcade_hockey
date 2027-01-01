@@ -1,6 +1,6 @@
 import { plate } from '../data/teams';
 import type { Kit } from '../data/teams';
-import { BODY, drawBench, drawChampion, drawCup, drawDog, drawFighter, drawFolk, drawGoalie, drawOctopus, drawPuck, drawSkater, drawStaff, drawTable, drawThrown, drawThrownGlove, Gait, Glory, M, MATERIALS, Mold, Pose, Save, SEAT } from './body';
+import { BODY, drawBench, drawBottle, drawChampion, drawCup, drawDog, drawFighter, drawFolk, drawGoalie, drawHalf, drawOctopus, drawPuck, drawSkater, drawStaff, drawTable, drawThrown, drawThrownGlove, Gait, Glory, M, MATERIALS, Mold, Pose, Save, SEAT } from './body';
 import type { Frame } from './body';
 import { HEAD, headOf, headPaint, HELMET, helmetMesh, helmetPaint, PAINT } from './head';
 import type { Grid, Surface } from './head';
@@ -44,13 +44,19 @@ export class Figures {
   data: Float32Array;
   /** Only there once `honour` has been called. */
   glory!: { cup: Shape; table: Shape; sticks: Shape[]; gloves: Shape[]; people: Shape[][] };
-  readonly bench: Shape;
+  /** At rest, and the two beats of banging on the boards. */
+  readonly benches: readonly Shape[];
+  /** A goalie's bottle, standing up and lying down. */
+  readonly bottle: Shape;
+  readonly spilt: Shape;
+  /** The top and bottom of a broken stick: on the ice, and turning in the air. */
+  readonly halves: readonly Shape[][];
   readonly puck: Shape;
   readonly octopus: Shape;
   readonly standing: Shape;
   readonly seated: Shape;
   /** People watching outside, and their dog. */
-  readonly folk: Record<'stand' | 'sit' | 'cheer' | 'dog' | 'leap', Shape>;
+  readonly folk: Record<'stand' | 'sit' | 'cheer' | 'bang' | 'dog' | 'leap', Shape>;
   /** The referee: at work, skating, and going backwards. */
   readonly referee: { duties: Shape[]; ahead: Shape[]; back: Shape[] };
   /** The strides of each way of skating. */
@@ -72,9 +78,11 @@ export class Figures {
       this.gaits[gait] = Array.from({ length: n }, (_, i) => add((s) => drawSkater(s, (i / n) * 6, gait), true));
     }
     for (let pose = Pose.Glide; pose <= Pose.Hug; pose++) this.skaters[pose] = add((s) => drawSkater(s, pose), true);
-    for (let pose = 0; pose <= Save.Slam; pose++) this.goalies.push(add((s) => drawGoalie(s, pose), true));
+    for (let pose = 0; pose <= Save.Drink; pose++) this.goalies.push(add((s) => drawGoalie(s, pose), true));
     for (let pose = 0; pose < 6; pose++) this.fighters.push(add((s) => drawFighter(s, pose), true));
-    this.bench = add((s) => drawBench(s));
+    this.benches = [0, 1, 2].map((beat) => add((s) => drawBench(s, beat)));
+    [this.bottle, this.spilt] = [false, true].map((flat) => once((s) => drawBottle(s, flat), 0.4)) as [Shape, Shape];
+    this.halves = [false, true].map((blade) => [0, 1, 2].map((step) => once((s) => drawHalf(s, blade, step), 0.45)));
     this.puck = once((s) => drawPuck(s), 0.45);
     this.octopus = once((s) => drawOctopus(s), 0.4);
     this.standing = add((s) => drawStaff(s, false));
@@ -85,7 +93,7 @@ export class Figures {
       back: Array.from({ length: TURNS }, (_, i) => add((s) => drawReferee(s, -1, i / TURNS, true), true)),
     };
     this.folk = {
-      stand: add((s) => drawFolk(s, 'stand')), sit: add((s) => drawFolk(s, 'sit')), cheer: add((s) => drawFolk(s, 'cheer')),
+      stand: add((s) => drawFolk(s, 'stand')), sit: add((s) => drawFolk(s, 'sit')), cheer: add((s) => drawFolk(s, 'cheer')), bang: add((s) => drawFolk(s, 'bang')),
       dog: add((s) => drawDog(s, false)), leap: add((s) => drawDog(s, true)),
     };
     this.data = new Float32Array(all);
@@ -116,8 +124,8 @@ export class Figures {
       table: once((s) => drawTable(s), 0.3),
       sticks: [0, 1, 2, 3].map((i) => once((s) => drawThrown(s, i), 0.45, false, true)),
       gloves: [0, 1, 2, 3].map((i) => once((s) => drawThrownGlove(s, i), 0.45, false, true)),
-      // Nobody skates while they hold it in front.
-      people: Object.values(Glory).map((way) => Array.from({ length: way === Glory.Hold ? 1 : 1 + TURNS }, (_, i) =>
+      // Nobody skates while they hold it in front, or shake hands.
+      people: Object.values(Glory).map((way) => Array.from({ length: way === Glory.Hold || way >= Glory.Shake ? 1 : 1 + TURNS }, (_, i) =>
         once((s) => drawChampion(s, way, i ? (i - 1) / TURNS : -1), 0.45, true, true))),
     };
     const more = new Float32Array(this.data.length + all.length);

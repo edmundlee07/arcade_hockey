@@ -17,7 +17,7 @@ import { Touch } from './input/touch';
 import { ACTION_NAMES, KEY_SETS, Renderer } from './render/renderer';
 import { BOARDS } from './render/scoreboard';
 import type { Overlay, Sweep } from './render/renderer';
-import { HONOURS, LASTS, LIFTED, OPENING, THEIRS } from './render/ceremony';
+import { HONOURS, LASTS, LIFTED, LINEUPS, LIT, OPENING, STARS, THEIRS } from './render/ceremony';
 import type { SceneKind } from './render/ceremony';
 import { loadPrizes, savePrizes, win } from './prizes';
 import type { Prize } from './prizes';
@@ -27,6 +27,7 @@ import { createMatch, isOvertime, passComing, stepMatch } from './sim/match';
 import type { Match } from './sim/match';
 import { settle } from './sim/quirks';
 import { duelWinner, startDuel } from './sim/shootout';
+import { threeStars } from './sim/stars';
 import { CENTER_X, clamp, goalLineY } from './sim/rink';
 import type { Input, World } from './sim/types';
 import { createWorld, step } from './sim/world';
@@ -110,6 +111,10 @@ renderer.onBlade = (x, y, power, stopping, who) => {
 };
 renderer.show.onBang = () => {
   if (mode !== 'demo') sound.firework();
+};
+renderer.touches.onTouch = (what, x, y) => {
+  if (what === 'snap') renderer.show.word('snap', x, y, '#c87828');
+  if (mode !== 'demo') sound.touch(what, x, y);
 };
 const keys = new Keyboard(onKey);
 overlay.held = keys.held;
@@ -486,9 +491,10 @@ function getReady(dt: number): void {
   if (loading <= WIPE && before > WIPE) swipe(overlay.cup ? 'ice' : 'versus');
   if (loading > 0) return;
   sound.hush();
-  if (!overlay.cup) return faceOff();
+  // Nobody turns the lights down on a pond, or for a shootout.
+  if (!overlay.cup && (match!.duel || !PLACES[venue].full)) return faceOff();
   sound.music(RIFFS[0]!);
-  playScenes(OPENING, faceOff);
+  playScenes(overlay.cup ? OPENING : LINEUPS, faceOff);
 }
 
 function faceOff(): void {
@@ -498,7 +504,7 @@ function faceOff(): void {
   go('play');
 }
 
-// ------------------------------------------------------------ the Cup Final
+// ------------------------------------------- before and after the big matches
 
 /** Scenes still to come, and what happens after the last one. */
 let scenes: SceneKind[] = [];
@@ -519,9 +525,10 @@ function nextScene(): void {
     return afterwards();
   }
   const winner = world.score[0] > world.score[1] ? 0 : 1;
-  overlay.scene = { kind, winner, mine: match!.people[winner], age: 0 };
+  overlay.scene = { kind, winner, mine: match!.people[winner], stars: kind === 'stars' ? threeStars(match!) : undefined, age: 0 };
   renderer.sceneChange(overlay.scene);
   if (kind === 'cup' || kind === 'home' || kind === 'away' || kind === 'mob') sound.roar();
+  if (kind === 'shake') sound.respect();
   if (kind === 'lap') sound.music(THEME, true);
 }
 
@@ -530,6 +537,10 @@ function runScene(dt: number): void {
   if (!scene || !looking) return;
   const before = scene.age;
   scene.age += dt;
+  for (const [i, at] of (LIT[scene.kind] ?? []).entries()) if (before < at && scene.age >= at) {
+    sound.spotlight();
+    if (scene.kind === 'stars' && scene.stars?.[2 - i]) sound.roar();
+  }
   if (scene.kind === 'lift' && before < LIFTED && scene.age >= LIFTED) {
     renderer.cupUp(scene);
     if (scene.mine) {
@@ -841,6 +852,7 @@ function tick(): void {
       if (mine) collect();
       playScenes(mine ? HONOURS : THEIRS, showPrizes);
     }
+    else if (PLACES[venue].full && !match.duel) playScenes(STARS, () => go('over'));
     else go('over');
   }
 }

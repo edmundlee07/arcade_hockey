@@ -277,6 +277,8 @@ export interface World {
   flying: { who: number; time: number } | null;
   /** Goals by each skater. */
   tally: number[];
+  /** Goals each of them has set up. */
+  helps: number[];
   skaters: Skater[];
   goalies: [Goalie, Goalie];
   puck: Puck;

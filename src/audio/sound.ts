@@ -725,6 +725,44 @@ export class Sound {
     this.tone('sine', 120, 50, 0.14, 0.4, { at: 0.1 });
   }
 
+  /** A stick breaking, fists on the glass, or a bottle knocked off a net. */
+  touch(what: 'snap' | 'bang' | 'bottle', x: number, y: number): void {
+    if (!this.ctx || this.muted) return;
+    const near = 0.35 + 0.65 * this.place(x, y);
+    if (what === 'snap') {
+      this.sample('slap', 0.9 * near, { rate: 1.7, wet: 0.3 });
+      this.hiss(0.03, 2600, 0.3 * near, { at: 0.01 });
+      for (const at of [0.22, 0.41]) this.sample('clatter', 0.55 * near, { at, rate: 1.15, wet: 0.2 });
+      this.react('ooh', 0.35);
+    } else if (what === 'bang') {
+      // Dull thumps, and the panes rattling in their frames.
+      for (let i = 0; i < 11; i++) {
+        const at = 0.08 + i * 0.13 + Math.random() * 0.05;
+        this.sample('boards', (0.1 + Math.random() * 0.1) * near, { at, rate: 1.5 + Math.random() * 0.3, wet: 0.3 });
+      }
+    } else {
+      this.tone('triangle', 620, 280, 0.07, 0.3 * near, { at: 0.02 });
+      for (const at of [0.62, 0.78]) this.sample('tick', 0.4 * near, { at, rate: 0.55 });
+    }
+  }
+
+  /** A big lamp being thrown on, high up in the roof. */
+  spotlight(): void {
+    if (!this.ctx || this.muted) return;
+    this.side = 0;
+    this.sample('tap', 0.8, { wet: 0.9, rate: 0.5 });
+    this.tone('sine', 70, 46, 0.22, 0.4, { wet: 0.6 });
+    this.hiss(0.05, 3200, 0.1, { wet: 0.7 });
+  }
+
+  /** Warm applause, and sticks on the boards, for two teams shaking hands. */
+  respect(): void {
+    if (!this.ctx || this.muted) return;
+    this.sample('applause', 0.5, { wet: 0.5, side: -0.2 });
+    this.sample('applause', 0.4, { at: 1.6, wet: 0.5, side: 0.25, rate: 0.96 });
+    this.bench(16, 0.24, 0.4);
+  }
+
   /** A small tick for moving through menus. */
   tick(chosen = false): void {
     if (!this.ctx || this.muted) return;

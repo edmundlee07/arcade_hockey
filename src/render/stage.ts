@@ -649,6 +649,11 @@ const FINAL_FS = `#version 300 es
 precision highp float;
 uniform sampler2D uImage;
 uniform vec2 uDots;
+uniform vec3 uAt, uRight, uUp, uAhead;
+uniform vec2 uSpread;
+// How far the lights are down, and where each spotlight points, how wide it is and how bright.
+uniform float uDark;
+uniform vec4 uSpots[4];
 out vec4 color;
 ${DEEP}
 void main() {
@@ -668,6 +673,33 @@ void main() {
       else if (gap < 0.0 && (i == 0 || i == 3)) dark = max(dark, 0.4);
     }
     c = mix(c, ${INK}, dark);
+  }
+  if (uDark > 0.0) {
+    vec2 at = (gl_FragCoord.xy / uDots * 2.0 - 1.0) * uSpread;
+    vec3 ray = uAhead + uRight * at.x + uUp * at.y;
+    float d = deep(p);
+    vec3 here = uAt + ray * d;
+    float lit = 0.0, haze = 0.0;
+    for (int i = 0; i < 4; i++) {
+      vec4 s = uSpots[i];
+      if (s.w <= 0.0) continue;
+      // Each comes down from the rafters, a little to one side.
+      vec3 up = normalize(vec3(float(i - 1) * 0.09 - 0.045, 0.06, 1.0));
+      vec3 off = here - vec3(s.xy, 0.0);
+      lit += s.w * (1.0 - smoothstep(s.z * 0.8, s.z, length(off - up * dot(off, up))));
+      // The nearest this line of sight gets to the middle of the beam, before whatever is there.
+      vec3 a = uAt - vec3(s.xy, 0.0);
+      vec3 flatRay = ray - up * dot(ray, up);
+      vec3 flatA = a - up * dot(a, up);
+      float t = clamp(-dot(flatA, flatRay) / max(dot(flatRay, flatRay), 1e-4), 0.0, d);
+      float gap = length(flatA + flatRay * t) / s.z;
+      float high = dot(a + ray * t, up);
+      haze += s.w * max(0.0, 1.0 - gap * gap) * smoothstep(-4.0, 24.0, high) * 0.17;
+    }
+    // Screens and telephones in the stands stay as bright as they were.
+    float glow = here.z > 45.0 ? smoothstep(0.86, 1.0, max(c.r, max(c.g, c.b))) * 0.6 : 0.0;
+    vec3 night = c * mix(vec3(0.13, 0.15, 0.27), vec3(1.0), glow);
+    c = mix(c, mix(night, c * vec3(1.0, 0.97, 0.86), min(lit, 1.0)) + haze * vec3(1.0, 0.95, 0.8), uDark);
   }
   // A little richer than life, like a cartridge label.
   c = clamp(mix(vec3(dot(c, vec3(0.3, 0.59, 0.11))), c, 1.16), 0.0, 1.0);
@@ -797,6 +829,11 @@ export class Stage {
   readonly bits = new Quads();
   /** Confetti and the like, drawn over everything at full sharpness. */
   readonly papers = new Papers();
+  /** Which benches are banging their sticks on the boards. */
+  readonly taps: [boolean, boolean] = [false, false];
+  /** How far the lights are turned down, from 0 to 1, and four spotlights: x, y, width and brightness. */
+  dark = 0;
+  readonly spots = new Float32Array(16);
   /** The machine cleaning the ice, if it is out. */
   machine: { x: number; y: number; facing: number } | null = null;
   private machines!: readonly [Shapes, Shapes];
@@ -884,6 +921,11 @@ export class Stage {
   /** False while start-up work is still spread over the frames. */
   get settled(): boolean {
     return !this.works || (!this.chores && !this.ahead && this.figures.tidy);
+  }
+
+  /** The place being shown. */
+  get where(): Place {
+    return this.place;
   }
 
   /** Whether this place has a tractor rather than a proper machine. */
@@ -1303,11 +1345,13 @@ export class Stage {
     this.used = 0;
     this.marks.count = this.bits.count = this.papers.count = 0;
     this.machine = null;
+    this.dark = 0;
+    this.spots.fill(0);
     if (this.place !== 'arena') this.gather(this.place, time, joy);
     if (!PLACES[this.place].full) return;
     for (const team of [0, 1] as const) {
       const y = CENTER_Y + (team === 0 ? 67 : -67);
-      this.add(this.figures.bench, team, 0, -32, y, 0, 0, { onIce: false });
+      this.add(this.figures.benches[this.taps[team] ? 1 + (this.calm ? 0 : Math.floor(time * 7.5 + team * 0.5) % 2) : 0]!, team, 0, -32, y, 0, 0, { onIce: false });
       // A coach behind each bench, and somebody to open the penalty box door.
       this.add(this.figures.standing, 2, team, -40, y + 8, 2, 0, { onIce: false });
       this.add(this.figures.seated, 2, 2 + team, RINK.width + 33, CENTER_Y + (team ? -7 : 7), 0, Math.PI, { onIce: false });
@@ -1488,6 +1532,15 @@ export class Stage {
     gl.uniform1i(final.at('uImage'), 0);
     gl.uniform1i(final.at('uDepth'), 1);
     gl.uniform2f(final.at('uDots'), cam.width, cam.height);
+    gl.uniform1f(final.at('uDark'), this.dark);
+    if (this.dark > 0) {
+      gl.uniform3fv(final.at('uAt'), cam.at);
+      gl.uniform3fv(final.at('uRight'), cam.right);
+      gl.uniform3fv(final.at('uUp'), cam.up);
+      gl.uniform3fv(final.at('uAhead'), cam.ahead);
+      gl.uniform2f(final.at('uSpread'), cam.spreadX, cam.spreadY);
+      gl.uniform4fv(final.at('uSpots'), this.spots);
+    }
     gl.bindVertexArray(this.cornerVao);
     gl.drawArrays(gl.TRIANGLE_STRIP, 0, 4);
     const [left, low, wide, tall] = box;
@@ -1537,7 +1590,7 @@ export class Stage {
     const [sideways, upright] = [Math.hypot(1, spreadX), Math.hypot(1, spreadY)];
     for (let i = 0; i < this.used; i++) {
       const f = this.list[i]!;
-      const room = f.shape === this.figures.bench ? 80 : 58 * Math.max(1, f.size);
+      const room = this.figures.benches.includes(f.shape) ? 80 : 58 * Math.max(1, f.size);
       const [x, y, z] = [f.x - at[0]!, f.y - at[1]!, f.z + 18 - at[2]!];
       const deep = x * ahead[0]! + y * ahead[1]! + z * ahead[2]!;
       const across = Math.abs(x * right[0]! + y * right[1]! + z * right[2]!);
@@ -1772,7 +1825,7 @@ export class Stage {
     gl.bindTexture(gl.TEXTURE_2D_ARRAY, this.pictures.shirts);
     for (let i = 0; i < this.used; i++) {
       const f = this.list[i]!;
-      if (f.seen && f.shape.body && f.kit < 2) for (const who of f.shape === this.figures.bench ? [0, 1, 2] : [f.who]) this.sewFor(f.kit as 0 | 1, who);
+      if (f.seen && f.shape.body && f.kit < 2) for (const who of this.figures.benches.includes(f.shape) ? [0, 1, 2] : [f.who]) this.sewFor(f.kit as 0 | 1, who);
     }
     if (!this.striped && this.list.some((f, i) => i < this.used && f.seen && f.kit === 2 && f.who === REFEREE.who)) {
       this.striped = this.creased = true;
@@ -1784,7 +1837,7 @@ export class Stage {
       const f = this.list[i]!;
       if (!f.seen || !f.shape.body) continue;
       const { vao, count } = this.bodyFor(f.shape);
-      const row = f.shape === this.figures.bench;
+      const row = this.figures.benches.includes(f.shape);
       const [cos, sin] = [Math.cos(f.angle), Math.sin(f.angle)];
       gl.uniform3fv(p.at('uColors'), this.palettes[f.kit]![f.who]!);
       gl.uniform3f(p.at('uSpot'), f.x, f.y, f.z);
@@ -1930,7 +1983,7 @@ export class Stage {
         const twist = shape.chest.turn * f.hand;
         gl.uniform2f(p.at('uTwist'), Math.cos(twist), Math.sin(twist));
         place('Head', shape.head, f.hand);
-        gl.uniform1f(p.at('uSeat'), f.shape === this.figures.bench ? SEAT : 0);
+        gl.uniform1f(p.at('uSeat'), this.figures.benches.includes(f.shape) ? SEAT : 0);
         const far = flat ? 1 : 0;
         const official = f.kit === 2 && f.who === REFEREE.who;
         const [sweater, face] = official ? [REFEREE_ROW, STAFF_ROW] : f.kit === 2 || f.kit === 3 ? [STAFF_ROW + 1, STAFF_ROW] : [rowOf(f.kit) + far, rowOf(f.kit) + 2];

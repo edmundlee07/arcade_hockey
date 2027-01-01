@@ -15,7 +15,8 @@ describe('the Cup Final', () => {
     const total = (list: readonly (keyof typeof LASTS)[]) => list.reduce((sum, kind) => sum + LASTS[kind], 0);
     expect(total(OPENING)).toBeLessThan(9);
     expect(total(HONOURS)).toBeLessThan(23);
-    expect(total(THEIRS)).toBeLessThan(6);
+    // A handshake, and then somebody else's cup.
+    expect(total(THEIRS)).toBeLessThan(9);
     expect(LASTS.lift).toBeGreaterThan(LIFTED + 2);
   });
 

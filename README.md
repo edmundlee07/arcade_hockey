@@ -7,9 +7,10 @@ the odd fight. See [PLAN.md](PLAN.md) for the thinking behind it.
 ## Games
 
 - **Cup Final:** one game for the Champions Cup. Both teams are introduced, the ice and
-  the boards are dressed for the night, and the winners lift the cup, skate it round and
-  hang a banner with the season on it. Enter or a tap skips any of that.
-- **Quick match:** straight to a game.
+  the boards are dressed for the night. At the end both teams line up to shake hands, and the winners
+  lift the cup, skate it round and hang a banner with the season on it. Enter or a tap skips any of that.
+- **Quick match:** straight to a game. In the arena and at the Outdoor Classic the lights go down for the
+  starting lineups first, and the three stars of the game come out at the end.
 - **Shootout:** three shots each, then sudden death. Skate in and beat the goalie, then
   move your own goalie from side to side and press either button to dive.
 - **Places:** quick matches and shootouts can be in the arena, in a football stadium at dusk, on a
@@ -30,6 +31,9 @@ the odd fight. See [PLAN.md](PLAN.md) for the thinking behind it.
   computer teammates always behave. Trip somebody who is in alone and it is a penalty shot.
 - **Every place has a trick:** the pond cracks under big hits, a dog steals the puck in the backyard, snow
   squalls blow it about at the Outdoor Classic, and octopuses land on the ice in the arena.
+- **Hat tricks:** three goals by one player and the hats come raining down.
+- **Small touches:** sticks that snap on a hard shot, goalies who stop for a drink, a water bottle that flies off the
+  net on a high goal, benches that bang their sticks on the boards, and fans who bang on the glass.
 - **Breakable glass:** a big enough hit along the boards shatters the pane.
 - **Clean the ice:** drive the ice resurfacer between periods. The more snow you clear, the faster your
   team is in the next one. The pass button skips it and the shoot button honks.

@@ -132,7 +132,7 @@ export function lineUp(m: Match, wait: number = MATCH.lineup): void {
   const w = m.world;
   // The goalie comes back for a face-off, and the extra skater sits down.
   m.empty = -1;
-  w.skaters.length = m.inputs.length = w.tally.length = Math.min(6, w.skaters.length);
+  w.skaters.length = m.inputs.length = w.tally.length = w.helps.length = Math.min(6, w.skaters.length);
   resetPositions(w);
   shoo(w);
   m.brewing = null;
@@ -345,6 +345,7 @@ function pull(m: Match): void {
     });
     w.skaters.push(s);
     w.tally.push(0);
+    w.helps.push(0);
     m.inputs.push({ ...NO_INPUT });
     return;
   }

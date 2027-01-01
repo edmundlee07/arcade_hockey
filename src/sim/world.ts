@@ -41,7 +41,7 @@ function makeGoalie(side: Side): Goalie {
 export function createWorld(sides: readonly Side[], seed = 1): World {
   const w: World = {
     time: 0, phase: 'play', phaseTime: 0, score: [0, 0], shots: [0, 0],
-    chain: [], last: [-1, -1], goal: { by: -1, assists: [], soft: false, empty: false, worth: 1, lit: false }, tally: sides.map(() => 0),
+    chain: [], last: [-1, -1], goal: { by: -1, assists: [], soft: false, empty: false, worth: 1, lit: false }, tally: sides.map(() => 0), helps: sides.map(() => 0),
     skaters: sides.map(makeSkater),
     goalies: [makeGoalie(0), makeGoalie(1)],
     puck: { x: CENTER_X, y: CENTER_Y, vx: 0, vy: 0, z: 0, vz: 0, owner: -1, heldBy: -1, passTo: -1, shot: false, stopped: false, far: 0 },
@@ -780,6 +780,7 @@ function score(w: World, net: Side): void {
   const soft = !keeper.gone && w.puck.shot && w.puck.far > SOFT;
   w.goal = { by: scorer, assists: clean ? w.chain.slice(1) : [], soft, empty: keeper.gone, worth, lit: false };
   if (scorer >= 0) w.tally[scorer]!++;
+  for (const i of w.goal.assists) w.helps[i]!++;
   w.phase = 'goal';
   w.phaseTime = GOAL_PAUSE;
   w.puck.shot = false;

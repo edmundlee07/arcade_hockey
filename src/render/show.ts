@@ -1,5 +1,5 @@
 import type { Kit } from '../data/teams';
-import { bulk, SHOT } from '../data/tuning';
+import { bulk, RINK, SHOT } from '../data/tuning';
 import { CENTER_X, clamp } from '../sim/rink';
 import type { Skater, World } from '../sim/types';
 import type { Effects } from './effects';
@@ -16,7 +16,9 @@ const SPARKLE = ['#ff5040', '#38a8ff', '#ffd040', '#48e088', '#ff70c8'];
 const GOLD = rgb(C.gold).map((v) => v / 255);
 /** The points of a tiny star, around its middle. */
 const TWINKLE = [[0, 0], [-1.9, 0], [1.9, 0], [0, 1.9], [0, -1.9]] as const;
-const FELT = [[0.12, 0.12, 0.16], [0.36, 0.24, 0.16], [0.5, 0.1, 0.14], [0.16, 0.24, 0.42]];
+const FELT = [[0.12, 0.12, 0.16], [0.36, 0.24, 0.16], [0.62, 0.12, 0.16], [0.16, 0.26, 0.5], [0.86, 0.68, 0.2], [0.2, 0.42, 0.28], [0.9, 0.9, 0.92]];
+/** How many hats come down for a third goal. */
+const HATS = 72;
 
 /** Words that burst out of the ice. */
 const WORDS = {
@@ -33,6 +35,7 @@ const WORDS = {
   dog: ['YOINK!', 'FETCH!'],
   honk: ['HONK!'],
   trip: ['TIMBER!', 'WHOOPS!'],
+  snap: ['SNAP!', 'CRACK!'],
 } as const;
 type Word = keyof typeof WORDS;
 
@@ -51,7 +54,8 @@ export class Show {
   private pops: Pop[] = [];
   private rings: Ring[] = [];
   private bursts: Burst[] = [];
-  private hats: { x: number; y: number; z: number; color: readonly number[] }[] = [];
+  /** `t` is how far through the air each one is, and `from` which side it was thrown from. */
+  private hats: { x: number; y: number; z: number; color: readonly number[]; wait: number; t: number; from: number; brim: boolean }[] = [];
   /** Seconds of spotlights left, and whose. */
   private lights = 0;
   private lit: readonly string[] = [C.white];
@@ -97,14 +101,18 @@ export class Show {
     }
   }
 
-  /** What the crowd does for a third goal. */
-  hatTrick(x: number, y: number): void {
-    for (let i = 0; i < 18; i++) {
+  /** What the crowd does for a third goal. `slow` is how long it takes them, and is less for a replay. */
+  hatTrick(x: number, y: number, slow = 1): void {
+    this.hats = [];
+    // A few quick ones, then everybody's, from both sides, then the last few.
+    for (let i = 0; i < HATS; i++) {
       const a = i * 2.4;
-      const r = 26 + (i % 6) * 15;
+      const r = 18 + Math.sqrt(i / HATS) * 185;
+      const wait = (i / HATS) ** 0.7 * 1.15 * slow + ((i * 37) % 11) * 0.02;
+      const from = i % 2 ? 1 : -1;
       this.hats.push({
-        x: clamp(x + Math.cos(a) * r, 24, CENTER_X * 2 - 24), y: y + Math.sin(a) * r,
-        z: this.calm ? 0 : 110 + i * 16, color: FELT[i % FELT.length]!,
+        x: clamp(x + Math.cos(a) * r, 24, CENTER_X * 2 - 24), y: clamp(y + Math.sin(a) * r * 1.1, 40, RINK.height - 40),
+        z: this.calm ? 0 : 0.1, color: FELT[(i * 5) % FELT.length]!, wait: this.calm ? 0 : wait, t: this.calm ? 1 : 0, from, brim: i % 3 > 0,
       });
     }
   }
@@ -116,7 +124,12 @@ export class Show {
     this.lights = Math.max(0, this.lights - dt);
     for (const p of this.pops) p.age += dt;
     for (const r of this.rings) r.age += dt;
-    for (const h of this.hats) h.z = Math.max(0, h.z - 130 * dt);
+    for (const h of this.hats) {
+      if ((h.wait -= dt) > 0) continue;
+      h.t = Math.min(1, h.t + dt * 1.25);
+      // Thrown from the seats, in a high arc, with a hop as they land.
+      h.z = h.t < 0.82 ? 120 * (1 - (h.t / 0.82) ** 2) : Math.sin(((h.t - 0.82) / 0.18) * Math.PI) * 5;
+    }
     if (this.pops[0] && this.pops[0].age > 0.85) this.pops.shift();
     if (this.rings[0] && this.rings[0].age > 0.4) this.rings.shift();
     for (const b of this.bursts) {
@@ -151,21 +164,32 @@ export class Show {
   }
 
   /** Everything that lies on the ice or floats over it. */
-  lay(out: Quads, skaters: readonly Skater[]): void {
-    if (this.lights > 0) {
+  lay(out: Quads, skaters: readonly Skater[], film = false): void {
+    if (this.lights > 0 && !film) {
       const alpha = Math.min(1, this.lights * 2) * 0.55;
       for (let i = 0; i < 4; i++) {
         const t = this.clock * (1.1 + i * 0.17) + i * 1.9;
         out.pool(CENTER_X + Math.sin(t) * 150, 470 + Math.sin(t * 0.7 + i) * 190, 62, rgb(this.lit[i % this.lit.length]!).map((v) => 0.45 + (v / 255) * 0.55), alpha);
       }
     }
-    for (const r of this.rings) {
+    if (!film) for (const r of this.rings) {
       const t = clamp(r.age / 0.4, 0, 1);
       out.ring(r.x, r.y, r.to * (1 - (1 - t) ** 3), r.color, 1 - t);
     }
     for (const h of this.hats) {
-      out.disc(h.x, h.y, 4.2, h.color, 1, h.z + 0.5);
-      out.dot(h.x, h.y, h.z + 2.4, 2.5, h.color, 1);
+      if (h.wait > 0) continue;
+      const left = Math.max(0, 1 - h.t / 0.82);
+      const [x, y] = [h.x + h.from * left * 150, h.y - left * 20];
+      // They tumble on the way down.
+      const tip = left > 0 ? Math.sin(h.t * 22 + h.x) * 2.2 : 0;
+      out.disc(x + 2, y + 1, 5, [0.36, 0.5, 0.86], 0.5);
+      // Caps have a peak to one side, and the others a brim all the way round.
+      const dark = h.color.map((v) => v * 0.62);
+      if (h.brim) out.disc(x + 3.6 * h.from + tip, y + 1.6, 4.2, dark, 1, h.z + 0.6);
+      else out.disc(x + tip, y, 6.6, dark, 1, h.z + 0.6);
+      out.disc(x, y, 4.8, h.color, 1, h.z + 1.2);
+      out.dot(x, y, h.z + 3.4, 3.6, h.color, 1);
+      out.dot(x - 0.8, y, h.z + 4.9, 1.6, h.color.map((v) => Math.min(1, v * 1.35)), 1);
     }
     for (const s of skaters) {
       if (s.down <= 0 || s.out > 0) continue;

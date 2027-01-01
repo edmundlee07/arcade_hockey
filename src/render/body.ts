@@ -26,8 +26,8 @@ export const Gait = { Both: 0, Free: 1, Left: 2, Right: 3, Back: 4 } as const;
 /** Close-up fighters: bare-headed and bare-handed. */
 export const Brawl = { Guard: 0, Left: 1, Right: 2, Hurt: 3, Beaten: 4, Win: 5 } as const;
 /** Winners with empty hands: at ease, holding the cup in front, holding it up, or with both arms in the air. */
-export const Glory = { Easy: 0, Hold: 1, Lift: 2, Joy: 3 } as const;
-export const Save = { Ready: 0, Shuffle: 1, Butterfly: 2, Left: 3, Right: 4, Hold: 5, Tall: 6, Beaten: 7, Raise: 8, Slam: 9 } as const;
+export const Glory = { Easy: 0, Hold: 1, Lift: 2, Joy: 3, Shake: 4, Meet: 5 } as const;
+export const Save = { Ready: 0, Shuffle: 1, Butterfly: 2, Left: 3, Right: 4, Hold: 5, Tall: 6, Beaten: 7, Raise: 8, Slam: 9, Drink: 10 } as const;
 
 const smooth = (t: number): number => t * t * (3 - 2 * t);
 /**
@@ -200,18 +200,19 @@ export function drawSkater(s: Mold, pose: number, gait: number = Gait.Both): voi
   top(s, k, true, pose === Pose.Slump ? [0.45, 0, 0.9] : [0, 0, 1]);
 }
 
-/** A champion, without a stick. `t` is how far through a stride, from 0 to 1, or below 0 to stand. */
+/** Somebody without a stick. In the handshake line, `Shake` has an arm half out and `Meet` has it in somebody's hand. `t` is how far through a stride, from 0 to 1, or below 0 to stand. */
 export function drawChampion(s: Mold, way: number, t: number): void {
   const over = t < 0 ? 0 : Math.sin(t * Math.PI * 2);
   const k = skeleton(t < 0 ? { hip: [-0.7, 0, 23], lean: 0.03 } : { hip: [-1.6, -1.4 * over, 20.8], lean: way === Glory.Easy ? 0.52 : 0.22 });
+  const shaking = way === Glory.Shake || way === Glory.Meet;
   legs(s, k, t < 0 ? [{ at: [0.6, -4, 3], turn: -0.25 }, { at: [0, 4, 3], turn: 0.25 }] : [stride(t + 0.5, -1), stride(t, 1)]);
   sweater(s, k);
   for (const [i, side] of [[0, -1], [1, 1]] as const) {
     const swing = t < 0 ? 0 : side * over * 4.6;
-    const hand: P3 = way === Glory.Easy ? add(k.chest, 1.8 + swing, side * 6.4, -11.6)
+    const hand: P3 = shaking ? (side > 0 ? [way === Glory.Meet ? 10.4 : 8.4, 7.2, way === Glory.Meet ? 24.4 : 22.6] : add(k.chest, 1.2, side * 6.4, -11.4)) : way === Glory.Easy ? add(k.chest, 1.8 + swing, side * 6.4, -11.6)
       : way === Glory.Hold ? [8.6, side * 4.6, 25]
         : way === Glory.Lift ? add(k.chest, 2.2 - k.up[0] * 2, side * 4.7, 12.4) : add(k.chest, 1.6, side * 9, 10.2);
-    arm(s, k, i, hand, way === Glory.Easy ? [-1, side * 0.6, 0] : way === Glory.Hold ? [-0.4, side, -0.8] : [0.2, side, -0.1]);
+    arm(s, k, i, hand, shaking ? [-0.8, side, -0.5] : way === Glory.Easy ? [-1, side * 0.6, 0] : way === Glory.Hold ? [-0.4, side, -0.8] : [0.2, side, -0.1]);
   }
   // Chin up, to look at the cup.
   top(s, k, true, way === Glory.Lift || way === Glory.Joy ? [-0.12, 0, 1] : [0, 0, 1]);
@@ -374,8 +375,8 @@ function blocker(s: Mold, hand: P3, elbow: P3, shaft: P3): void {
 const ARM = [7.8, 7.8] as const;
 
 export function drawGoalie(s: Mold, pose: number): void {
-  const [raised, slam] = [pose === Save.Raise, pose === Save.Slam];
-  const [tall, sad] = [pose === Save.Tall || raised, pose === Save.Beaten];
+  const [raised, slam, drink] = [pose === Save.Raise, pose === Save.Slam, pose === Save.Drink];
+  const [tall, sad] = [pose === Save.Tall || raised || drink, pose === Save.Beaten];
   const reach = pose === Save.Left ? -1 : pose === Save.Right ? 1 : 0;
   const kneeling = pose === Save.Butterfly || pose === Save.Hold || sad;
   const down = kneeling ? 5.6 : reach ? 5 : 0;
@@ -419,7 +420,7 @@ export function drawGoalie(s: Mold, pose: number): void {
 
   // Catching glove on one hand, blocker and stick on the other. The hand that
   // holds the stick stays at one height, so the blade is always flat on the ice.
-  const mitt: P3 = pose === Save.Left ? [6.4, -18.6, 19.5] : pose === Save.Hold ? [10.4, -1.5, 13.4] : sad ? [9.6, -8.4, 10.4] : reach ? [9, -9.5, 15.5] : tall ? [7.4, -10.6, 18] : [9, -13, 18.6 - down * 0.4];
+  const mitt: P3 = drink ? [8.6, -8.2, 39.4] : pose === Save.Left ? [6.4, -18.6, 19.5] : pose === Save.Hold ? [10.4, -1.5, 13.4] : sad ? [9.6, -8.4, 10.4] : reach ? [9, -9.5, 15.5] : tall ? [7.4, -10.6, 18] : [9, -13, 18.6 - down * 0.4];
   // Over the shoulder, and then flat out onto the ice.
   const block: P3 = raised ? [3, 11.5, 37] : slam ? [13.5, 6, 11] : pose === Save.Right ? [7, 17.4, 15] : pose === Save.Hold ? [8.5, 8.5, 14] : tall ? [6.6, 10.4, 14] : [9, 11.5, 14];
   const dir = raised ? unit([-0.75, 0.25, 0.7]) : slam ? unit([0.8, -0.3, -0.62]) : unit([0.22, -0.5, -0.95]);
@@ -430,9 +431,14 @@ export function drawGoalie(s: Mold, pose: number): void {
   trapper(s, mitt, catching);
   blocker(s, block, blocking, dir);
   goalieStick(s, along(block, [dir, -9]), block, heel, dir);
+  // Tipped up over the mask, with the last of it on the way down.
+  if (drink) {
+    squirter(s, [7.8, -5.4, 43.4], unit([-0.5, 0.62, -0.5]));
+    s.limb([5, -1.6, 39.6], [4, -0.2, 37.8], 0.4, 0.3, M.White);
+  }
 
   const { head, nape, build: { head: size } } = k;
-  const way: P3 = sad ? [0.5, 0, 0.87] : [0, 0, 1];
+  const way: P3 = sad ? [0.5, 0, 0.87] : drink ? [-0.5, 0, 0.87] : [0, 0, 1];
   if (s.weave) {
     weaveCollar(s.weave, nape, k.up, k.side, k.ahead, M.Trim, 1.3);
     // The chin of the mask hangs over a padded bib.
@@ -443,6 +449,34 @@ export function drawGoalie(s: Mold, pose: number): void {
   s.head = frame(head, way, size);
   s.ball(head, 3.6, M.Helmet);
   s.ball(add(head, 1.5, 0, -1), 3.2, M.Face);
+}
+
+/** A water bottle with a long spout. `to` is where the spout points. */
+function squirter(s: Mold, foot: P3, to: P3): void {
+  s.limb(foot, along(foot, [to, 3.6]), 1.35, 1.35, M.White);
+  s.limb(along(foot, [to, 1.2]), along(foot, [to, 2.2]), 1.48, 1.48, M.Jersey);
+  s.limb(along(foot, [to, 4.1]), along(foot, [to, 4.7]), 1.3, 0.9, M.Trim);
+  s.limb(along(foot, [to, 5.2]), along(foot, [to, 6.6]), 0.42, 0.36, M.Trim);
+}
+
+/** The bottle on top of every net, or on its side on the ice. */
+export function drawBottle(s: Mold, spilt: boolean): void {
+  if (spilt) squirter(s, [-3, 0, 1.5], [1, 0, 0]);
+  else squirter(s, [0, 0, 1.2], [0, 0, 1]);
+}
+
+/** Half a broken stick, lying on the ice for step 0. */
+export function drawHalf(s: Mold, blade: boolean, step: number): void {
+  const a = step * 0.9;
+  const way: P3 = [Math.cos(a), 0, Math.sin(a)];
+  const butt: P3 = along([0, 0, step ? 0 : 1], [way, blade ? -SHAFT + 5 : -7]);
+  const stick = stickAt(butt, way, [0, 1, 0]);
+  const cut = blade ? 0.56 : 0.5;
+  if (!blade) s.limb(stick.butt, mix(stick.butt, stick.heel, cut), 0.72, 0.72, M.Wood);
+  else {
+    s.limb(mix(stick.butt, stick.heel, cut), stick.heel, 0.72, 0.72, M.Wood);
+    s.limb(stick.heel, stick.toe, 0.95, 0.95, M.Tape);
+  }
 }
 
 /** One straight line from butt to heel, with a wide paddle below the hand and a tall blade. */
@@ -461,12 +495,14 @@ function goalieStick(s: Mold, butt: P3, hand: P3, heel: P3, dir: P3): void {
 /** How far apart players sit on the bench. */
 export const SEAT = 16;
 /** Seven players waiting for a shift, facing forward along the bench. */
-export function drawBench(s: Mold): void {
+/** Sitting with sticks upright, or leaning out to bang them on the boards, every other one at a time. */
+export function drawBench(s: Mold, beat = 0): void {
   for (let i = 0; i < 7; i++) {
     if (s.weave) Object.assign(s.weave, { seat: i % 3, coarse: s.weave.coarse * 0.7 });
     const r = (i - 3) * SEAT;
     const lean = [0, 1.5, 0.5, 2, 0, 1, 2][i]!;
-    const k = skeleton({ hip: [0, r, 10.6], lean: lean * 0.1 });
+    const up = beat > 0 && i % 2 === beat - 1;
+    const k = skeleton({ hip: [0, r, 10.6], lean: beat ? 0.34 : lean * 0.1 });
     sweater(s, k);
     for (const side of [-1, 1]) {
       const [socket, knee]: P3[] = [[0.6, r + side * 2.4, 9], [9, r + side * 3, 8.4]];
@@ -475,11 +511,12 @@ export function drawBench(s: Mold): void {
       else s.limb([8.4, r + side * 3, 7], [8.4, r + side * 3, 4], 2.4, 2, M.Jersey, ...stripes(0.2, 0.8));
       // The boards hide their skates.
       if (!s.weave) boot(s, [9.6, r + side * 3, 3], [1, 0, 0], [0, 0, 1]);
-      arm(s, k, side < 0 ? 0 : 1, [8.8, r + side * 2.2, 13], [-0.4, side, -0.4]);
+      arm(s, k, side < 0 ? 0 : 1, beat ? [8.8 + side * 2, r + side * 0.9, up ? 20 : 18.4] : [8.8, r + side * 2.2, 13], [-0.4, side, -0.4]);
     }
     top(s, k, true);
     // Everybody holds a stick upright between their knees, blade at the top.
-    drawStick(s, stickAt([10.4, r - 0.4, 1], [-0.02, 0.05, 1], [1, 0, 0]));
+    if (beat) drawStick(s, stickAt([4.6, r, up ? 17.4 : 17.2], up ? [0.74, 0, 0.67] : [0.95, 0, 0.3], [0, 0, -1]));
+    else drawStick(s, stickAt([10.4, r - 0.4, 1], [-0.02, 0.05, 1], [1, 0, 0]));
   }
   // Close enough for all of them.
   const middle = skeleton({ hip: [0, 0, 10.6], lean: 0.1 });
@@ -551,7 +588,7 @@ export function drawStaff(s: Mold, seated: boolean): void {
 }
 
 /** Somebody wrapped up warm: a long coat, a scarf and a woolly hat with a bobble. */
-export function drawFolk(s: Mold, way: 'stand' | 'sit' | 'cheer'): void {
+export function drawFolk(s: Mold, way: 'stand' | 'sit' | 'cheer' | 'bang'): void {
   const sit = way === 'sit';
   const z = sit ? -9 : 0;
   const w = s.weave;
@@ -568,10 +605,10 @@ export function drawFolk(s: Mold, way: 'stand' | 'sit' | 'cheer'): void {
       s.limb(knee, foot, 2.4, 2, M.Pants);
       s.limb(add(foot, -0.8, 0, -0.2), add(foot, 2.6, 0, -0.6), 1.9, 1.6, M.Skate);
     }
-    // Hands in pockets, round a hot mug, or in the air.
+    // Hands in pockets, round a hot mug, in the air, or on the glass.
     const shoulder: P3 = [0, side * 4.6, 27 + z];
-    const elbow: P3 = way === 'cheer' ? [1.6, side * 8, 31] : sit ? [2.6, side * 6, 21 + z] : [-0.6, side * 7, 21.4];
-    const hand: P3 = way === 'cheer' ? [2.4, side * 7, 38.6] : sit ? [7, side * 1.6, 22.6 + z] : [2.4, side * 5.4, 17.4];
+    const elbow: P3 = way === 'bang' ? [4.4, side * 7.2, 27] : way === 'cheer' ? [1.6, side * 8, 31] : sit ? [2.6, side * 6, 21 + z] : [-0.6, side * 7, 21.4];
+    const hand: P3 = way === 'bang' ? [8.6, side * 4.6, 33] : way === 'cheer' ? [2.4, side * 7, 38.6] : sit ? [7, side * 1.6, 22.6 + z] : [2.4, side * 5.4, 17.4];
     if (w) weaveSleeve(w, [0.3, side * 2, 28 + z], shoulder, elbow, mix(elbow, hand, 0.85), 1.02, side > 0, M.Jersey, Gear.quilt);
     else {
       s.limb(shoulder, elbow, 2.7, 2.4, M.Jersey);

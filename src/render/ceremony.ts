@@ -1,5 +1,6 @@
 import type { Kit } from '../data/teams';
 import { CENTER_X, CENTER_Y, clamp } from '../sim/rink';
+import type { Star } from '../sim/stars';
 import type { Side } from '../sim/types';
 import type { Camera } from './camera';
 import { paperFor } from './effects';
@@ -9,19 +10,32 @@ import { handOf, Mood } from './outfit';
 import type { Show } from './show';
 import type { Stage } from './stage';
 
-/** The scenes before and after a Cup Final, in the order they are played. */
-export type SceneKind = 'cup' | 'home' | 'away' | 'mob' | 'lift' | 'lap' | 'banner';
-export const OPENING: readonly SceneKind[] = ['cup', 'home', 'away'];
-export const HONOURS: readonly SceneKind[] = ['mob', 'lift', 'lap', 'banner'];
+/** The scenes before and after a match. */
+export type SceneKind = 'cup' | 'home' | 'away' | 'mob' | 'shake' | 'lift' | 'lap' | 'banner' | 'stars';
+/** Before any match with an organ and a crowd: both teams under the spotlights, visitors first. */
+export const LINEUPS: readonly SceneKind[] = ['away', 'home'];
+/** And after it. */
+export const STARS: readonly SceneKind[] = ['stars'];
+/** A Cup Final has more, in this order. */
+export const OPENING: readonly SceneKind[] = ['cup', ...LINEUPS];
+export const HONOURS: readonly SceneKind[] = ['mob', 'shake', 'lift', 'lap', 'banner'];
 /** The computer's team only gets a short one. */
-export const THEIRS: readonly SceneKind[] = ['lift'];
-export const LASTS: Record<SceneKind, number> = { cup: 3.4, home: 2.3, away: 2.3, mob: 3.6, lift: 5.4, lap: 5.6, banner: 6.5 };
+export const THEIRS: readonly SceneKind[] = ['shake', 'lift'];
+export const LASTS: Record<SceneKind, number> = { cup: 3.4, home: 2.9, away: 2.6, mob: 3.6, shake: 3.5, lift: 5.4, lap: 4.8, banner: 5.6, stars: 6 };
+/** When each spotlight comes on, in seconds. */
+export const LIT: Partial<Record<SceneKind, readonly number[]>> = { home: [0.3, 0.62, 0.94, 1.26], away: [0.3, 0.62, 0.94, 1.26], stars: [0.45, 1.5, 2.55] };
+/** Where everybody in a starting line-up stands across the ice, the goalie last. */
+export const ROW = [-43.5, -14.5, 14.5, 48] as const;
+/** And the three stars: the third, the second and the first. */
+export const STEPS = [[-33, -6], [33, -6], [0, 6]] as const;
 
 export interface Scene {
   readonly kind: SceneKind;
   /** Whose cup it is, and whether the person playing has won it. */
   readonly winner: Side;
   readonly mine: boolean;
+  /** The three best players, best first. */
+  readonly stars?: readonly Star[];
   age: number;
 }
 
@@ -57,8 +71,8 @@ export class Ceremony {
     this.cup(x + Math.cos(angle) * 2.6, y + Math.sin(angle) * 2.6, HIGH + (stride < 0 ? 0 : -1), angle);
   }
 
-  skater(kits: readonly [Kit, Kit], side: Side, who: number, way: number, x: number, y: number, angle: number, stride = -1, z = 0): void {
-    this.stage.add(this.stage.figures.champion(way, stride), side, who, x, y, z, angle, { size: BODY, mood: way === Glory.Easy ? Mood.Calm : Mood.Shout, hand: handOf(kits[side], who) });
+  skater(kits: readonly [Kit, Kit], side: Side, who: number, way: number, x: number, y: number, angle: number, stride = -1, z = 0, mood: number = way === Glory.Easy ? Mood.Calm : Mood.Shout): void {
+    this.stage.add(this.stage.figures.champion(way, stride), side, who, x, y, z, angle, { size: BODY, mood, hand: handOf(kits[side], who) });
   }
 
   act(scene: Scene, dt: number, kits: readonly [Kit, Kit], calm: boolean): void {
@@ -76,17 +90,56 @@ export class Ceremony {
       for (const dir of [-1, 1]) stage.add(figures.standing, 2, dir > 0 ? 1 : 2, CENTER_X + dir * 36, CENTER_Y - 12, 0, FRONT - dir * 0.3);
     };
 
+    /** One spotlight, from `since`. They flicker as they warm up. */
+    const light = (i: number, x: number, y: number, size: number, since = 0) => {
+      const t = calm ? 1 : age - since;
+      stage.spots.set([x, y, size, t <= 0 ? 0 : t < 0.05 ? 0.7 : t < 0.1 ? 0.25 : Math.min(1, t * 4)], i * 4);
+    };
+
     if (kind === 'cup') {
+      stage.dark = 0.85;
+      light(0, CENTER_X, CENTER_Y, 27);
       table();
       this.cup(CENTER_X, CENTER_Y, TABLE);
       this.glint(age, calm);
     } else if (kind === 'home' || kind === 'away') {
       const side = kind === 'home' ? 0 : 1;
-      for (let i = 0; i < 3; i++) {
-        stage.add(figures.skater(Pose.Rest), side, i, CENTER_X + (i - 1.5) * 29, CENTER_Y + (i % 2) * 3, 0, FRONT, { size: BODY, mood: Mood.Grit, hand: handOf(kits[side], i) });
-      }
-      stage.add(figures.goalie(Save.Tall), side, 3, CENTER_X + 48, CENTER_Y, 0, FRONT, { size: BODY });
-    } else if (kind === 'mob') {
+      stage.dark = 1;
+      ROW.forEach((dx, i) => {
+        const [x, y] = [CENTER_X + dx, CENTER_Y + (i % 2) * 3];
+        light(i, x, y, i < 3 ? 18 : 21, LIT[kind]![i]);
+        if (i < 3) stage.add(figures.skater(Pose.Rest), side, i, x, y, 0, FRONT, { size: BODY, mood: Mood.Grit, hand: handOf(kits[side], i) });
+        else stage.add(figures.goalie(Save.Tall), side, 3, x, y, 0, FRONT, { size: BODY });
+      });
+    } else if (kind === 'stars') {
+      stage.dark = 1;
+      STEPS.forEach(([dx, dy], i) => {
+        const star = scene.stars?.[2 - i];
+        if (!star) return;
+        const since = LIT.stars![i]!;
+        const [x, y] = [CENTER_X + dx, CENTER_Y + dy];
+        light(i, x, y, 21, since);
+        // They look up when it is their turn, and wave to everybody.
+        const on = calm || age > since + 0.25;
+        const angle = FRONT - dx * 0.006;
+        if (star.who === 3) stage.add(figures.goalie(on ? Save.Raise : Save.Tall), star.side, 3, x, y, 0, angle, { size: BODY });
+        else stage.add(figures.skater(on ? Pose.Cheer : Pose.Rest), star.side, star.who, x, y, 0, angle, { size: BODY, mood: on ? Mood.Shout : Mood.Calm, hand: handOf(kits[star.side], star.who) });
+      });
+      if (age > LIT.stars![2]!) rain(CENTER_X, CENTER_Y, 26);
+    } else if (kind === 'shake') {
+      // Both lines glide past each other, and everybody takes everybody's hand.
+      const [gap, speed, apart] = [31, 17, 7.3 * BODY];
+      const line = (i: number, way: number) => way * ((age - 1.2) * speed - i * gap + 8);
+      for (const side of [0, 1] as const) {
+        const way = side === winner ? 1 : -1;
+        for (let i = 0; i < 4; i++) {
+          const x = line(i, way);
+          const near = Math.min(...[0, 1, 2, 3].map((j) => Math.abs(line(j, -way) - x)));
+          const [px, py, angle] = [CENTER_X + x, CENTER_Y - way * apart, way > 0 ? 0 : Math.PI];
+          if (i < 3) this.skater(kits, side, i, near < 9 ? Glory.Meet : Glory.Shake, px, py, angle, -1, 0, Mood.Calm);
+          else stage.add(figures.goalie(Save.Tall), side, 3, px, py, 0, angle, { size: BODY });
+        }
+      }    } else if (kind === 'mob') {
       // Everybody piles in, and everything they were holding goes up in the air.
       for (let i = 0; i < 3; i++) {
         const a = FRONT + (i - 1) * 2.1;
@@ -161,10 +214,12 @@ export class Ceremony {
       return cam.closeup({ x: CENTER_X, y: CENTER_Y, z: 25 + tall * 0.14, tall, pitch: 0.12, yaw: -0.55 + age * 0.2 });
     }
     if (kind === 'home' || kind === 'away') {
-      const tall = fit(39, 44);
+      const tall = fit(43, 59);
       const way = kind === 'home' ? 1 : -1;
-      return cam.closeup({ x: CENTER_X + way * (12 - age * 9), y: CENTER_Y, z: 21 - tall * 0.1, tall, pitch: 0.1, yaw: way * (0.32 - age * 0.12) });
+      return cam.closeup({ x: CENTER_X + 2 + way * (5 - age * 3.4), y: CENTER_Y, z: 27 - tall * 0.16, tall, pitch: 0.1, yaw: way * (0.32 - age * 0.12) });
     }
+    if (kind === 'stars') return cam.closeup({ x: CENTER_X, y: CENTER_Y, z: 24, tall: fit(50 - age * 0.8, 50), pitch: 0.12, yaw: -0.14 + age * 0.045 });
+    if (kind === 'shake') return cam.closeup({ x: CENTER_X + age * 2, y: CENTER_Y, z: 26, tall: fit(41, 40), pitch: 0.2, yaw: 0.42 - age * 0.06 });
     if (kind === 'mob') return cam.closeup({ x: CENTER_X, y: CENTER_Y, z: 34, tall: fit(64 - age * 4, 44), pitch: 0.2, yaw: -0.4 + age * 0.16 });
     if (kind === 'lift') {
       const near = ease((age - 1.2) / 1.6);
