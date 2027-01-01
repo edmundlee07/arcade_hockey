@@ -22,6 +22,10 @@ const TILT = Math.PI / 3;
 const LONG_LENS = 0.155;
 /** The same for close-ups: half the height of the picture, one step away. */
 export const LENS = 0.36;
+/** How far up the rink a close-up can be seen from. The far boards are at 0. */
+const BEHIND = -190;
+/** In the backyard the house is in the way sooner. */
+const PORCH = -100;
 
 type V = [number, number, number];
 
@@ -33,6 +37,8 @@ export class Camera {
   readonly ahead: V = [0, -1, 0];
   /** True for the playing view, false for a close-up. */
   playing = true;
+  /** Whether there is a house behind the far end. */
+  house = false;
   /** How far to jump in on the play, as a share of the picture. */
   zoom = 0;
   /** Size of the picture in dots. */
@@ -116,16 +122,19 @@ export class Camera {
 
   /** A close-up of the play itself, from further back when everybody is bigger. */
   near(s: Shot, dx = 0, dz = 0): void {
-    this.closeup({ ...s, z: s.z * bulk, tall: s.tall * bulk }, dx, dz);
+    const tall = s.tall * bulk;
+    // Past the far end there are banners and an upper deck to back into, so it stops short of those, and sees wider to make up for it.
+    const back = Math.cos(s.pitch) * -Math.cos(s.yaw) * tall;
+    this.closeup({ ...s, z: s.z * bulk, tall }, dx, dz, Math.max(LENS, back / (s.y - (this.house ? PORCH : BEHIND))));
   }
 
-  closeup(s: Shot, dx = 0, dz = 0): void {
+  closeup(s: Shot, dx = 0, dz = 0, lens = LENS): void {
     this.playing = false;
     this.ready = false;
-    this.spreadY = LENS;
-    this.spreadX = (LENS * this.width) / this.height;
+    this.spreadY = lens;
+    this.spreadX = (lens * this.width) / this.height;
     this.grid[0] = this.grid[1] = 0;
-    this.aim(s.pitch, s.yaw, s.x + dx, s.y, s.z + dz, s.tall / LENS);
+    this.aim(s.pitch, s.yaw, s.x + dx, s.y, s.z + dz, s.tall / lens);
   }
 
   private aim(pitch: number, yaw: number, x: number, y: number, z: number, d: number): void {

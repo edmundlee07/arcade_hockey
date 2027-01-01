@@ -8,7 +8,7 @@ describe('what a screen reader says', () => {
     speech = await import('../src/speech');
   });
   const on = (screen: Overlay['screen'], items: string[], more: Partial<Overlay> = {}): Overlay =>
-    ({ screen, menu: { items, index: 0 }, picks: ['owls', 'beavers'], wears: ['home', 'alternate'], retro: [], soloSet: 0, touch: false, ...more }) as unknown as Overlay;
+    ({ screen, menu: { items, index: 0, main: -1, aimed: false }, picks: ['owls', 'beavers'], wears: ['home', 'alternate'], retro: [], soloSet: 0, touch: false, ...more }) as unknown as Overlay;
 
   it('reads lines as words, not letters', () => {
     expect(speech.lineOf(on('title', ['QUICK MATCH']), 0)).toBe('Quick Match');
@@ -17,8 +17,9 @@ describe('what a screen reader says', () => {
   });
 
   it('calls keys by their names, not by what is printed on them', () => {
-    const o = on('keys', Array<string>(12).fill(''));
-    const said = Array.from({ length: 12 }, (_, i) => speech.lineOf(o, i).split(': ')[1]);
+    const o = on('keys', Array<string>(13).fill(''));
+    expect(speech.lineOf(o, 12)).toBe('Mute: M');
+    const said = Array.from({ length: 13 }, (_, i) => speech.lineOf(o, i).split(': ')[1]);
     expect(said).toContain('Up Arrow');
     expect(said).toContain('Down Arrow');
     expect(said).toContain('Space');
@@ -33,8 +34,8 @@ describe('what a screen reader says', () => {
     // What they really wear, and not what was asked for.
     expect(speech.lineOf(jerseys, 1)).toContain('home, Skyline Blue');
     expect(speech.lineOf(jerseys, 7)).toContain('win the cup final');
-    const keys = on('keys', [...Array<string>(12).fill(''), 'USUAL KEYS', 'BACK']);
-    for (let i = 0; i < 14; i++) expect(speech.lineOf(keys, i), `key ${i}`).not.toMatch(/undefined|^$/);
+    const keys = on('keys', [...Array<string>(13).fill(''), 'BACK', 'RESET TO DEFAULT']);
+    for (let i = 0; i < 15; i++) expect(speech.lineOf(keys, i), `key ${i}`).not.toMatch(/undefined|^$/);
   });
 
   it('says the score, and how to play', () => {

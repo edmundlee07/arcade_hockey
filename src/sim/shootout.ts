@@ -14,9 +14,11 @@ export interface Duel {
   /** How each side's shots have gone so far. */
   shots: [boolean[], boolean[]];
   /** How the last one ended. */
-  how: 'goal' | 'save' | 'miss' | 'late' | '';
+  how: 'goal' | 'save' | 'miss' | 'late' | 'back' | '';
   /** Whether the shot has been taken, and how long ago. */
   loose: number;
+  /** The nearest to the net that the shooter has been. */
+  near: number;
   /** What a computer shooter has in mind: how far out to let go, which way to go first, and whether to fake. */
   plan: { from: number; way: -1 | 1; fake: boolean };
   /** Seconds since a person last steered their goalie, and until they can dive again. */
@@ -36,7 +38,7 @@ const other = (s: Side): Side => (s === 0 ? 1 : 0);
 /** Turns a new match into a shootout. Side 0 shoots first. */
 export function startDuel(m: Match): Match {
   m.duel = {
-    side: 1, shooter: 0, shots: [[], []], how: '', loose: 0, plan: { from: 80, way: 1, fake: false }, idle: 9, rest: 0, quick: [1, 1], usual: [1, 1], held: true, award: null,
+    side: 1, shooter: 0, shots: [[], []], how: '', loose: 0, near: Infinity, plan: { from: 80, way: 1, fake: false }, idle: 9, rest: 0, quick: [1, 1], usual: [1, 1], held: true, award: null,
   };
   m.world.arcade = false;
   ready(m);
@@ -48,7 +50,7 @@ export function startDuel(m: Match): Match {
 export function penaltyShot(m: Match, shooter: number): void {
   const w = m.world;
   m.duel = {
-    side: w.skaters[shooter]!.side, shooter, shots: [[], []], how: '', loose: 0, plan: { from: 80, way: 1, fake: false }, idle: 9, rest: 0, quick: [1, 1], usual: [1, 1], held: true,
+    side: w.skaters[shooter]!.side, shooter, shots: [[], []], how: '', loose: 0, near: Infinity, plan: { from: 80, way: 1, fake: false }, idle: 9, rest: 0, quick: [1, 1], usual: [1, 1], held: true,
     award: { clock: m.clock, arcade: w.arcade },
   };
   w.arcade = false;
@@ -105,6 +107,7 @@ function place(m: Match, wait: number): void {
   const w = m.world;
   const d = m.duel!;
   d.loose = d.rest = 0;
+  d.near = Infinity;
   d.idle = 9;
   d.held = true;
   for (const s of w.skaters) s.out = 0;
@@ -226,14 +229,19 @@ function verdict(m: Match): void {
   if (p.owner < 0) d.loose += STEP;
   const saved = p.heldBy >= 0 || w.events.some((e) => e.type === 'save');
   const gone = p.owner < 0 && d.loose > 0.05 && (p.vy * out > 0 || Math.hypot(p.vx, p.vy) < 45);
-  if (!saved && !gone && depth > -3 && m.clock > 0) return;
-  d.shots[d.side].push(false);
-  d.how = saved ? 'save' : m.clock <= 0 ? 'late' : 'miss';
+  // The shooter has to keep coming. A wobble while stopping or faking is fine.
   const s = w.skaters[d.shooter]!;
+  const from = (s.y - goalLineY(net)) * out;
+  d.near = Math.min(d.near, from);
+  const back = p.owner === d.shooter && from > d.near + DUEL.slack;
+  if (!saved && !gone && !back && depth > -3 && m.clock > 0) return;
+  d.shots[d.side].push(false);
+  d.how = saved ? 'save' : m.clock <= 0 ? 'late' : back ? 'back' : 'miss';
   s.charge = -1;
   if (p.owner >= 0) {
     p.owner = -1;
     if (m.clock <= 0) emit(w, 'horn', CENTER_X, CENTER_Y, 0.4);
+    else if (back) emit(w, 'hold', s.x, s.y, 0.5);
   }
   p.passTo = -1;
   w.phase = 'dead';

@@ -2,7 +2,6 @@ import { GOALS, LOSE, REST, RIFFS, THEME, WIN } from './audio/music';
 import { Sound } from './audio/sound';
 import type { SoundMode } from './audio/sound';
 import { HORNS, lengthOf } from './audio/horns';
-import { Sticks } from './audio/sticks';
 import { seasonOf } from './data/cup';
 import { PLACE_IDS, PLACES } from './data/places';
 import type { Place } from './data/places';
@@ -10,11 +9,11 @@ import { ALL_WEARS, TEAM_IDS, WEARS, wearsFor } from './data/teams';
 import type { TeamId, Wear } from './data/teams';
 import { enlarge, LOADING, LOADING_AGAIN, ON_PHONES, STEP, TWO_PLAYERS } from './data/tuning';
 import type { Level } from './data/tuning';
-import { ACTIONS, canUse, changeKey, isPassing, Keyboard, keyLabel, PLAYER_KEYS, setKeys } from './input/keyboard';
+import { ACTIONS, canUse, changeKey, FIXED, isPassing, keyAt, Keyboard, keyLabel, MUTE, PLAYER_KEYS, resetKeys } from './input/keyboard';
 import { Gamepads, PADS } from './input/gamepad';
 import type { PadPress } from './input/gamepad';
 import { Touch } from './input/touch';
-import { ACTION_NAMES, KEY_SETS, Renderer } from './render/renderer';
+import { Renderer, squareName } from './render/renderer';
 import type { Overlay, Sweep } from './render/renderer';
 import { HONOURS, LASTS, LIFTED, LINEUPS, LIT, OPENING, STARS, THEIRS } from './render/ceremony';
 import type { SceneKind } from './render/ceremony';
@@ -36,7 +35,8 @@ import { load, save } from './store';
 type Mode = 'demo' | 'one' | 'two' | 'cup' | 'shootout' | 'practice';
 type Side = 0 | 1;
 /** One line of a menu. `step` is set for lines that change with left and right. */
-interface Item { text: string; pick: () => void; step?: (by: -1 | 1) => void }
+/** The main button of a screen is white all the time. */
+interface Item { text: string; main?: true; pick: () => void; step?: (by: -1 | 1) => void }
 
 const LEVEL_NAMES: readonly Level[] = ['easy', 'normal', 'hard'];
 const SOUND_MODES: readonly SoundMode[] = ['on', 'effects', 'off'];
@@ -53,7 +53,6 @@ const known = (id: string | null): TeamId | undefined => TEAM_IDS.find((t) => t 
 const files = import.meta.glob<string>('./audio/recorded/*.mp3', { eager: true, query: '?inline', import: 'default' });
 const sound = new Sound(Object.fromEntries(Object.entries(files).map(([path, address]) => [path.slice(path.lastIndexOf('/') + 1, -4), address])));
 sound.mode = SOUND_MODES.find((m) => m === load('sound')) ?? 'on';
-const sticks = new Sticks();
 
 // Players are hard to follow on a small screen, so there they are bigger. Before anything else is made.
 if (Math.min(screen.width, screen.height) < 500) enlarge(ON_PHONES);
@@ -89,6 +88,9 @@ renderer.goldPuck = prizes.golden;
 /** Tips already acted on, so each is only shown until it has been used. */
 let learned: { puck: boolean; chase: boolean }[] = [];
 let menuIndex = 0;
+/** Whether somebody is on that line: with the mouse over it, a finger on it, or keys or a controller. And whether it is keys. */
+let aimed = false;
+let keyed = false;
 /** What a screen reader was last told, and the two places that it finds things. */
 const spoken = document.querySelector<HTMLElement>('#say')!;
 const buttons = document.querySelector<HTMLElement>('#menu')!;
@@ -109,7 +111,7 @@ let looking = true;
 
 const overlay: Overlay = {
   screen: 'start', menu: null, touch: matchMedia('(pointer: coarse)').matches, hints: [null, null], soloSet: 0,
-  loaded: 0, stats: null, held: new Set(), picks, wears, two: false, asking: null, note: '', shot: null, cup: '', scene: null, place, pad: null, buttons: { b1: false, b2: false }, quiet: false,
+  loaded: 0, stats: null, held: new Set(), picks, wears, two: false, asking: null, clash: null, note: '', shot: null, cup: '', scene: null, place, pad: null, buttons: { b1: false, b2: false }, quiet: false,
   retro: prizes.retro, prize: null, goldWon: prizes.gold,
 };
 renderer.setTouch(overlay.touch);
@@ -178,7 +180,7 @@ function getOn(from: Reel, ease: number): void {
   const now = performance.now();
   if (now < rested) return;
   renderer.busy = true;
-  if (renderer.hurried || !(turns = !turns) || from.scout(SPARE)) renderer.prepare(performance.now() + SPARE, menuItems('title').length, overlay.screen === 'start' ? from.coming : [{ teams: picks, wears }, ...from.coming]);
+  if (renderer.hurried || !(turns = !turns) || from.scout(SPARE)) renderer.prepare(performance.now() + SPARE, menuItems('title').length - 1, overlay.screen === 'start' ? from.coming : [{ teams: picks, wears }, ...from.coming]);
   const done = performance.now();
   rested = done + (done - now) * ease;
 }
@@ -194,14 +196,14 @@ function menuItems(screen = overlay.screen): Item[] {
   const main: Item = { text: 'MAIN MENU', pick: () => start('demo') };
   switch (screen) {
     case 'title': return [
-      { text: 'CUP FINAL', pick: () => openTeams('cup') },
+      { text: 'CUP FINAL', main: true, pick: () => openTeams('cup') },
       { text: 'QUICK MATCH', pick: () => openPlaces('one') },
       { text: 'SHOOTOUT', pick: () => openPlaces('shootout') },
       ...(overlay.touch || !TWO_PLAYERS ? [] : [{ text: '2 PLAYERS', pick: () => openPlaces('two') }]),
       { text: 'PRACTICE', pick: () => start('practice') },
       ...changing,
+      // Drawn as an icon in the corner, and always the last.
       audio,
-      ...(prizes.gold ? [{ text: `PUCK: ${prizes.golden ? 'GOLD' : 'BLACK'}`, pick: () => usePuck(!prizes.golden) }] : []),
     ];
     case 'places': return [
       ...PLACE_IDS.map((id) => ({ text: PLACES[id].name, pick: () => {
@@ -216,7 +218,7 @@ function menuItems(screen = overlay.screen): Item[] {
         { text: '', pick: begin, step: (by) => changeTeam(0, by) },
         { text: '', pick: begin, step: (by) => changeTeam(1, by) },
         ...(overlay.two ? [] : [{ text: `LEVEL  < ${level.toUpperCase()} >`, pick: begin, step: changeLevel }]),
-        { text: 'PICK JERSEYS', pick: begin },
+        { text: 'PICK JERSEYS', main: true, pick: begin },
         { text: 'BACK', pick: leaveTeams },
       ];
     }
@@ -225,9 +227,9 @@ function menuItems(screen = overlay.screen): Item[] {
       return [
         { text: '', pick: begin, step: (by) => changeWear(0, by) },
         { text: '', pick: begin, step: (by) => changeWear(1, by) },
-        { text: 'FACE OFF!', pick: begin },
+        { text: 'FACE OFF!', main: true, pick: begin },
         { text: 'BACK', pick: backToTeams },
-        // Every jersey can be clicked too. Keys never land on these.
+        // Every jersey can be clicked too. Keys never land on these, but they do on the puck after them, once there are two to choose from.
         ...([0, 1] as const).flatMap((side) => (side ? WEARS : ALL_WEARS).map((wear) => ({ text: '', step: (by: -1 | 1) => changeWear(side, by), pick: () => {
           overlay.note = '';
           if (side === 0 && !closet(picks[0]).includes(wear)) overlay.note = 'LOCKED';
@@ -236,17 +238,18 @@ function menuItems(screen = overlay.screen): Item[] {
           // On a phone, the start button stays lit.
           menuIndex = side && !overlay.touch ? 1 : 2;
         } }))),
+        ...(prizes.gold ? [{ text: `PUCK  < ${prizes.golden ? 'GOLD' : 'BLACK'} >`, pick: swapPuck, step: swapPuck }] : []),
       ];
     }
     case 'paused': return [
-      { text: 'KEEP PLAYING', pick: () => go('play') },
+      { text: 'KEEP PLAYING', main: true, pick: () => go('play') },
       { text: 'START AGAIN', pick: () => start(mode, false, true) },
       ...changing,
       audio,
       main,
     ];
     case 'prize': return [
-      { text: overlay.prize?.kind === 'gold' ? 'PLAY WITH IT' : 'WEAR IT NEXT', pick: () => {
+      { text: overlay.prize?.kind === 'gold' ? 'PLAY WITH IT' : 'WEAR IT NEXT', main: true, pick: () => {
         if (overlay.prize?.kind === 'gold') usePuck(true);
         else wearMine('retro');
         showPrizes();
@@ -254,7 +257,7 @@ function menuItems(screen = overlay.screen): Item[] {
       { text: 'LATER', pick: showPrizes },
     ];
     case 'over': return [
-      { text: 'REMATCH', pick: () => start(mode) },
+      { text: 'REMATCH', main: true, pick: () => start(mode) },
       { text: 'CHANGE TEAMS', pick: () => {
         const same = mode;
         start('demo');
@@ -262,13 +265,13 @@ function menuItems(screen = overlay.screen): Item[] {
       } },
       main,
     ];
-    // Two columns: every action for both players, then a last row of buttons.
+    // Two columns: every action for both players, then the mute key, then a last row of buttons.
     case 'keys': return [
-      ...ACTIONS.flatMap(() => [0, 1]).map((_, i) => ({ text: '', pick: () => askForKey(i) })),
+      ...Array.from({ length: MUTE + 1 }, (_, i) => ({ text: '', pick: () => askForKey(i) })),
       { text: 'BACK', pick: closeKeys },
-      { text: 'USUAL KEYS', pick: () => {
-        setKeys(null);
-        askForKey(null, 'THE USUAL KEYS ARE BACK');
+      { text: 'RESET TO DEFAULT', pick: () => {
+        resetKeys();
+        askForKey(null, 'EVERY KEY IS BACK TO DEFAULT');
       } },
     ];
     default: return [];
@@ -278,7 +281,10 @@ function menuItems(screen = overlay.screen): Item[] {
 function showMenu(): void {
   items = menuItems();
   menuIndex = Math.min(menuIndex, Math.max(0, items.length - 1));
-  overlay.menu = items.length ? { items: items.map((i) => i.text), index: menuIndex } : null;
+  const main = items.findIndex((i) => i.main);
+  // With no mouse over it and no keys in use, another button goes back to rest.
+  if (!aimed && main >= 0 && items[menuIndex]!.text) menuIndex = main;
+  overlay.menu = items.length ? { items: items.map((i) => i.text), index: menuIndex, main, aimed } : null;
   // Some screens are set up in two goes, which should be read out as one.
   if (telling) return;
   telling = true;
@@ -327,6 +333,7 @@ function pickButton(i: number): void {
   looking = true;
   const { screen } = overlay;
   // What is read out next is about the line that was pressed.
+  aimed = keyed = true;
   if (i < items.length) menuIndex = i;
   if (screen === 'start') enter();
   else if (screen === 'loading') skipLoading();
@@ -343,6 +350,7 @@ function go(screen: Overlay['screen'], index = 0): void {
   overlay.screen = screen;
   overlay.note = '';
   menuIndex = index;
+  aimed = keyed;
   arrived = performance.now();
   touch.clear();
   pads.endStep();
@@ -409,6 +417,8 @@ function wearMine(wear: Wear): void {
   save('wear', wear);
 }
 
+const swapPuck = (): void => usePuck(!prizes.golden);
+
 function usePuck(golden: boolean): void {
   prizes = { ...prizes, golden };
   savePrizes(prizes);
@@ -465,6 +475,14 @@ function nextSound(): void {
   save('sound', sound.mode);
 }
 
+/** Turns the sound off, or back to how it was. */
+function mute(): void {
+  const was = load('unmuted') as SoundMode | null;
+  if (sound.mode !== 'off') save('unmuted', sound.mode);
+  sound.setMode(sound.mode !== 'off' ? 'off' : was === 'effects' ? was : 'on');
+  save('sound', sound.mode);
+}
+
 function choose(index: number): void {
   sound.tick(true);
   items[index]?.pick();
@@ -495,9 +513,10 @@ function closeKeys(): void {
   showMenu();
 }
 
-/** Waits for the new key for one square of the controls screen, or for none. */
-function askForKey(square: number | null, note = ''): void {
+/** Waits for the new key for one square of the controls screen, or for none. `clash` is for when the last one was no good: the square that has it, or -1. */
+function askForKey(square: number | null, note = '', clash: number | null = null): void {
   overlay.asking = square;
+  overlay.clash = clash;
   overlay.note = note;
   // So that it is read out as well.
   showMenu();
@@ -507,13 +526,16 @@ function giveKey(code: string): void {
   const square = overlay.asking!;
   if (code === 'Escape') return askForKey(null);
   const name = keyLabel(code).toUpperCase();
-  if (!canUse(code)) return askForKey(square, `${name} CAN'T BE USED. TRY ANOTHER KEY.`);
-  const player = (square % 2) as 0 | 1;
-  const action = ACTIONS[square >> 1]!;
-  const swapped = changeKey(player, action, code);
-  askForKey(null, swapped
-    ? `SWAPPED WITH ${KEY_SETS[swapped[0]]!}: ${ACTION_NAMES[swapped[1]]}`
-    : `${ACTION_NAMES[action]} IS NOW ${name}`);
+  const refuse = (why: string, clash = -1) => {
+    sound.tick();
+    askForKey(square, `${name} ${why}. TRY ANOTHER KEY.`, clash);
+  };
+  const fixed = FIXED[code];
+  if (fixed) return refuse(`IS ALREADY TAKEN BY ${fixed}`);
+  const taken = canUse(code, square) ? changeKey(square, code) : -1;
+  if (taken === -1) return refuse("CAN'T BE USED HERE");
+  if (taken !== null) return refuse(`IS ALREADY TAKEN BY ${squareName(taken)}`, taken);
+  askForKey(null, `${squareName(square)} IS NOW ${name}`);
   sound.tick(true);
 }
 
@@ -686,13 +708,14 @@ function onPad(what: PadPress): void {
 }
 
 function press(code: string): void {
+  aimed = keyed = true;
   sound.start();
   setTouch(false);
   looking = true;
   if (overlay.screen === 'start') return enter();
   if (overlay.asking !== null) return giveKey(code);
-  if (code === 'KeyM') {
-    nextSound();
+  if (code === keyAt(MUTE)) {
+    mute();
     return showMenu();
   }
   if (code === 'KeyI') {
@@ -737,13 +760,19 @@ function press(code: string): void {
     sound.tick();
     showMenu();
   } else if (changing && (move || side)) {
-    menuIndex = move ? (menuIndex + move * 2 + items.length) % items.length : menuIndex ^ 1;
+    // The mute key has a row to itself.
+    const last = MUTE + 1;
+    if (menuIndex === MUTE) menuIndex = move < 0 ? MUTE - 2 : move ? last : MUTE;
+    else if (side) menuIndex = menuIndex < MUTE ? menuIndex ^ 1 : menuIndex === last ? last + 1 : last;
+    else if (menuIndex >= last) menuIndex = move < 0 ? MUTE : menuIndex - last;
+    else menuIndex = menuIndex + move * 2 < 0 ? last + menuIndex : Math.min(MUTE, menuIndex + move * 2);
     sound.tick();
     showMenu();
   } else if (move) {
-    const lines = dressing ? 4 : items.length;
-    do menuIndex = menuIndex < lines ? (menuIndex + move + lines) % lines : 2;
-    while (picking && overlay.two && menuIndex < 2);
+    const puck = items.findIndex((i) => i.text.startsWith('PUCK'));
+    const order = (dressing ? [0, 1, ...(puck < 0 ? [] : [puck]), 2, 3] : items.map((_, i) => i)).filter((i) => !(picking && overlay.two && i < 2));
+    const at = order.indexOf(menuIndex);
+    menuIndex = at < 0 ? 2 : order[(at + move + order.length) % order.length]!;
     sound.tick();
     showMenu();
   } else if (side && picking && overlay.two) nudge(code.startsWith('Arrow') ? 1 : 0, side);
@@ -829,6 +858,7 @@ canvas.addEventListener('pointerup', (e) => {
   touch.up(e.pointerId);
   if (overlay.screen === 'start') return enter();
   const tap = renderer.tapAt(e.clientX, e.clientY);
+  if (e.pointerType === 'touch') letGo();
   // Only counts if the finger went down on the same line.
   if (!tap || pressed !== `${overlay.screen}${tap.item}`) return;
   pressed = '';
@@ -837,18 +867,39 @@ canvas.addEventListener('pointerup', (e) => {
 });
 // Some iPhones only count this one as a go-ahead for sound.
 canvas.addEventListener('touchend', () => sound.start());
-canvas.addEventListener('pointercancel', (e) => touch.up(e.pointerId));
+canvas.addEventListener('pointercancel', (e) => {
+  touch.up(e.pointerId);
+  letGo();
+});
+canvas.addEventListener('pointerleave', letGo);
 // Stops long presses and double taps from selecting or zooming the picture.
 canvas.addEventListener('touchstart', (e) => {
   if (!embedded || overlay.screen !== 'start') e.preventDefault();
 }, { passive: false });
 canvas.addEventListener('contextmenu', (e) => e.preventDefault());
 
+/** Nothing is being pointed at any more. */
+function letGo(): void {
+  if (!aimed || keyed) return;
+  aimed = false;
+  showMenu();
+}
+
 let pressed = '';
 function highlight(e: PointerEvent): void {
   const tap = renderer.tapAt(e.clientX, e.clientY);
   if (e.type === 'pointerdown') pressed = tap ? `${overlay.screen}${tap.item}` : '';
   canvas.style.cursor = tap ? 'pointer' : '';
+  const over = !!tap && !(tap.dir && e.pointerType === 'touch');
+  // A mouse left lying still doesn't take over from the keys.
+  if (keyed && !over && e.pointerType !== 'touch') return;
+  keyed = false;
+  if (!over) return letGo();
+  if (!aimed && tap.item === menuIndex) {
+    aimed = true;
+    return showMenu();
+  }
+  aimed = true;
   // On a phone, changing a team leaves the start button lit.
   if (!tap || tap.item === menuIndex || (tap.dir && e.pointerType === 'touch')) return;
   menuIndex = tap.item;
@@ -942,7 +993,6 @@ function tick(): void {
     return;
   }
   if (world.phase !== before) stoppage(before);
-  if (overlay.screen === 'play') for (const k of sticks.watch(world, STEP)) sound.knock(k);
   if (match) {
     const left = Math.ceil(match.clock);
     if (world.phase === 'play' && !isOvertime(match) && left < Math.ceil(clock) && left > 0 && left <= (match.duel ? 3 : 5)) sound.count(left);

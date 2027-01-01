@@ -111,6 +111,35 @@ describe('shootout', () => {
     expect(m.duel!.how).toBe('late');
   });
 
+  it('is over for anyone who skates backwards with the puck', () => {
+    const m = begin(5);
+    const run = (seconds: number, hands: Input) => {
+      for (let t = 0; t < seconds; t += STEP) stepMatch(m, [hands, input()]);
+    };
+    run(DUEL.opening + 0.9, input(0, -1));
+    expect(m.world.phase).toBe('play');
+    // Slowing down, stopping and going from side to side are all fine.
+    run(0.12, input(0, 1));
+    run(0.5, input());
+    run(0.3, input(1, 0));
+    run(0.3, input(-1, 0));
+    expect(m.duel!.shots[0]).toEqual([]);
+    run(0.7, input(0, 1));
+    expect(m.duel!.shots[0]).toEqual([false]);
+    expect(m.duel!.how).toBe('back');
+    expect(m.world.score[0]).toBe(0);
+  });
+
+  it('never catches anyone who keeps coming', () => {
+    for (let seed = 1; seed <= 40; seed++) {
+      const m = begin(seed, [seed % 2 === 0, false], (['easy', 'normal', 'hard'] as const)[seed % 3]);
+      while (m.world.phase !== 'over') {
+        stepMatch(m, [m.duel!.side === 0 ? attack(m) : defend(m), input()]);
+        expect(m.duel!.how).not.toBe('back');
+      }
+    }
+  });
+
   it('can be played by two computers, for the opening highlights', () => {
     const m = begin(9, [false, false], 'normal');
     playOut(m);

@@ -29,7 +29,7 @@ export function makeSkater(side: Side): Skater {
   return {
     side, x: CENTER_X, y: CENTER_Y, vx: 0, vy: 0, facing: side === 0 ? -Math.PI / 2 : Math.PI / 2,
     burst: 0, burstWait: 0, charge: -1, poke: 0, lock: 0, swing: 0, safe: 0, ready: 0, down: 0, guard: 0, out: 0, speed: 1, eager: false, shot: 1, might: 1, lane: 0, hold: 0,
-    fumble: 0, wild: 0, saw: -1, late: 0, lost: 0, mad: 0, foe: -1, since: 9, prevB1: false, prevB2: false,
+    fumble: 0, wild: 0, saw: -1, late: 0, lost: 0, mad: 0, foe: -1, since: 9, won: 0, prevB1: false, prevB2: false,
   };
 }
 
@@ -152,6 +152,7 @@ function stepSkater(w: World, index: number, input: Input): void {
   s.swing = Math.max(0, s.swing - STEP);
   s.safe = Math.max(0, s.safe - STEP);
   s.ready = Math.max(0, s.ready - STEP);
+  s.won = Math.max(0, s.won - STEP);
   const receiving = puck.passTo === index && puck.owner < 0;
   if (!receiving && !has) s.ready = 0;
 
@@ -167,7 +168,8 @@ function stepSkater(w: World, index: number, input: Input): void {
     s.charge = -1;
     shoot(w, s, input, true);
   } else if (has) {
-    if (press2) s.charge = 0;
+    // A check that lands a moment too late isn't a shot.
+    if (press2 && !(s.eager && s.won > 0)) s.charge = 0;
     else if (s.charge >= 0 && input.b2) s.charge = Math.min(SHOT.chargeTime, s.charge + STEP);
     if (s.charge >= 0 && !input.b2) shoot(w, s, input, false);
     else if (press1) pass(w, index, moving ? Math.atan2(dy, dx) : s.facing);
@@ -743,6 +745,8 @@ function pickup(w: World): void {
     emit(w, 'fumble', p.x, p.y, 0.5, s.side);
     return;
   }
+  const from = w.skaters[w.chain[0] ?? best]!;
+  s.won = from.side !== s.side && from.since < STICK.fresh ? STICK.settle : 0;
   p.owner = best;
   p.passTo = -1;
   p.shot = false;

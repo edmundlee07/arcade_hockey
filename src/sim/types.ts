@@ -44,6 +44,8 @@ export interface Skater {
   out: number;
   /** Seconds since they last had the puck. */
   since: number;
+  /** Seconds left of having only just taken the puck off somebody, when a press was meant for them. */
+  won: number;
   /** Multiplies skating power. */
   speed: number;
   /** True for a person's skater: contact alone can steal the puck. */

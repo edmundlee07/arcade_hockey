@@ -9,7 +9,6 @@ import type { TeamId } from '../data/teams';
 import type { Drum, Note, Tune } from './music';
 import { make, MAKERS, rateOf, SAMPLE_NAMES } from './samples';
 import type { SampleName } from './samples';
-import type { Knock } from './sticks';
 
 export type SoundMode = 'on' | 'effects' | 'off';
 
@@ -436,12 +435,6 @@ export class Sound {
     else this.sample('push', near * (0.1 + power * 0.16), { wet: 0.25, rate: 0.95 + power * 0.08 });
   }
 
-  /** What the sticks are doing. */
-  knock(k: Knock): void {
-    if (!this.ctx || this.muted) return;
-    this.sample(k.kind, this.place(k.x, k.y) * k.power * (k.kind === 'tap' ? 2.6 : 2), { wet: k.kind === 'tap' ? 0.25 : 0.05 });
-  }
-
   /** Leaves a place quietly: `scene` brings its air back when play starts. */
   still(): void {
     if (!this.ctx) return;
@@ -508,11 +501,10 @@ export class Sound {
         }
         break;
       case 'pass':
-        this.sample('tick', 1.1 * near, { rate: 0.9 });
-        this.sample('tap', 0.6 * near, { wet: 0.1 });
+        this.sample('tap', 0.9 * near, { wet: 0.1 });
         break;
       case 'pickup':
-        this.sample('tick', 0.9 * near);
+        // Nothing for this one: a pass and then a catch, over and over, sound like a clock.
         break;
       case 'burst':
         for (const at of [0, 0.16]) this.sample('push', 0.3 * near, { at, wet: 0.25, rate: 1.08 });

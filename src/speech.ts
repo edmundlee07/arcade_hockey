@@ -1,8 +1,8 @@
 import { PLACE_IDS, PLACES } from './data/places';
 import { ALL_WEARS, kitOf, WEARS, wearsFor } from './data/teams';
 import type { TeamId, Wear } from './data/teams';
-import { ACTIONS, keyLabel, PLAYER_KEYS } from './input/keyboard';
-import { ACTION_NAMES, JERSEYS, KEY_SETS } from './render/renderer';
+import { keyAt, keyLabel, MUTE, PLAYER_KEYS } from './input/keyboard';
+import { JERSEYS, KEY_SETS, squareName } from './render/renderer';
 import type { Overlay } from './render/renderer';
 
 /**
@@ -34,7 +34,7 @@ export function lineOf(o: Overlay, index: number): string {
     return `${index ? 'Other team' : 'Your team'}: ${team(id)}. Speed ${speed}, shot ${shot}, hits ${hits}, goalie ${goalie} out of 5`;
   }
   const jersey = (side: number, wear: Wear) => `${wear}, ${plain(JERSEYS[kitOf(o.picks[side]!).name]![ALL_WEARS.indexOf(wear)]!)}`;
-  if (o.screen === 'jerseys' && index !== 2 && index !== 3) {
+  if (o.screen === 'jerseys' && !text) {
     const free = wearsFor(o.picks, o.wears[0]);
     if (index < 2) return `${index ? 'Their jersey' : 'Your jersey'}: ${jersey(index, index && !free.includes(o.wears[1]) ? free[0]! : o.wears[index]!)}`;
     const side = index < 4 + ALL_WEARS.length ? 0 : 1;
@@ -42,9 +42,8 @@ export function lineOf(o: Overlay, index: number): string {
     const locked = side ? !free.includes(wear) : wear === 'retro' && !o.retro.includes(o.picks[0]);
     return `${side ? 'Their' : 'Your'} ${jersey(side, wear)}${locked ? side ? ', too much like yours' : ', win the cup final to unlock' : ''}`;
   }
-  if (o.screen === 'keys' && index < ACTIONS.length * 2) {
-    const action = ACTIONS[index >> 1]!;
-    return `${plain(KEY_SETS[index % 2]!)}, ${plain(ACTION_NAMES[action]).replace(' / ', ' or ')}: ${spokenKey(PLAYER_KEYS[index % 2]![action])}`;
+  if (o.screen === 'keys' && index <= MUTE) {
+    return `${index === MUTE ? '' : `${plain(KEY_SETS[index % 2]!)}, `}${plain(squareName(index)).replace(' / ', ' or ')}: ${spokenKey(keyAt(index))}`;
   }
   if (o.screen === 'places' && index < PLACE_IDS.length) return `${plain(text)}. ${PLACES[PLACE_IDS[index]!].about.map(sentence).join(' ')}`;
   return plain(text.replace(/\s*< (.*) >$/, ': $1'));

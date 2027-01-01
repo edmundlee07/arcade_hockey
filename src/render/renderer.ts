@@ -3,7 +3,7 @@ import { ALL_WEARS, coloursFor, dressed, kitOf, kitsFor, nameOf, numberOf, edgeO
 import type { Kit, TeamId, Wear } from '../data/teams';
 import { BLURBS, EMPTY, FOULS, GOALS, lossLine, NEWS, pick, RESULTS, SOFT, WAITING, WINS } from '../data/words';
 import { bulk, DUEL, FIGHT, FLOOD, GOAL_PAUSE, LOADING, MATCH, NET, PENALTY, RINK, SHOT, SKATER, STEP, TWO_PLAYERS } from '../data/tuning';
-import { ACTIONS, keyLabel as label, PLAYER_KEYS } from '../input/keyboard';
+import { ACTIONS, keyAt, keyLabel as label, MUTE, PLAYER_KEYS } from '../input/keyboard';
 import type { Action } from '../input/keyboard';
 import type { Touch } from '../input/touch';
 import type { Prize } from '../prizes';
@@ -58,6 +58,10 @@ export interface Menu {
   /** Team cards are the first two items on the team screen and have no text. */
   items: readonly string[];
   index: number;
+  /** The main button, which is white all the time, or -1. */
+  main: number;
+  /** Whether somebody is on the line at `index`, and it isn't just where the keys would start. */
+  aimed: boolean;
 }
 
 /** Something on screen that can be clicked or tapped. */
@@ -86,6 +90,8 @@ export interface Overlay {
   loaded: number;
   /** The square of the controls screen that is waiting for a key, and what just happened there. */
   asking: number | null;
+  /** Set if the last key pressed for it was no good: the square that has it already, or -1. */
+  clash: number | null;
   note: string;
   /** Teams whose old sweaters have been earned, and something just won that is being shown off. */
   retro: readonly TeamId[];
@@ -113,6 +119,9 @@ interface Spot { x: number; y: number }
 export const ACTION_NAMES: Record<Action, string> = {
   up: 'SKATE UP', left: 'SKATE LEFT', down: 'SKATE DOWN', right: 'SKATE RIGHT', b2: 'SHOOT / HIT', b1: 'PASS / SWITCH',
 };
+
+/** What a square of the controls screen is for. */
+export const squareName = (square: number): string => (square === MUTE ? 'MUTE' : ACTION_NAMES[ACTIONS[square >> 1]!]);
 
 /** What the two sets of keys are called. */
 export const KEY_SETS = TWO_PLAYERS ? ['PLAYER 1', 'PLAYER 2'] : ['MAIN KEYS', 'SPARE KEYS'];
@@ -274,6 +283,7 @@ export class Renderer {
     this.season = cup;
     this.kits = kits;
     this.place = place;
+    this.cam.house = place === 'backyard';
     this.stage.dress(kits, coloursFor(rink), cup, place);
   }
 
@@ -770,6 +780,9 @@ export class Renderer {
     const over = o.screen === 'over' || o.screen === 'prize' || !!scene;
     this.show.calm = this.calm.matches;
     if (o.screen !== this.screen) [this.screen, this.screenAge] = [o.screen, 0];
+    this.main = o.menu?.main ?? -1;
+    this.resting = !o.menu?.aimed;
+    if (this.resting && o.menu?.index === this.main) this.lit.key = '';
     this.screenAge += real;
     if (!film) {
       if (w.phase !== this.phase) {
@@ -2201,6 +2214,13 @@ export class Renderer {
       const size = clamp(Math.floor((layout.width - 40) / (text.length * 6)), 3, 7);
       const y = view.y + Math.round(view.h * (d.side === 0 ? 0.68 : 0.24));
       this.slammed(text, mid, y, mine ? C.white : C.gold, size, 0.5, this.phaseAge - 0.05);
+      if (d.how === 'back' && this.phaseAge > 0.3) {
+        const why = 'NO SKATING BACKWARDS';
+        const wide = textWidth(why) + 16;
+        const at = Math.round(y + size * 8 + 8);
+        tile(g, Math.round(mid - wide / 2), at, wide, 17);
+        drawText(g, why, mid, at + 5, C.white, { align: 0.5 });
+      }
     }
   }
 
@@ -2497,48 +2517,59 @@ export class Renderer {
     return top + (menu.items.length - first) * (row + 4);
   }
 
-  /** One line of a menu. It turns white from the left when it is picked out, and is then `grow` longer. */
+  /** The main button of the screen, or -1. */
+  private main = -1;
+  /** Whether nobody is on any line, and the main button is only where the keys would start. */
+  private resting = false;
+
+  /**
+   * One line of a menu. It turns white from the left when it is picked out, and is then `grow` longer. The main one
+   * is white to begin with, so it turns red at the edge instead, and its arrows start to run.
+   */
   private line(r: Rect, text: string, item: number, on: boolean, grow = 0): void {
     const { g } = this;
     const slider = /^(.*?)\s*< (.*) >$/.exec(text);
     const state = /^(.*): (.*)$/.exec(text);
     const name = (slider ?? state)?.[1] ?? text;
     const value = (slider ?? state)?.[2] ?? '';
-    const levels = name === 'LEVEL' && r.w >= 270 ? LEVELS : null;
+    const levels = r.w >= 270 ? CHOICES[name] ?? null : null;
     const key = `${this.screen}${item}`;
-    if (on && this.lit.key !== key) this.lit = { key, at: this.menuClock };
-    this.writing(r, name, value, levels, slider !== null, false, r.w - grow);
-    if (on) {
+    const main = item === this.main;
+    const aimed = on && !(main && this.resting);
+    if (aimed && this.lit.key !== key) this.lit = { key, at: this.menuClock };
+    this.writing(r, name, value, levels, slider !== null, main ? 'main' : 'plain', r.w - grow);
+    if (aimed) {
       const open = this.calm.matches ? 1 : 1 - (1 - clamp((this.menuClock - this.lit.at) / 0.13, 0, 1)) ** 3;
       g.save();
       g.beginPath();
       g.rect(r.x - 2, r.y - 2, (r.w + 24) * open, r.h + 8);
       g.clip();
-      this.writing(r, name, value, levels, slider !== null, true, r.w);
+      this.writing(r, name, value, levels, slider !== null, 'aimed', r.w);
       g.restore();
     }
     if (levels) {
       // Straight to the level that was pressed.
-      const { x, each } = this.levelsAt(r, name);
+      const { x, each } = this.levelsAt(r, name, levels.length);
       const now = levels.indexOf(value);
       levels.forEach((_, i) => {
-        if (i !== now) this.taps.push({ x: x + i * each, y: r.y, w: each, h: r.h, item, dir: (i - now + 3) % 3 === 1 ? 1 : -1 });
+        if (i !== now) this.taps.push({ x: x + i * each, y: r.y, w: each, h: r.h, item, dir: (i - now + levels.length) % levels.length === 1 ? 1 : -1 });
       });
       this.taps.push({ ...r, w: x - r.x, item, dir: 1 });
     } else this.tappable(r, item, slider !== null);
   }
 
-  /** Where the three levels go on their line. */
-  private levelsAt(r: Rect, name: string): { x: number; each: number } {
+  /** Where the choices go on a line that shows them all. */
+  private levelsAt(r: Rect, name: string, many: number): { x: number; each: number } {
     const x = r.x + 48 + wideAt(name, 12) + 14;
-    return { x, each: Math.floor(Math.min(90, (r.x + r.w - 12 - x) / 3)) };
+    return { x, each: Math.floor(Math.min(90, (r.x + r.w - 12 - x) / many)) };
   }
 
   /** What is on a line: an icon, what it is called, what it is for, and how it is set. */
-  private writing(r: Rect, name: string, value: string, levels: readonly string[] | null, arrows: boolean, on: boolean, wide: number): void {
+  private writing(r: Rect, name: string, value: string, levels: readonly string[] | null, arrows: boolean, how: 'plain' | 'main' | 'aimed', wide: number): void {
     const { g } = this;
     const { x, y, h } = r;
-    slab(g, x, y, wide, h, on ? B.paper : B.navy, on ? B.red : B.line);
+    const on = how !== 'plain';
+    slab(g, x, y, wide, h, on ? B.paper : B.navy, how === 'aimed' ? B.red : B.line);
     const mid = Math.round(y + h / 2);
     const [ink, extra] = on ? [B.navy, B.red] : [B.white, B.gold];
     const size = h >= 56 ? 2 : 1;
@@ -2551,7 +2582,7 @@ export class Renderer {
     }
     let end = x + wide - 10;
     if (levels) {
-      const { x: from, each } = this.levelsAt(r, name);
+      const { x: from, each } = this.levelsAt(r, name, levels.length);
       levels.forEach((level, i) => {
         const set = level === value;
         const tall = Math.min(24, h - 11);
@@ -2575,7 +2606,8 @@ export class Renderer {
         end -= 14;
       }
     } else if (on && wide > 190) {
-      chevrons(g, end - 20, mid - 3, this.calm.matches ? 0 : this.menuClock - this.lit.at, B.red, B.frost);
+      // The room for them is kept, so that the words don't move when they turn up.
+      if (how === 'aimed') chevrons(g, end - 20, mid - 3, this.calm.matches ? 0 : this.menuClock - this.lit.at, B.red, B.frost);
       end -= 26;
     }
     const about = h >= 32 && !levels ? BLURBS[name] : undefined;
@@ -2665,7 +2697,7 @@ export class Renderer {
     // A save belongs to the other side's goalie.
     const save = shot.kind === 'save';
     const kit = this.kits[save ? (shot.side ? 0 : 1) : shot.side];
-    const foot = this.barTop - (aside ? 28 : flat ? 52 : 60);
+    const foot = this.barTop - (aside ? 35 : flat ? 52 : 60);
     // Slapped on, a bit too big at first.
     const near = this.calm.matches ? 1 : 1 + Math.max(0, 1 - age / 0.13) * 0.9;
     g.save();
@@ -3134,12 +3166,12 @@ export class Renderer {
     g.fillRect(left + 14, foot - 5, wide - 28, 1);
     const [pass, shoot] = o.touch ? ['PASS', 'PUNCH'] : two ? ['PASS', 'SHOOT'] : o.pad ? [PADS[o.pad].b1, PADS[o.pad].b2] : [label(keys.b1), label(keys.b2)];
     const [first, second] = m.duel
-      ? [['RULES', 'THREE SHOTS EACH, THEN SUDDEN DEATH'], ['IN GOAL', 'SLIDE ACROSS THE NET AND DIVE LATE']] as const
+      ? [['RULES', "THREE SHOTS EACH. DON'T SKATE BACKWARDS"], ['IN GOAL', 'SLIDE ACROSS THE NET AND DIVE LATE']] as const
       : [['FACE-OFF', `PRESS ${pass} AS THE PUCK DROPS`], ['FIGHT', `MASH ${shoot} UNTIL ONE OF YOU FALLS`]] as const;
     const spare = PLAYER_KEYS[o.soloSet === 0 ? 1 : 0];
     const arrows = spare.up === 'ArrowUp' ? 'THE ARROWS' : [spare.up, spare.left, spare.down, spare.right].map((c) => label(c, true)).join('');
     const third = [o.touch || o.pad ? 'PAUSE' : two ? 'ALSO' : 'OR USE',
-      o.pad ? PADS[o.pad].pause : o.touch ? 'THE BUTTON IN THE TOP CORNER' : two ? 'P PAUSE   M SOUND' : `${arrows}, ${label(spare.b2)} AND ${label(spare.b1)}      P PAUSES`] as const;
+      o.pad ? PADS[o.pad].pause : o.touch ? 'THE BUTTON IN THE TOP CORNER' : two ? `P PAUSE   ${label(keyAt(MUTE))} MUTE` : `${arrows}, ${label(spare.b2)} AND ${label(spare.b1)}     P PAUSES     ${label(keyAt(MUTE))} MUTES`] as const;
     [first, second, third].forEach(([name, text], i) => {
       g.fillStyle = B.red;
       g.fillRect(left + 16, foot + 3 + i * 13, 3, 5);
@@ -3254,10 +3286,12 @@ export class Renderer {
     const low = height - inset.bottom - 26;
     const left = inset.left + (upright ? 14 : 30);
     const wide = Math.min(width - left - 26, upright ? 352 : 316);
-    const { top, space, across } = this.titleRoom(o.menu?.items.length ?? 0);
+    // The last one is the sound, which is up in the corner instead.
+    const lines = (o.menu?.items.length ?? 1) - 1;
+    const { top, space, across } = this.titleRoom(lines);
     // A phone on its side has room beside the menu instead, on one line, as the players are underneath.
     if (space < 90 && !upright) {
-      const room = width - inset.right - left - wide - 24;
+      const room = width - inset.right - left - wide - 24 - (o.touch ? this.row : 30) - 16;
       const beside = nameline(clamp(Math.floor(room / 16), 12, 22));
       g.drawImage(beside, Math.round(left + wide + 24 + (room - beside.width) / 2), inset.top + 8);
     } else {
@@ -3265,7 +3299,10 @@ export class Renderer {
       const y = inset.top + Math.round((top - inset.top - mark.height) * (upright ? 0.34 : 0.6));
       if (mark.height < space + 10) g.drawImage(mark, upright ? Math.round((width - mark.width) / 2) : left - 6, y);
     }
-    if (o.menu) this.drawMenu(o.menu, top, 0, left, wide);
+    if (o.menu) {
+      this.drawMenu({ ...o.menu, items: o.menu.items.slice(0, lines) }, top, 0, left, wide);
+      this.soundButton(o.menu, lines, o.touch);
+    }
 
     if (!upright && !o.touch) {
       const text = o.pad ? `STICK TO CHOOSE   ${PADS[o.pad].pick} TO PICK` : 'ARROWS TO CHOOSE   ENTER TO PICK';
@@ -3276,6 +3313,27 @@ export class Renderer {
     }
     this.ticker(low, height - low);
   }
+
+  /** Whether there is sound, in the corner. What it is set to is spelled out while somebody is on it, and for a moment after it changes. */
+  private soundButton(menu: Menu, item: number, touch: boolean): void {
+    const { g, layout } = this;
+    const text = menu.items[item]!;
+    const on = menu.aimed && menu.index === item;
+    const size = touch ? this.row : 30;
+    const x = layout.width - layout.inset.right - size - lean(size) - 8;
+    const y = layout.inset.top + 8;
+    if (this.heard.text !== text) this.heard = { text, at: this.heard.text ? this.menuClock : -9 };
+    slab(g, x, y, size, size, on ? B.paper : B.navy, on ? B.red : B.line);
+    const big = size >= 40 ? 2 : 1;
+    const name = text.endsWith('OFF') ? 'mute' : text.endsWith('ON') ? 'sound' : 'hush';
+    icon(g, name, x + Math.round((size + lean(size) * 2 - 13 * big) / 2), y + Math.round((size - 13 * big) / 2), on ? B.navy : B.white, on ? B.red : B.gold, big);
+    this.tappable({ x, y, w: size + lean(size), h: size }, item, false);
+    if (!on && this.menuClock - this.heard.at > 1.6) return;
+    const wide = textWidth(text) + 16;
+    tile(g, x - wide - 8, y + (size >> 1) - 9, wide, 17);
+    drawText(g, text, x - wide, y + (size >> 1) - 4, B.white);
+  }
+  private heard = { text: '', at: -9 };
 
   /** Where the main menu starts when it has `count` lines, and how wide the name can be in what is left above it. */
   private titleRoom(count: number): { top: number; space: number; across: number } {
@@ -3355,7 +3413,9 @@ export class Renderer {
     const last = Math.min(o.menu.items.length, MENU_END[o.screen] ?? 99);
     const { row } = this;
     const leveled = o.menu.items[2]!.startsWith('LEVEL');
-    const stacked = upright && leveled ? 2 : 1;
+    // The level, or which puck to use.
+    const setting = leveled ? 2 : o.menu.items.findIndex((i) => i.startsWith('PUCK'));
+    const stacked = upright && setting >= 0 ? 2 : 1;
     const plateTall = PLATE;
     const { foot, name, floor, top } = this.stand(stacked, need);
 
@@ -3426,7 +3486,7 @@ export class Renderer {
     const press = (i: number, x: number, w: number, at: number) => this.line({ x: Math.round(x), y: at, w: Math.round(w), h: row }, o.menu!.items[i]!, i, o.menu!.index === i);
     const [back, go] = [last - 1, last - 2];
     if (upright) {
-      if (leveled) press(2, from, all, y);
+      if (setting >= 0) press(setting, from, all, y);
       const at = y + (stacked - 1) * (row + 5);
       const [left, right] = this.pair(from, all);
       press(back, ...left, at);
@@ -3438,7 +3498,7 @@ export class Renderer {
       // Whatever else there is goes between them.
       const between = (from + w2 + to - w1) / 2;
       const wide = Math.min(384, all - w1 - w2 - 24);
-      if (leveled) press(2, between - wide / 2, wide, y);
+      if (setting >= 0) press(setting, between - wide / 2, wide, y);
       else if (width > 700 && !o.touch) drawText(g, tip, between, y + row / 2 - 3, B.pale, { align: 0.5 });
     }
   }
@@ -3535,7 +3595,7 @@ export class Renderer {
 
   /** How finely the two of them are drawn on one of their screens. */
   private fineOn(screen: 'teams' | 'jerseys', o: Overlay): number {
-    const { floor, top } = this.stand(screen === 'teams' && this.layout.upright && !o.two ? 2 : 1, this.needed(screen));
+    const { floor, top } = this.stand(this.layout.upright && (screen === 'teams' ? !o.two : o.goldWon) ? 2 : 1, this.needed(screen));
     return this.modelSize(floor - top, Math.round(this.layout.width / 2), o.touch).fine;
   }
   /** The height of everything between them and the buttons, on an upright screen. */
@@ -3769,7 +3829,7 @@ export class Renderer {
       if (was.now !== now) Object.assign(was, { now, at: this.menuClock });
     }
     const index = o.menu?.index ?? -1;
-    const theirs = index === 1 || index >= 4 + ALL_WEARS.length;
+    const theirs = index === 1 || (index >= 4 + ALL_WEARS.length && !o.menu!.items[index]);
     const tip = o.two ? 'A D AND < > CHANGE JERSEYS   ENTER STARTS' : o.pad ? `STICK TO CHANGE   ${PADS[o.pad].pick} STARTS` : 'ARROWS TO CHANGE   ENTER STARTS';
     const names = [0, 1].map((side) => JERSEYS[kits[side as Side].name]![ALL_WEARS.indexOf(worn[side as Side])]!) as [string, string];
     const { upright } = this.layout;
@@ -3995,7 +4055,7 @@ export class Renderer {
     const lines = kit ? [`THE ${kit.name}`, 'RETRO JERSEY'] : ['FOR WINNING', 'THE CUP ON HARD'];
     letter(g, name, tx, y + 36, fitting(name, 18, room), LOOK.prize);
     lines.forEach((l, i) => drawText(g, l, tx, y + 62 + i * 13, B.white));
-    const where = kit ? ["IT'S WITH YOUR", 'OTHER JERSEYS'] : ["IT'S ON THE", 'MAIN MENU'];
+    const where = kit ? ["IT'S WITH YOUR", 'OTHER JERSEYS'] : ['PICK IT ON THE', 'JERSEY SCREEN'];
     if (tall > 110) where.forEach((l, i) => drawText(g, l, tx, y + 96 + i * 13, B.pale));
     // What is still to be won.
     if (kit && !o.goldWon && tall > 150) ['WIN ON HARD FOR', 'THE GOLD PUCK'].forEach((l, i) => drawText(g, l, tx, y + tall - 36 + i * 13, B.gold));
@@ -4043,53 +4103,65 @@ export class Renderer {
     const left = mid - Math.round(wide / 2);
     const names = Math.round(wide * 0.31);
     const cell = Math.floor((wide - names - 24) / 2);
-    const step = 27;
-    const tall = 58 + ACTIONS.length * step + 60;
+    const rows = ACTIONS.length + 1;
+    const step = clamp(Math.floor((layout.height - 134) / rows), 22, 27);
+    const tall = 58 + rows * step + 60;
     const y = Math.max(8, Math.round((layout.height - tall) / 2));
     board(g, left, y, wide, tall, 29);
     icon(g, 'keys', left + 14, y + 9, B.white, B.gold);
     letter(g, 'CONTROLS', left + 36, y + 7, 16, LOOK.cool);
-    const asked = o.asking === null ? '' : ACTION_NAMES[ACTIONS[o.asking >> 1]!];
-    drawText(g, asked ? 'ESC CANCELS' : TWO_PLAYERS ? 'PLAYING ALONE, EITHER SET WORKS' : 'BOTH SETS WORK', left + wide - 14, y + 12, B.pale, { align: 1 });
+    if (o.asking !== null) drawText(g, 'ESC CANCELS', left + wide - 14, y + 12, B.pale, { align: 1 });
     const top = y + 58;
+    const from = left + 12 + names;
     for (const who of [0, 1] as const) {
-      const x = left + 12 + names + who * (cell + 4);
+      const x = from + who * (cell + 4);
       slab(g, x, y + 38, cell - 6, 15, B.mid, who ? B.haze : B.gold);
       drawText(g, KEY_SETS[who]!, x + cell / 2 + 2, y + 42, B.white, { align: 0.5 });
     }
-    ACTIONS.forEach((action, row) => {
+    for (let row = 0; row < rows; row++) {
       const at = top + row * step;
-      const mine = o.menu!.index >> 1 === row;
+      const first = row * 2;
+      // There is one mute key, across both columns.
+      const squares = first === MUTE ? [first] : [first, first + 1];
+      const mine = squares.includes(o.menu.index);
       g.fillStyle = mine ? B.blue : row % 2 ? B.night : B.row;
       g.fillRect(left + 8, at, wide - 16, step - 2);
       if (mine) {
         g.fillStyle = B.red;
         g.fillRect(left + 8, at, 4, step - 2);
       }
-      drawText(g, ACTION_NAMES[action], left + 20, at + 9, mine ? B.white : B.pale);
-      for (const who of [0, 1] as const) {
-        const code = PLAYER_KEYS[who][action];
-        const i = row * 2 + who;
-        const r = { x: left + 12 + names + who * (cell + 4), y: at + 1, w: cell, h: step - 4 };
-        const [on, asking] = [o.menu!.index === i, o.asking === i];
-        if (on || asking) {
-          g.fillStyle = B.red;
+      drawText(g, squareName(first), left + 20, at + (step >> 1) - 4, mine ? B.white : B.pale);
+      squares.forEach((i, k) => {
+        const code = keyAt(i);
+        const r = { x: from + k * (cell + 4), y: at + 1, w: squares.length > 1 ? cell : cell * 2 + 4, h: step - 4 };
+        const [on, asking, clash] = [o.menu!.index === i, o.asking === i, o.clash === i];
+        if (on || asking || clash) {
+          g.fillStyle = clash ? B.gold : B.red;
           g.fillRect(r.x, r.y, r.w, r.h);
-          g.fillStyle = asking && (this.calm.matches || this.menuClock % 0.7 < 0.4) ? B.gold : B.paper;
+          // Red all the way through where the key is already taken.
+          g.fillStyle = clash ? B.red : asking && (this.calm.matches || this.menuClock % 0.7 < 0.4) ? B.gold : B.paper;
           g.fillRect(r.x + 2, r.y + 2, r.w - 4, r.h - 4);
         }
-        if (asking) drawText(g, 'PRESS A KEY', r.x + cell / 2, r.y + 8, B.ink, { align: 0.5 });
-        else this.keycap(code, Math.round(r.x + (cell - capWidth(code)) / 2), r.y + 3, o.held.has(code));
+        if (asking) drawText(g, 'PRESS A KEY', r.x + r.w / 2, r.y + (r.h >> 1) - 3, B.ink, { align: 0.5 });
+        else this.keycap(code, Math.round(r.x + (r.w - capWidth(code)) / 2), r.y + (r.h >> 1) - 8, o.held.has(code));
         this.tappable(r, i, false);
-      }
-    });
-    const foot = top + ACTIONS.length * step + 6;
+      });
+    }
+    const foot = top + rows * step + 6;
     const half = Math.floor((wide - 36) / 2);
     for (const k of [0, 1]) {
-      const i = ACTIONS.length * 2 + k;
+      const i = MUTE + 1 + k;
       this.line({ x: left + 11 + k * (half + 4), y: foot, w: half, h: 27 }, o.menu.items[i]!, i, o.menu.index === i);
     }
-    drawText(g, o.note || (asked ? `NEW KEY FOR ${asked}` : 'PICK A KEY TO CHANGE IT'), mid, foot + 37, o.note || asked ? B.gold : B.white, { align: 0.5 });
+    if (o.clash !== null) {
+      // An error, in a box of its own so that it isn't only the colour that says so.
+      const long = Math.min(wide - 12, textWidth(o.note) + 34);
+      const x = Math.round(mid - long / 2);
+      g.fillStyle = B.red;
+      g.fillRect(x, foot + 31, long, 17);
+      letter(g, '!', x + 11, foot + 34, 11, { top: B.white }, 0.5);
+      drawText(g, o.note, x + 22, foot + 36, B.white);
+    } else drawText(g, o.note || (o.asking === null ? 'PICK A KEY TO CHANGE IT' : `NEW KEY FOR ${squareName(o.asking)}`), mid, foot + 37, o.note || o.asking !== null ? B.gold : B.white, { align: 0.5 });
   }
 }
 
@@ -4099,8 +4171,8 @@ export class Renderer {
 const SLIDE = 0.22;
 const PLATE = 44;
 const MENU_END: Partial<Record<Overlay['screen'], number>> = { jerseys: 4 };
-/** The levels, as the menu spells them. */
-const LEVELS = ['EASY', 'NORMAL', 'HARD'];
+/** Settings that show everything they can be, as the menu spells them. */
+const CHOICES: Record<string, readonly string[]> = { LEVEL: ['EASY', 'NORMAL', 'HARD'], PUCK: ['BLACK', 'GOLD'] };
 const PODIUM = [[-14, 6, -0.25], [-46, -26, -0.5], [2, -40, 0.1]] as const;
 
 /** Pictures in one turn of a player on a card. */
@@ -4113,8 +4185,8 @@ const cardKey = (kit: Kit, step: number, fine: number): string => `${kit.name}${
 const TURNS = [0, 6, 13, 19, 26, 32];
 /** What each highlight is called. */
 const CAPTIONS: Partial<Record<Kind, string>> = {
-  goal: 'TOP SHELF', hit: 'KEEP YOUR HEAD UP', save: 'STOOD ON HIS HEAD', fight: 'FIVE FOR FIGHTING', rush: 'ROOM TO SKATE', teams: 'PICK A SIDE', jerseys: '18 JERSEYS',
-  pond: 'OUT ON THE LAKE', shootout: 'JUST YOU AND THE GOALIE', backyard: 'DAD BUILT THIS ONE', cup: 'WIN THE CUP',
+  goal: 'HE SHOOTS, HE SCORES', hit: 'KEEP YOUR HEAD UP', save: 'WHAT A SAVE', fight: "ROUGH 'EM UP", rush: 'GO ON THE ODD-MAN RUSH', teams: 'PICK A SIDE', jerseys: '18 UNIQUE JERSEYS',
+  pond: 'OUT ON THE LAKE', classic: 'AND THE CROWD GOES WILD', shootout: '1 ON 1 SHOOTOUT', backyard: 'YOUR OWN BACKYARD RINK', cup: 'WIN THE CUP',
 };
 /** What each team calls its home, away, alternate and old sweaters. */
 export const JERSEYS: Record<string, readonly [string, string, string, string]> = {

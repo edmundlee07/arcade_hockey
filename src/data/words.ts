@@ -58,7 +58,6 @@ export const pick = <T>(from: readonly T[], turn: number): T => from[Math.floor(
 export const BLURBS: Record<string, string> = {
   'CUP FINAL': 'ONE GAME FOR THE CUP', 'QUICK MATCH': 'ANY TEAM, ANY ICE', SHOOTOUT: 'JUST YOU AND THE GOALIE', '2 PLAYERS': 'SAME COUCH, SAME KEYS',
   PRACTICE: 'THE ICE TO YOURSELF', CONTROLS: 'CHANGE ANY KEY', SOUND: 'HORNS, SKATES AND ORGAN',
-  PUCK: 'YOU EARNED THE GOLD ONE',
 };
 
 /** What runs along the bottom of the main menu: last night's scores, then the news. */

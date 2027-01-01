@@ -1,8 +1,7 @@
 import { HORNS, lengthOf } from '../src/audio/horns';
 import { make, rateOf, SAMPLE_NAMES } from '../src/audio/samples';
-import { Sticks } from '../src/audio/sticks';
 import { GOALS, notesOf, LOSE, REST, RIFFS, THEME, WIN } from '../src/audio/music';
-import { ACTIONS, canUse, changeKey, isPassing, keyLabel, PLAYER_KEYS, setKeys } from '../src/input/keyboard';
+import { canUse, changeKey, FIXED, isPassing, keyAt, keyLabel, MUTE, PLAYER_KEYS, resetKeys, squareOf } from '../src/input/keyboard';
 import { Touch } from '../src/input/touch';
 import { kitOf, kitsFor, numberOf, plate, TEAM_IDS, TEAMS, WEARS, contrast, wearsFor } from '../src/data/teams';
 import { lookOf } from '../src/render/outfit';
@@ -24,6 +23,7 @@ import type { Match } from '../src/sim/match';
 import { Replay, WIPE } from '../src/replay';
 import { createWorld, step, touch } from '../src/sim/world';
 import { NO_INPUT } from '../src/sim/types';
+import type { World } from '../src/sim/types';
 import { dekeRate, input, run, scoringRate, withPuck } from './helpers';
 
 const speedOf = (b: { vx: number; vy: number }) => Math.hypot(b.vx, b.vy);
@@ -405,50 +405,74 @@ describe('rink sounds', () => {
       expect(run('horn', i).length / rateOf('horn')).toBeCloseTo(lengthOf(h.blasts) + 0.25, 1);
     });
   });
+});
 
-  it('hears sticks through a match without changing it', () => {
-    const play = (sticks: Sticks | null) => {
-      const m = createMatch([false, false], 'normal', 21);
-      const heard = { tap: 0, tick: 0 };
-      let steps = 0;
-      for (; steps < 60 * 400 && m.world.phase !== 'over'; steps++) {
-        stepMatch(m, [NO_INPUT, NO_INPUT]);
-        for (const k of sticks?.watch(m.world, STEP) ?? []) heard[k.kind]++;
-      }
-      return { m, heard, seconds: steps * STEP };
-    };
-    const { m, heard, seconds } = play(new Sticks());
-    expect(m.world).toEqual(play(null).m.world);
-    // Now and then, not a drum roll.
-    expect(heard.tap / seconds).toBeGreaterThan(0.05);
-    expect(heard.tap / seconds).toBeLessThan(1);
-    expect(heard.tick / seconds).toBeGreaterThan(0.3);
-    expect(heard.tick / seconds).toBeLessThan(4);
+describe('a check that comes a moment too late', () => {
+  /** A person's skater next to a carrier, who loses the puck to them. `wait` is how long after that they press shoot. */
+  const late = (wait: number): { shot: boolean; w: World } => {
+    const w = createWorld([0, 1], 3);
+    const [me, foe] = [w.skaters[0]!, w.skaters[1]!];
+    Object.assign(me, { x: CENTER_X, y: CENTER_Y, facing: -Math.PI / 2, eager: true });
+    Object.assign(foe, { x: CENTER_X + 60, y: CENTER_Y, lock: 9 });
+    w.puck.z = 0;
+    w.puck.owner = 1;
+    step(w, [input(), input()]);
+    Object.assign(w.puck, { owner: -1, x: me.x, y: me.y - 8, vx: 0, vy: 0 });
+    w.chain = [1];
+    for (let t = 0; t < 1 && w.puck.owner !== 0; t += STEP) step(w, [input(), input()]);
+    expect(w.puck.owner).toBe(0);
+    for (let t = 0; t < wait; t += STEP) step(w, [input(), input()]);
+    let shot = false;
+    for (let t = 0; t < 0.4; t += STEP) {
+      step(w, [input(0, 0, false, t < 0.08), input()]);
+      shot ||= w.events.some((e) => e.type === 'shot');
+    }
+    return { shot, w };
+  };
+
+  it('does not turn into a shot', () => {
+    for (const wait of [0, 0.05, 0.1, 0.2]) expect(late(wait).shot).toBe(false);
+  });
+
+  it('still shoots for anyone who presses once they have it', () => {
+    expect(late(0.35).shot).toBe(true);
   });
 });
 
 describe('keys', () => {
-  const all = () => PLAYER_KEYS.flatMap((k) => ACTIONS.map((a) => k[a]));
+  const all = () => Array.from({ length: MUTE + 1 }, (_, i) => keyAt(i));
+  const [shoot, pass, theirs] = [squareOf('Space'), squareOf('KeyN'), squareOf('KeyK')];
 
-  it('shoots with space and passes with N', () => {
+  it('shoots with space, passes with N and mutes with M', () => {
     expect(PLAYER_KEYS[0]).toMatchObject({ up: 'KeyW', left: 'KeyA', down: 'KeyS', right: 'KeyD', b2: 'Space', b1: 'KeyN' });
-    expect(all().every(canUse)).toBe(true);
+    expect(keyAt(MUTE)).toBe('KeyM');
+    expect(all().every((code, i) => canUse(code, i))).toBe(true);
   });
 
   it('never lets one key do two things', () => {
-    expect(changeKey(0, 'b1', 'KeyJ')).toBeNull();
+    expect(changeKey(pass, 'KeyJ')).toBeNull();
     expect(PLAYER_KEYS[0].b1).toBe('KeyJ');
-    // Taking the other player's pass key gives them ours.
-    expect(changeKey(0, 'b1', PLAYER_KEYS[1].b1)).toEqual([1, 'b1']);
-    expect([PLAYER_KEYS[0].b1, PLAYER_KEYS[1].b1]).toEqual(['KeyK', 'KeyJ']);
-    expect(changeKey(0, 'b2', 'KeyK')).toEqual([0, 'b1']);
-    expect(new Set(all()).size).toBe(12);
-    setKeys(null);
+    // One that is taken is turned down, and it says by what.
+    const before = all();
+    expect(changeKey(pass, 'KeyK')).toBe(theirs);
+    expect(changeKey(shoot, 'KeyM')).toBe(MUTE);
+    expect(changeKey(MUTE, 'KeyJ')).toBe(pass);
+    expect(all()).toEqual(before);
+    // The one it has already is fine.
+    expect(changeKey(pass, 'KeyJ')).toBeNull();
+    // A key that has been given up is free again.
+    expect(changeKey(MUTE, 'KeyN')).toBeNull();
+    expect(changeKey(shoot, 'KeyM')).toBeNull();
+    expect(new Set(all()).size).toBe(13);
+    resetKeys();
+    expect(keyAt(MUTE)).toBe('KeyM');
     expect([PLAYER_KEYS[0].b1, PLAYER_KEYS[0].b2, PLAYER_KEYS[1].b1]).toEqual(['KeyN', 'Space', 'KeyK']);
   });
 
   it('leaves the menu keys alone, and fits every label in a square when asked', () => {
-    for (const code of ['KeyP', 'KeyM', 'KeyI', 'Enter', 'Escape', 'Tab']) expect(canUse(code)).toBe(false);
+    expect(Object.keys(FIXED)).toEqual(['KeyP', 'KeyI']);
+    for (const code of ['KeyW', 'ArrowUp', 'Space']) expect([canUse(code), canUse(code, MUTE)]).toEqual([true, false]);
+    for (const code of ['KeyP', 'KeyI', 'Enter', 'Escape', 'Tab']) expect(canUse(code)).toBe(false);
     for (const code of ['Space', 'ShiftLeft', 'Comma', 'Numpad4', 'Digit1', 'ArrowUp']) expect(keyLabel(code, true).length).toBeLessThan(3);
   });
 });

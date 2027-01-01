@@ -72,6 +72,12 @@ export const STICK = {
   stealRate: 1.6,
   /** After picking up the puck, how long before it can be poked away. */
   safeTime: 0.85,
+  /**
+   * For this long after winning the puck, pressing shoot does nothing, as it was
+   * meant as a check. Only if the other team had the puck this recently.
+   */
+  settle: 0.3,
+  fresh: 0.9,
 };
 
 export const PUCK = {
@@ -305,6 +311,8 @@ export const DUEL = {
   shots: 3,
   /** Seconds to take one. */
   time: 10,
+  /** How far back the shooter can drift before it is over, in rink units. */
+  slack: 10,
   /** Waiting for the whistle, the first time and after that, and looking at a save. */
   opening: 2.4,
   wait: 1.5,

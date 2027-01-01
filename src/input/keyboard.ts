@@ -23,40 +23,49 @@ export const PLAYER_KEYS: readonly [KeySet, KeySet] = [{ ...DEFAULTS[0] }, { ...
 
 /** Keys people may pick. The rest are menu keys, or belong to the browser. */
 const ALLOWED = /^(Key[A-Z]|Digit\d|Arrow\w+|Numpad\d|Space|ShiftLeft|ShiftRight|Comma|Period|Slash|Semicolon|Quote|Minus)$/;
-const TAKEN = new Set(['KeyP', 'KeyM', 'KeyI']);
-export const canUse = (code: string): boolean => ALLOWED.test(code) && !TAKEN.has(code);
+/** Keys that always do the same thing. */
+export const FIXED: Readonly<Record<string, string>> = { KeyP: 'PAUSE', KeyI: 'FRAME RATE' };
+/** Keys that choose things on the menus can't turn the sound off as well. */
+const MENUS = /^(Arrow\w+|Space|Key[WASD])$/;
+export const canUse = (code: string, square = 0): boolean => ALLOWED.test(code) && !(code in FIXED) && !(square === MUTE && MENUS.test(code));
 
-/** Null brings back the usual keys. */
-export function setKeys(sets: readonly [KeySet, KeySet] | null): void {
-  for (const i of [0, 1] as const) Object.assign(PLAYER_KEYS[i], (sets ?? DEFAULTS)[i]);
-  save('keys', sets ? JSON.stringify(sets) : '');
+/** The controls screen has a square for each action of both sets, side by side, and then one for the mute key. */
+export const MUTE = ACTIONS.length * 2;
+const MUTE_KEY = 'KeyM';
+let muteKey = MUTE_KEY;
+export const keyAt = (square: number): string => (square === MUTE ? muteKey : PLAYER_KEYS[(square % 2) as 0 | 1][ACTIONS[square >> 1]!]);
+/** The square that has a key, or -1. */
+export const squareOf = (code: string): number => Array.from({ length: MUTE + 1 }, (_, i) => keyAt(i)).indexOf(code);
+
+/** Brings back the keys that everybody starts with. */
+export function resetKeys(): void {
+  for (const i of [0, 1] as const) Object.assign(PLAYER_KEYS[i], DEFAULTS[i]);
+  muteKey = MUTE_KEY;
+  save('keys', '');
+  save('mute-key', '');
 }
 
-/**
- * Gives one action a new key. If another action had that key, it gets the old
- * one, so no key ever does two things. Returns the action that had to swap.
- */
-export function changeKey(player: 0 | 1, action: Action, code: string): [0 | 1, Action] | null {
-  const old = PLAYER_KEYS[player][action];
-  if (old === code) return null;
-  let swapped: [0 | 1, Action] | null = null;
-  for (const who of [0, 1] as const) {
-    for (const a of ACTIONS) {
-      if (PLAYER_KEYS[who][a] !== code) continue;
-      PLAYER_KEYS[who][a] = old;
-      swapped = [who, a];
-    }
+/** Gives a square a new key. If another one has that key already nothing changes, and it says which. */
+export function changeKey(square: number, code: string): number | null {
+  const taken = squareOf(code);
+  if (taken >= 0 && taken !== square) return taken;
+  if (square === MUTE) save('mute-key', (muteKey = code));
+  else {
+    PLAYER_KEYS[(square % 2) as 0 | 1][ACTIONS[square >> 1]!] = code;
+    save('keys', JSON.stringify(PLAYER_KEYS));
   }
-  PLAYER_KEYS[player][action] = code;
-  save('keys', JSON.stringify(PLAYER_KEYS));
-  return swapped;
+  return null;
 }
 
 try {
   const saved = JSON.parse(load('keys') || 'null') as [KeySet, KeySet] | null;
-  if (saved?.length === 2 && saved.every((k) => ACTIONS.every((a) => canUse(k[a])))) setKeys(saved);
+  if (saved?.length === 2 && saved.every((k) => ACTIONS.every((a) => canUse(k[a])))) for (const i of [0, 1] as const) Object.assign(PLAYER_KEYS[i], saved[i]);
+  const mute = load('mute-key') || MUTE_KEY;
+  if (canUse(mute, MUTE)) muteKey = mute;
+  // No key may ever do two things.
+  if (new Set(Array.from({ length: MUTE + 1 }, (_, i) => keyAt(i))).size <= MUTE) resetKeys();
 } catch {
-  // Damaged setting: carry on with the usual keys.
+  // Damaged setting: carry on with the keys that everybody starts with.
 }
 
 const LONG: Record<string, string> = { Space: 'SPACE', ShiftLeft: 'L SHIFT', ShiftRight: 'R SHIFT' };
@@ -90,7 +99,7 @@ export class Keyboard {
         e.preventDefault();
         chosen = e.code;
       }
-      if (e.code === 'Space' || PLAYER_KEYS.some((k) => ACTIONS.some((a) => k[a] === e.code))) e.preventDefault();
+      if (e.code === 'Space' || squareOf(e.code) >= 0) e.preventDefault();
       if (e.repeat) return;
       this.held.add(e.code);
       this.tapped.add(e.code);
