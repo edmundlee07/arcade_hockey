@@ -46,6 +46,8 @@ export class Figures {
   glory!: { cup: Shape; table: Shape; sticks: Shape[]; gloves: Shape[]; people: Shape[][] };
   /** At rest, and the two beats of banging on the boards. */
   readonly benches: readonly Shape[];
+  /** Whoever is in the penalty box. */
+  readonly sulking: Shape;
   /** A goalie's bottle, standing up and lying down. */
   readonly bottle: Shape;
   readonly spilt: Shape;
@@ -80,6 +82,7 @@ export class Figures {
     for (let pose = Pose.Glide; pose <= Pose.Hug; pose++) this.skaters[pose] = add((s) => drawSkater(s, pose), true);
     for (let pose = 0; pose <= Save.Drink; pose++) this.goalies.push(add((s) => drawGoalie(s, pose), true));
     for (let pose = 0; pose < 6; pose++) this.fighters.push(add((s) => drawFighter(s, pose), true));
+    this.sulking = add((s) => drawBench(s, 0, true));
     this.benches = [0, 1, 2].map((beat) => add((s) => drawBench(s, beat)));
     [this.bottle, this.spilt] = [false, true].map((flat) => once((s) => drawBottle(s, flat), 0.4)) as [Shape, Shape];
     this.halves = [false, true].map((blade) => [0, 1, 2].map((step) => once((s) => drawHalf(s, blade, step), 0.45)));

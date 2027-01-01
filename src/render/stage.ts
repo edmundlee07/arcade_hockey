@@ -2,6 +2,7 @@ import { numberOf, shirtOf } from '../data/teams';
 import type { Kit } from '../data/teams';
 import { bulk, RINK } from '../data/tuning';
 import { CENTER_Y } from '../sim/rink';
+import { benchY } from '../sim/world';
 import {
   blankMeshes, buildArena, CHEER_SHIFT, CORNER, ICE_ROWS, paintBoards, paintCrowd, paintHome, paintIce, paintPennants, paintRibbon, paintStuff, RIBBON_WIDE, seatsAt,
 } from './arena';
@@ -229,7 +230,7 @@ void main() {
           c.rgb = mix(c.rgb, tint, 0.5);
         }
       }
-    } else if (uKind == ${Kind.Boards} && uPlace <= ${AT.classic} && vUv.y > 0.16 && vUv.y < 0.62 && glint(0.08) > dither) {
+    } else if (uKind == ${Kind.Boards} && uPlace <= ${AT.classic} && fract(vUv.y * 2.0) > 0.16 && fract(vUv.y * 2.0) < 0.62 && glint(0.08) > dither) {
       c.rgb = mix(c.rgb, vec3(1.0), 0.5);
     }
     // The goal lamp turns everything near it red.
@@ -1274,7 +1275,7 @@ export class Stage {
     yield;
     yield* dustIce(ice);
     yield;
-    const boards = this.picture(paintBoards(kits[0], true), old?.boards, true);
+    const boards = this.picture(paintBoards(kits, true), old?.boards, true);
     yield;
     const signs = this.picture(paintClassic(kits, season), old?.signs, true);
     yield;
@@ -1310,7 +1311,7 @@ export class Stage {
     this.move('arena');
     this.picture(paintHome((this.bareIce ??= paintIce()), kits[0], this.season), this.pictures.ice, true);
     yield;
-    this.picture(paintBoards(kits[0]), this.pictures.boards, true);
+    this.picture(paintBoards(kits), this.pictures.boards, true);
     yield;
     this.picture(paintPennants(kits[0]), this.pictures.pennants, true);
     yield;
@@ -1348,10 +1349,10 @@ export class Stage {
     this.dark = 0;
     this.spots.fill(0);
     if (this.place !== 'arena') this.gather(this.place, time, joy);
-    if (!PLACES[this.place].full) return;
     for (const team of [0, 1] as const) {
-      const y = CENTER_Y + (team === 0 ? 67 : -67);
+      const y = benchY(team);
       this.add(this.figures.benches[this.taps[team] ? 1 + (this.calm ? 0 : Math.floor(time * 7.5 + team * 0.5) % 2) : 0]!, team, 0, -32, y, 0, 0, { onIce: false });
+      if (!PLACES[this.place].full) continue;
       // A coach behind each bench, and somebody to open the penalty box door.
       this.add(this.figures.standing, 2, team, -40, y + 8, 2, 0, { onIce: false });
       this.add(this.figures.seated, 2, 2 + team, RINK.width + 33, CENTER_Y + (team ? -7 : 7), 0, Math.PI, { onIce: false });

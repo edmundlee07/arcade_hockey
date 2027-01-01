@@ -1,12 +1,12 @@
 import { PLACES } from '../data/places';
 import type { Place } from '../data/places';
 import { bulk, PUCK, QUIRKS, RINK, SKATER, STEP } from '../data/tuning';
-import { CENTER_X, clamp, collideBoards } from './rink';
+import { CENTER_X, clamp, collideBoards, isOpen } from './rink';
 import type { Dog, Octopus, World } from './types';
 import { active, emit, random } from './world';
 
 /** Where the dog gets through the boards, and where it waits. */
-export const KENNEL = { x: -30, y: 566 };
+export const KENNEL = { x: -30, y: 618 };
 export const NO_DOG: Readonly<Dog> = { ...KENNEL, vx: 0, vy: 0, facing: 0, way: 'home', wait: 0, time: 0, tx: CENTER_X, ty: KENNEL.y };
 export const NO_OCTOPUS: Readonly<Octopus> = { on: false, x: 0, y: 0, z: 0, vx: 0, vy: 0, turn: 0, rest: 0 };
 
@@ -247,6 +247,8 @@ function shatter(w: World): void {
   if (d > r - SKATER.radius - 3) {
     const [x, y] = [cx + ((s.x - cx) / d) * r, cy + ((s.y - cy) / d) * r];
     w.flying = null;
+    // There is no glass in front of the benches and the penalty boxes.
+    if (isOpen(x, y)) return;
     if (w.panes.length >= most || w.panes.some((p) => Math.hypot(p.x - x, p.y - y) < 60)) return;
     w.panes.push({ x, y });
     emit(w, 'glass', x, y, 1);

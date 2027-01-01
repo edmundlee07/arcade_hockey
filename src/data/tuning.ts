@@ -134,6 +134,9 @@ export const GOALIE = {
   reboundBounce: 0.42,
 };
 
+/** Where the benches and the penalty boxes are: how far from the red line, and half their length. */
+export const BENCHES = { across: 67, half: 59, box: 43, boxHalf: 29 } as const;
+
 /** How much bigger everybody, the puck and the nets are on a phone. The rink stays as it is. */
 export const ON_PHONES = 1.3;
 

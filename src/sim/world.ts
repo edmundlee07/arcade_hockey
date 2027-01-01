@@ -1,4 +1,4 @@
-import { bulk, DUEL, GOAL_PAUSE, GOALIE, GOLDEN, HOT, NET, PENALTY, PUCK, RINK, SHOT, SKATER, STEP, STICK } from '../data/tuning';
+import { BENCHES, bulk, DUEL, GOAL_PAUSE, GOALIE, GOLDEN, HOT, NET, PENALTY, PUCK, RINK, SHOT, SKATER, STEP, STICK } from '../data/tuning';
 import {
   CENTER_X, CENTER_Y, clamp, collideBoards, collideNet, collideNetBox, crossesGoal, goalLineY,
   outward, touchesMesh,
@@ -21,7 +21,7 @@ const other = (s: Side): Side => (s === 0 ? 1 : 0);
 
 /** Where the benches are: the gate in the boards, the seats behind it, and how fast a goalie gets there. */
 const BENCH = { door: RINK.boards + 14, x: -20, pace: 215 };
-export const benchY = (side: Side): number => CENTER_Y + (side === 0 ? 67 : -67);
+export const benchY = (side: Side): number => CENTER_Y + (side === 0 ? BENCHES.across : -BENCHES.across);
 /** A goal from further out than this is one the goalie would like back. */
 const SOFT = 78;
 

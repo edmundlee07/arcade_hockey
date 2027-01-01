@@ -1,10 +1,10 @@
-import { RINK } from '../data/tuning';
+import { BENCHES, RINK } from '../data/tuning';
 import { CENTER_X, CENTER_Y, clamp } from '../sim/rink';
-import { BOARD_FINE, BOARD_WIDE, blankMeshes, bumps, edge, LEAN, markRink, scatter, Stuff, tint } from './arena';
+import { BOARD_FINE, BOARD_PARTS, BOARD_WIDE, blankMeshes, bumps, edge, layPanels, LEAN, markRink, paintPanel, scatter, Stuff, tint } from './arena';
 import type { ArenaMeshes, Color, Mesh, Step, V } from './arena';
 import { rgb } from './figure';
 import { buildNet, pipe } from './net';
-import { BULB_HUES, horizon, layIce, NONE, out, Props, Sheet, SIDE, sign, TOP, WHITE } from './scenery';
+import { BULB_HUES, cleared, horizon, layIce, NONE, out, Props, Sheet, SIDE, sign, TOP, WHITE } from './scenery';
 import type { Daylight } from './scenery';
 import { drawText, makeCanvas, textWidth } from './text';
 
@@ -64,7 +64,7 @@ export function* paintYardIce(): Generator<void, HTMLCanvasElement> {
 
 /** Odd planks, whatever paint was left over, and a few things nailed on. */
 export function paintPlanks(): HTMLCanvasElement {
-  const [canvas, g] = makeCanvas(BOARD_WIDE * BOARD_FINE, 32 * BOARD_FINE);
+  const [canvas, g] = makeCanvas(BOARD_WIDE * BOARD_FINE, 32 * BOARD_PARTS * BOARD_FINE);
   g.scale(BOARD_FINE, BOARD_FINE);
   g.imageSmoothingEnabled = false;
   const rnd = scatter(52);
@@ -98,18 +98,25 @@ export function paintPlanks(): HTMLCanvasElement {
     drawText(c, text, 0, 0, ink);
     g.drawImage(word, x + 5, 7, word.width * 1.3, 10.4);
   };
-  sign(60, 'GO TEAM', '#b83040', '#e8e0c8');
-  sign(196, 'LEMONADE 25C', '#285898', '#f0d868');
-  sign(352, 'KEEP OFF GRASS', '#ffffff', '#40805c');
-  sign(540, 'LOST: 40 PUCKS', '#30343f', '#d8d8e0');
-  sign(716, 'MOM SAYS 8 PM', '#b83040', '#e8e0c8');
-  sign(888, 'HOME', '#ffffff', '#4878a8');
+  // Kept clear of the panels by the benches.
+  sign(946, 'GO TEAM', '#b83040', '#e8e0c8');
+  sign(6, 'LEMONADE 25C', '#285898', '#f0d868');
+  sign(700, 'KEEP OFF GRASS', '#ffffff', '#40805c');
+  sign(824, 'LOST: 40 PUCKS', '#30343f', '#d8d8e0');
+  sign(114, 'MOM SAYS 8 PM', '#b83040', '#e8e0c8');
+  sign(490, 'HOME', '#ffffff', '#4878a8');
   for (let i = 0; i < 90; i++) box(rnd() * W, 6 + rnd() * 18, 1 + rnd() * 2, 0.5 + rnd(), '#30242c');
   // Snow has blown in along the bottom.
-  for (let x = 0; x < W; x++) box(x, 29 - rnd() * 3, 1, 6, '#dce4f8');
+  for (let x = 0; x < W; x++) box(x, 29 - rnd() * 3, 1, 3, '#dce4f8');
+  box(0, 32, W, 32, '#a07040');
+  for (const [i, [text, ground]] of ([['HOME BENCH', '#3c6ca8'], ['AWAY BENCH', '#b84040']] as const).entries()) paintPanel(g, i, text, ground, '#e8e0c8');
+  paintPanel(g, 2, 'PENALTY BOX', '#30343f', '#e8e0c8', undefined, ['#b84040', '#3c6ca8']);
   return canvas;
 }
 
+/** The posts on the left stand behind the benches. */
+const BACK = -48;
+const ACROSS = (SIDE + 34 - BACK) / 3;
 /** Bulbs hung round the yard. */
 export interface Bulb { x: number; y: number; z: number; color: readonly number[] }
 export const BULBS: readonly Bulb[] = (() => {
@@ -121,8 +128,8 @@ export const BULBS: readonly Bulb[] = (() => {
       list.push({ x: x0 + (x1 - x0) * t, y: y0 + (y1 - y0) * t, z: z - Math.sin(t * Math.PI) * 11, color: hues[list.length % hues.length]! });
     }
   };
-  for (const x of [-34, SIDE + 34]) for (let k = 0; k < 5; k++) string(x, -8 + k * 186, x, 178 + k * 186, 62, 7);
-  for (let k = 0; k < 3; k++) string(-34 + k * (548 / 3), -40, -34 + (k + 1) * (548 / 3), -40, 62, 7);
+  for (const x of [BACK, SIDE + 34]) for (let k = 0; k < 5; k++) string(x, -8 + k * 186, x, 178 + k * 186, 62, 7);
+  for (let k = 0; k < 3; k++) string(BACK + k * ACROSS, -40, BACK + (k + 1) * ACROSS, -40, 62, 7);
   return list;
 })();
 
@@ -145,10 +152,11 @@ export function* buildYard(): Generator<void, ArenaMeshes> {
   inner.slice(1).forEach((b, i) => {
     const a = inner[i]!;
     const [ra, rb] = [high(a), high(b)];
-    all.boards.quad([a.x, a.y, 0], [b.x, b.y, 0], [...out(b, LEAN - 3), rb], [...out(a, LEAN - 3), ra], [a.along / BOARD_WIDE, 0, b.along / BOARD_WIDE, 1], WHITE);
+    all.boards.quad([a.x, a.y, 0], [b.x, b.y, 0], [...out(b, LEAN - 3), rb], [...out(a, LEAN - 3), ra], [a.along / BOARD_WIDE, 0, b.along / BOARD_WIDE, 1 / BOARD_PARTS], WHITE);
     solid.quad([...out(a, LEAN - 3), ra], [...out(b, LEAN - 3), rb], [...out(b, LEAN + 2), rb], [...out(a, LEAN + 2), ra], NONE, tint(i % 4 ? '#d0a068' : '#bc8c54', 1));
     solid.quad([...out(a, LEAN + 2), 0], [...out(b, LEAN + 2), 0], [...out(b, LEAN + 2), rb], [...out(a, LEAN + 2), ra], NONE, tint('#7c5840', 1, Stuff.Wood));
-    // Snow shovelled over the side, all the way round.
+    if (cleared(a) && cleared(b)) return;
+    // Snow shovelled over the side, all the way round but for the benches.
     props.face(solid, [...out(a, LEAN + 3), ra * 0.42], [...out(b, LEAN + 3), rb * 0.42], [...out(b, LEAN + 15), -0.4], [...out(a, LEAN + 15), -0.4], '#c4d0f0', Stuff.Snow, true);
     if (i % 2) return;
     const [x, y] = out(a, LEAN + 4);
@@ -157,6 +165,7 @@ export function* buildYard(): Generator<void, ArenaMeshes> {
     if (ra > 8) pipe(solid, [[x, y, ra * 0.85], [fx, fy, 0]], 1.1, '#a07850', 4);
   });
   yield;
+  layPanels(all.boards, LEAN - 3, 18);
   for (const side of [0, 1] as const) buildNet(all, side, 'garage');
 
   yield;
@@ -355,6 +364,31 @@ export function* buildYard(): Generator<void, ArenaMeshes> {
   pipe(solid, Array.from({ length: 11 }, (_, i) => [bx + 34 + Math.cos((i / 10) * Math.PI * 2) * 7, by + 4, 16 + Math.sin((i / 10) * Math.PI * 2) * 7] as V), 2.4, '#282c3c', 6);
 
   yield;
+  // A bench for each team, knocked together in the garage, with sticks leaning on a rail behind it.
+  for (const s of [-1, 1]) {
+    const y = CENTER_Y + s * BENCHES.across;
+    const c = s < 0 ? '#c85050' : '#5084c0';
+    props.bench(-32, y, 114, c, false);
+    for (const t of [-56, 0, 56]) solid.box(-43, y + t - 1, 0, -41, y + t + 1, 17, '#7c5c50');
+    solid.box(-43.6, y - 57, 14, -42, y + 57, 17, c, Stuff.Wood);
+    for (let i = 0; i < 5; i++) pipe(solid, [[-46, y + s * 20 + i * 6, 0], [-43, y + s * 20 + i * 6, 24], [-40, y + s * 20 + i * 6 + 1, 29]], 0.8, (k) => (k ? '#282c38' : '#d8a850'), 4);
+    props.cone(solid, -21, y - s * 52, 0, 4, 7, 4.6, '#e8ecf8', { sides: 9 });
+  }
+  // A white picket pen for each side's penalty box.
+  for (const s of [-1, 1]) {
+    const [y0, y1] = [CENTER_Y + s * 15, CENTER_Y + s * 72];
+    const picket = (x: number, y: number, alongX: boolean) => {
+      const [a, b] = alongX ? [1.5, 0.5] : [0.5, 1.5];
+      solid.box(x - a, y - b, 0, x + a, y + b, 13, '#eef2ff');
+      props.cone(solid, x, y, 13, 1.6, 15, 0.2, '#eef2ff', { sides: 4, turn: Math.PI / 4 });
+    };
+    for (const y of [y0, y1]) {
+      for (let x = SIDE + 17; x <= SIDE + 46; x += 4.8) picket(x, y, true);
+      for (const z of [4, 9]) solid.box(SIDE + 15, y - 0.4, z, SIDE + 47, y + 0.4, z + 1.4, '#c8d0e8');
+    }
+    for (let k = 1; k < 12; k++) picket(SIDE + 46, y0 + ((y1 - y0) * k) / 12, false);
+    for (const z of [4, 9]) solid.box(SIDE + 45.6, Math.min(y0, y1), z, SIDE + 46.4, Math.max(y0, y1), z + 1.4, '#c8d0e8');
+  }
   // Garden chairs for anyone sent off, and one for whoever is keeping score.
   for (const dy of [-37, 37]) {
     const y = CENTER_Y + dy;
@@ -391,7 +425,7 @@ export function* buildYard(): Generator<void, ArenaMeshes> {
 
   yield;
   // Posts for the lights, the wire between them, and the bulbs themselves.
-  const posts = [...[-34, SIDE + 34].flatMap((x) => Array.from({ length: 6 }, (_, k) => [x, -8 + k * 186] as const)), ...Array.from({ length: 4 }, (_, k) => [-34 + k * (548 / 3), -40] as const)];
+  const posts = [...[BACK, SIDE + 34].flatMap((x) => Array.from({ length: 6 }, (_, k) => [x, -8 + k * 186] as const)), ...Array.from({ length: 4 }, (_, k) => [BACK + k * ACROSS, -40] as const)];
   for (const [x, y] of posts) {
     solid.box(x - 1.6, y - 1.6, 0, x + 1.6, y + 1.6, 63, '#7c5c50');
     props.heap(x, y, 2.8, 2.8, 3, DAY.snow, solid, 1, 63);

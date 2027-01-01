@@ -1,4 +1,4 @@
-import { RINK } from '../data/tuning';
+import { BENCHES, RINK } from '../data/tuning';
 import { CENTER_X, CENTER_Y, clamp, goalLineY, outward } from '../sim/rink';
 import { bumps, creaseSize, edge, ICE_ROWS, Mesh, RISE, Stuff, tint } from './arena';
 import type { ArenaMeshes, Color, Step, V } from './arena';
@@ -138,6 +138,10 @@ export function sign(all: ArenaMeshes, x: number, y: number, z: number, w: numbe
   all.flags.quad([x - w / 2, y, z], [x + w / 2, y, z], [x + w / 2, y, z + h], [x - w / 2, y, z + h], [0, row / 4, 1, (row + 1) / 4], WHITE);
 }
 
+/** Whether the edge of the rink is cleared away here, for the benches or the penalty boxes. */
+export const cleared = (s: Step): boolean =>
+  (s.nx === -1 && Math.abs(s.y - CENTER_Y) < BENCHES.across + BENCHES.half + 6) || (s.nx === 1 && Math.abs(s.y - CENTER_Y) < BENCHES.box + BENCHES.boxHalf + 8);
+
 export function paintSigns(lines: readonly (readonly [string, string, string])[]): HTMLCanvasElement {
   const [canvas, g] = makeCanvas(128, 128);
   lines.forEach(([text, ink, ground], i) => {
@@ -145,8 +149,9 @@ export function paintSigns(lines: readonly (readonly [string, string, string])[]
     g.fillRect(0, i * 32, 128, 32);
     g.fillStyle = 'rgba(0, 0, 0, 0.12)';
     for (const y of [10, 21]) g.fillRect(0, i * 32 + y, 128, 1);
-    const size = textWidth(text, 2) <= 122 ? 2 : 1;
-    drawText(g, text, 64, i * 32 + 16 - size * 3.5, ink, { size, align: 0.5 });
+    const long = textWidth(text, 2);
+    const size = long <= 150 ? 2 : 1;
+    drawText(g, text, 64, i * 32 + 16 - size * 3.5, ink, { size, align: 0.5, wide: size === 2 ? Math.min(1, 120 / long) : 1 });
   });
   return canvas;
 }
@@ -310,6 +315,16 @@ export class Props {
   }
 
   /** A hockey bag, zipped up, with somebody's sticks across it. */
+  /** Two planks on stumps or trestles, along the side of the rink. */
+  bench(x: number, y: number, long: number, hex: string, stumps: boolean): void {
+    const { solid } = this.all;
+    for (const dx of [-5, 0.3]) solid.box(x + dx, y - long / 2, 5.6, x + dx + 4.7, y + long / 2, 7, hex, Stuff.Wood);
+    for (const t of [-0.42, 0, 0.42]) {
+      if (stumps) this.cone(solid, x, y + long * t, 0, 4.6, 5.6, 4.2, '#7c5c44', { sides: 8 });
+      else for (const dx of [-4, 3]) solid.box(x + dx, y + long * t - 1, 0, x + dx + 1.6, y + long * t + 1, 5.6, '#7c5c50');
+    }
+  }
+
   bag(x: number, y: number, hex: string, sticks = true): void {
     const { solid } = this.all;
     this.heap(x, y, 11, 6, 8, hex, solid, 1);

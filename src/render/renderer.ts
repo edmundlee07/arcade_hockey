@@ -1079,8 +1079,15 @@ export class Renderer {
     let name = '';
     if (m && !m.duel && (w.phase === 'lineup' || w.phase === 'drop')) {
       const push = Math.min(1, w.phaseTime / 2) * 4;
-      closeCam.near({ x: CENTER_X, y: CENTER_Y, z: 20, tall: 35 - push, pitch: 0.42, yaw: 0.75 });
-      name = 'FACE OFF';
+      const sent = boxed(w);
+      if (sent && sent.out > PENALTY.time - 0.1 && sent.x > RINK.width && w.phase === 'lineup') {
+        // Somebody has just been shown to their seat.
+        closeCam.near({ x: RINK.width + 31, y: sent.y, z: 15, tall: 33 - push, pitch: 0.5, yaw: 1.15 });
+        name = 'PENALTY BOX';
+      } else {
+        closeCam.near({ x: CENTER_X, y: CENTER_Y, z: 20, tall: 35 - push, pitch: 0.42, yaw: 0.75 });
+        name = 'FACE OFF';
+      }
     } else if (w.phase === 'goal' && w.goal.soft && w.phaseTime > GOAL_PAUSE - 1.75) {
       // The one who let it in has the better story.
       const beaten = w.goalies[this.scored ? 0 : 1];
@@ -1197,7 +1204,8 @@ export class Renderer {
       const gait = back ? Gait.Back : set.cross ? (set.cross * hand < 0 ? Gait.Left : Gait.Right) : free ? Gait.Free : Gait.Both;
       const look = s.facing + set.turn;
       const [x, y] = [p.x + Math.sin(look) * set.over, p.y - Math.cos(look) * set.over];
-      if (!this.film && !at && this.touches.stickless(i, s, w)) this.touches.drawBare(s, slot, x, y, look, this.strides[i] ?? 0, hand);
+      if (s.out > 0 && s.x > RINK.width) stage.add(figures.sulking, s.side, slot, RINK.width + 33, p.y, 0, Math.PI, { size: BODY, mood: Mood.Grit, hand, onIce: false });
+      else if (!this.film && !at && this.touches.stickless(i, s, w)) this.touches.drawBare(s, slot, x, y, look, this.strides[i] ?? 0, hand);
       else stage.add(figures.skater(pose, gait), s.side, slot, x, y, 0, look, { leanX: upright ? lean.x : 0, leanY: upright ? lean.y : 0, size: (at ? BODY : BODY * bulk) * ROLES[slot]!.size, mood, hand });
       // Steam comes off somebody with a score to settle.
       if (fuming && !this.menus && !this.film) {

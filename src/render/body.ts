@@ -496,13 +496,14 @@ function goalieStick(s: Mold, butt: P3, hand: P3, heel: P3, dir: P3): void {
 export const SEAT = 16;
 /** Seven players waiting for a shift, facing forward along the bench. */
 /** Sitting with sticks upright, or leaning out to bang them on the boards, every other one at a time. */
-export function drawBench(s: Mold, beat = 0): void {
-  for (let i = 0; i < 7; i++) {
-    if (s.weave) Object.assign(s.weave, { seat: i % 3, coarse: s.weave.coarse * 0.7 });
+/** `alone` is somebody by themselves in the penalty box, head down. */
+export function drawBench(s: Mold, beat = 0, alone = false): void {
+  for (let i = alone ? 3 : 0; i < (alone ? 4 : 7); i++) {
+    if (s.weave && !alone) Object.assign(s.weave, { seat: i % 3, coarse: s.weave.coarse * 0.7 });
     const r = (i - 3) * SEAT;
     const lean = [0, 1.5, 0.5, 2, 0, 1, 2][i]!;
     const up = beat > 0 && i % 2 === beat - 1;
-    const k = skeleton({ hip: [0, r, 10.6], lean: beat ? 0.34 : lean * 0.1 });
+    const k = skeleton({ hip: [0, r, 10.6], lean: beat || alone ? 0.34 : lean * 0.1 });
     sweater(s, k);
     for (const side of [-1, 1]) {
       const [socket, knee]: P3[] = [[0.6, r + side * 2.4, 9], [9, r + side * 3, 8.4]];
@@ -519,7 +520,7 @@ export function drawBench(s: Mold, beat = 0): void {
     else drawStick(s, stickAt([10.4, r - 0.4, 1], [-0.02, 0.05, 1], [1, 0, 0]));
   }
   // Close enough for all of them.
-  const middle = skeleton({ hip: [0, 0, 10.6], lean: 0.1 });
+  const middle = skeleton({ hip: [0, 0, 10.6], lean: alone ? 0.34 : 0.1 });
   s.chest = frame(middle.chest, middle.up);
   s.head = frame(middle.head, [0, 0, 1], SKATER.head);
 }

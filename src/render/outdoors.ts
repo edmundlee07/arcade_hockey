@@ -28,7 +28,7 @@ export function* makeScenery(place: Plain): Generator<void, Scenery> {
   const boards = pond ? yield* paintBank() : paintPlanks();
   yield;
   const signs = paintSigns(pond
-    ? [['LOON LAKE', '#ffffff', '#40745c'], ['ICE IS THICK', '#b83040', '#e8e0c8']]
+    ? [['LOON LAKE', '#ffffff', '#40745c'], ['ICE IS THICK', '#b83040', '#e8e0c8'], ['PENALTY BOX', '#ffffff', '#b83040']]
     : [['BEDTIME 9 PM', '#b83040', '#e8e0c8'], ['BEWARE OF DOG', '#30343f', '#f0d868']]);
   return { meshes, ice, boards, signs };
 }

@@ -665,7 +665,7 @@ describe('skating stance', () => {
       ...Object.values(Save).map((p) => [`save ${p}`, (s: Mold) => drawGoalie(s, p)] as [string, (s: Mold) => void]),
       ...Object.values(Brawl).map((p) => [`fight ${p}`, (s: Mold) => drawFighter(s, p)] as [string, (s: Mold) => void]),
       ...Object.values(Glory).map((p) => [`glory ${p}`, (s: Mold) => drawChampion(s, p, -1)] as [string, (s: Mold) => void]),
-      ['bench', drawBench], ['coach', (s) => drawStaff(s, false)], ['timekeeper', (s) => drawStaff(s, true)],
+      ['bench', drawBench], ['alone in the box', (s) => drawBench(s, 0, true)], ['coach', (s) => drawStaff(s, false)], ['timekeeper', (s) => drawStaff(s, true)],
       ['onlooker', (s) => drawFolk(s, 'cheer')], ['dog', (s) => drawDog(s, true)],
     ];
     for (const [name, draw] of all) {

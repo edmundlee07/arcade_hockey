@@ -1,9 +1,9 @@
-import { RINK } from '../data/tuning';
+import { BENCHES, RINK } from '../data/tuning';
 import { CENTER_X, CENTER_Y, clamp } from '../sim/rink';
 import { BOARD_FINE, BOARD_WIDE, blankMeshes, bumps, edge, LEAN, scatter, Stuff, tint } from './arena';
 import type { ArenaMeshes, Step, V } from './arena';
 import { buildNet, pipe } from './net';
-import { brushed, horizon, layIce, NONE, out, Props, ridge, Sheet, SIDE, sign, TOP, WHITE } from './scenery';
+import { brushed, cleared, horizon, layIce, NONE, out, Props, ridge, Sheet, SIDE, sign, TOP, WHITE } from './scenery';
 import type { Daylight } from './scenery';
 import { makeCanvas } from './text';
 
@@ -150,10 +150,11 @@ export function* buildPond(): Generator<void, ArenaMeshes> {
   const last = inner.length - 1;
   const heights = inner.map((s, i) => {
     const n = lump((i % last) * 0.42, 3) * 0.75 + lump((i % last) * 1.3, 8) * 0.35;
-    return (15 + n * 13) * (1 - low(s) * 0.82);
+    // Dug out for the benches, but for a lip that stops the puck.
+    return cleared(s) ? 8 + n * 2 : (15 + n * 13) * (1 - low(s) * 0.82);
   });
-  const lean = inner.map((_, i) => LEAN - 3 + lump((i % last) * 0.6, 20) * 7);
-  const wide = inner.map((_, i) => 34 + lump((i % last) * 0.5, 40) * 26);
+  const lean = inner.map((s, i) => cleared(s) ? LEAN - 5 : LEAN - 3 + lump((i % last) * 0.6, 20) * 7);
+  const wide = inner.map((s, i) => cleared(s) ? 7 : 34 + lump((i % last) * 0.5, 40) * 26);
   inner.slice(1).forEach((b, i) => {
     const a = inner[i]!;
     const [ha, hb, la, lb, wa, wb] = [heights[i]!, heights[i + 1]!, lean[i]!, lean[i + 1]!, wide[i]!, wide[i + 1]!];
@@ -206,9 +207,9 @@ export function* buildPond(): Generator<void, ArenaMeshes> {
     yield;
   }
   yield;
-  for (const [x, y, size] of [[-58, 150, 12], [-70, 164, 8], [SIDE + 58, 480, 13], [SIDE + 72, 494, 8], [SIDE + 60, 20, 11], [40, -72, 12], [22, -80, 8], [310, -80, 12], [330, -72, 7], [-62, 720, 10]] as const) props.rock(x, y, size);
+  for (const [x, y, size] of [[-58, 150, 12], [-70, 164, 8], [SIDE + 66, 480, 13], [SIDE + 80, 494, 8], [SIDE + 60, 20, 11], [40, -72, 12], [22, -80, 8], [310, -80, 12], [330, -72, 7], [-62, 720, 10]] as const) props.rock(x, y, size);
   yield;
-  for (const [x, y, n] of [[-52, 120, 16], [SIDE + 54, 190, 18], [210, -62, 22], [232, -58, 14], [SIDE + 50, 520, 14], [-54, 560, 16], [30, -52, 14], [440, -58, 16], [SIDE + 52, 740, 16], [-50, 860, 16]] as const) props.reeds(x, y, n);
+  for (const [x, y, n] of [[-52, 120, 16], [SIDE + 54, 190, 18], [210, -62, 22], [232, -58, 14], [SIDE + 62, 528, 14], [-60, 606, 16], [30, -52, 14], [440, -58, 16], [SIDE + 52, 740, 16], [-50, 860, 16]] as const) props.reeds(x, y, n);
   for (let i = 0; i < 40; i++) {
     const [a, r] = [rnd() * Math.PI * 2, 1 + rnd() * 0.5];
     props.heap(CENTER_X + Math.cos(a) * 390 * r, CENTER_Y + Math.sin(a) * 620 * r, 40 + rnd() * 50, 26 + rnd() * 30, 4 + rnd() * 9);
@@ -256,8 +257,34 @@ export function* buildPond(): Generator<void, ArenaMeshes> {
   log(fx - 34, fy - 22, fx - 34, fy + 22, 4.8);
   for (let k = 0; k < 3; k++) for (let i = 0; i < 6 - k; i++) log(fx - 54, fy + 26 + i * 5 + k * 2.5, fx - 38, fy + 26 + i * 5 + k * 2.5, 2.4, 2.4 + k * 4.4);
   yield;
-  // Where anyone sent off has to sit.
-  for (const dy of [-37, 37]) log(SIDE + 34, CENTER_Y + dy - 13, SIDE + 34, CENTER_Y + dy + 13, 4.4);
+  // A bench for each team, on snow trodden flat, with a rug over one end and something hot to drink.
+  const trodden = (x0: number, x1: number, y0: number, y1: number) => solid.quad([x0, y1, 0.1], [x1, y1, 0.1], [x1, y0, 0.1], [x0, y0, 0.1], NONE, tint('#d0d8ea', 1, Stuff.Snow));
+  trodden(-46, -10, CENTER_Y - 130, CENTER_Y + 130);
+  for (const s of [-1, 1]) {
+    const y = CENTER_Y + s * BENCHES.across;
+    props.bench(-32, y, 114, '#b88c60', true);
+    solid.box(-37.6, y + s * 50, 7, -26.4, y + s * 57, 7.8, s < 0 ? '#c83840' : '#3868b0');
+    solid.box(-37.8, y + s * 50, 2.4, -37, y + s * 57, 7.8, s < 0 ? '#a82c38' : '#2c5490');
+    props.cone(solid, -44, y + s * 46, 0, 3, 9, 2.6, '#3c7058', { sides: 8 });
+    props.cone(solid, -44, y + s * 46, 9, 2, 11, 2, '#e8ecf4', { sides: 8 });
+    // Spare sticks, pushed into the snow.
+    for (let i = 0; i < 4; i++) pipe(solid, [[-45, y - 26 + i * 7, 0], [-47 - (i % 2), y - 25 + i * 7, 30], [-44, y - 24 + i * 7, 36]], 0.8, (k) => (k ? '#282c38' : '#d8a850'), 4);
+  }
+  // Where anyone sent off has to sit: a pen of branches each, and a lantern between them.
+  trodden(SIDE + 10, SIDE + 48, CENTER_Y - 76, CENTER_Y + 76);
+  for (const s of [-1, 1]) {
+    const [y0, y1] = [CENTER_Y + s * 14, CENTER_Y + s * 72];
+    log(SIDE + 33, CENTER_Y + s * 37 - 17, SIDE + 33, CENTER_Y + s * 37 + 17, 3.7);
+    for (const z of [6, 12]) pipe(solid, [[SIDE + 16, y0, z], [SIDE + 46, y0, z + 1], [SIDE + 46, y1, z], [SIDE + 16, y1, z + 1]], 1.1, '#8c6444', 5);
+    for (const [x, y] of [[SIDE + 16, y0], [SIDE + 46, y0], [SIDE + 46, (y0 + y1) / 2], [SIDE + 46, y1], [SIDE + 16, y1]] as const) {
+      pipe(solid, [[x, y, -1], [x, y, 16]], 1.7, '#6c4c38', 6);
+      props.cone(solid, x, y, 16, 2.1, 18, 0.5, DAY.snow, { sides: 6 });
+    }
+  }
+  props.cone(solid, SIDE + 32, CENTER_Y, 0, 5.4, 7, 5, '#7c5c44', { sides: 9 });
+  solid.box(SIDE + 30, CENTER_Y - 2, 7, SIDE + 34, CENTER_Y + 2, 12, '#ffd070');
+  props.cone(solid, SIDE + 32, CENTER_Y, 12, 3.2, 14.6, 0.8, '#404450', { sides: 6 });
+  sign(all, SIDE + 33, CENTER_Y - 80, 16, 64, 17, 2);
 
   yield;
   // A snowman, a hockey player like everybody else.

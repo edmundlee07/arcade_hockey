@@ -1,4 +1,4 @@
-import { NET, PUCK, RINK } from '../data/tuning';
+import { BENCHES, NET, PUCK, RINK } from '../data/tuning';
 import type { Side } from './types';
 
 interface Body {
@@ -127,3 +127,9 @@ export function touchesMesh(x: number, y: number, radius: number, side: Side): b
   collideNet(probe, radius, side, 0, 0);
   return probe.x !== x || probe.y !== y;
 }
+
+/** Whether the boards here are low enough to step over, with no glass: by the benches on the left and the penalty boxes on the right. */
+export const isOpen = (x: number, y: number): boolean => {
+  const off = Math.abs(y - CENTER_Y);
+  return x < CENTER_X ? Math.abs(off - BENCHES.across) < BENCHES.half : off < BENCHES.box + BENCHES.boxHalf;
+};

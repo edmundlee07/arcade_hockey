@@ -1,5 +1,5 @@
-import { bulk, RINK } from '../data/tuning';
-import { CENTER_X, CENTER_Y, goalLineY, outward } from '../sim/rink';
+import { BENCHES, bulk, RINK } from '../data/tuning';
+import { CENTER_X, CENTER_Y, goalLineY, isOpen, outward } from '../sim/rink';
 import type { Side } from '../sim/types';
 import type { Kit } from '../data/teams';
 import { plate } from '../data/teams';
@@ -231,9 +231,67 @@ const CLASSIC_ADS: typeof ADS = [
   ['OUTDOOR CLASSIC', '#ffffff', '#1c3470'], ['NORTH FREIGHT', '#285898', ''], ['HOME', '', ''], ['FROST TIRES', '#f8c848', '#30343f'],
 ];
 
+/** The picture of the boards has the long strip that goes round and round on top, and panels for one spot each below it. */
+export const BOARD_PARTS = 2;
+
+/** The panels in front of each team's bench, and a long one for both penalty boxes: which side, where, how long, and where they are on the picture. */
+const PANELS = ([[-1, BENCHES.across, BENCHES.half], [-1, -BENCHES.across, BENCHES.half], [1, 0, BENCHES.box + BENCHES.boxHalf]] as const)
+  .map(([side, y, half], i) => ({ side, y: CENTER_Y + y, half, u: [4, 132, 260][i]! }));
+
+/** Panels laid on the slope of the boards. */
+export function layPanels(m: Mesh, lean = LEAN, high = BOARD): void {
+  const [u, v] = [(x: number) => x / BOARD_WIDE, (row: number) => (1 + row / 32) / BOARD_PARTS];
+  for (const p of PANELS) {
+    const at = (y: number, row: number): V => {
+      const t = 1 - row / 32;
+      const d = RINK.boards - t * lean - 0.35;
+      return [p.side < 0 ? d + 0.7 : RINK.width - d - 0.7, y, t * high + 0.3];
+    };
+    const [from, to] = [p.y - p.side * p.half, p.y + p.side * p.half];
+    m.quad(at(from, 21), at(to, 21), at(to, 4), at(from, 4), [u(p.u), v(4), u(p.u + p.half * 2), v(21)], [1, 1, 1, 1]);
+  }
+}
+
+/** What is written on one of them. */
+export function paintPanel(g: CanvasRenderingContext2D, i: number, text: string, ground: string, trim: string, mark?: HTMLCanvasElement, ends: readonly string[] = []): void {
+  const { u, half } = PANELS[i]!;
+  const [wide, y] = [half * 2, 32];
+  const box = (x: number, top: number, w: number, h: number, color: string) => {
+    g.fillStyle = color;
+    g.fillRect(u + x, y + top, w, h);
+  };
+  box(-2, 2, wide + 4, 21, '#282c38');
+  box(0, 4, wide, 17, ground);
+  box(0, 4, wide, 1.5, trim);
+  box(0, 19.5, wide, 1.5, trim);
+  // A door at each end of the penalty boxes, in the colours of whoever goes through it.
+  for (const [k, color] of ends.entries()) {
+    const x = k ? wide - 22 : 0;
+    box(x, 4, 22, 17, color);
+    box(x + (k ? 0 : 21), 4, 1, 17, '#f8f8f8');
+    box(x + (k ? 3 : 15), 11, 4, 2, '#f8f8f8');
+  }
+  // The door of a bench is at the end nearest the middle, with hinges and a latch.
+  const inner = i % 2 ? 0 : wide - 15;
+  const room = mark ? wide - 38 : wide - 6 - ends.length * 22;
+  const squeeze = Math.min(1.5, room / textWidth(text));
+  const [word, w] = makeCanvas(textWidth(text) + 1, 9);
+  drawText(w, text, 0, 1, '#ffffff');
+  const across = word.width * squeeze;
+  const mid = u + wide / 2 + (mark ? (i % 2 ? 15.5 : 0.5) : 0);
+  g.imageSmoothingEnabled = false;
+  g.drawImage(word, mid - across / 2, y + 6, across, 13);
+  if (mark) {
+    g.drawImage(mark, u + (i % 2 ? 16.5 : 1), y + 5, 15, 15);
+    box(inner, 4, 15, 17, 'rgba(0, 0, 0, 0.28)');
+    for (const top of [7, 15]) box(inner + (i % 2 ? 0 : 11), top, 4, 1.5, '#d8dce8');
+    box(inner + (i % 2 ? 9 : 2), 11, 4, 2, '#f8f8f8');
+  }
+}
+
 /** Thick boards: a red rail, a wide scuffed panel with signs, and a gold strip near the ice. */
-export function paintBoards(home: Kit, classic = false): HTMLCanvasElement {
-  const [canvas, g] = makeCanvas(BOARD_WIDE * BOARD_FINE, 32 * BOARD_FINE);
+export function paintBoards([home, away]: readonly [Kit, Kit], classic = false): HTMLCanvasElement {
+  const [canvas, g] = makeCanvas(BOARD_WIDE * BOARD_FINE, 32 * BOARD_PARTS * BOARD_FINE);
   g.scale(BOARD_FINE, BOARD_FINE);
   const rnd = scatter(31);
   const box = (x: number, y: number, w: number, h: number, color: string) => {
@@ -252,7 +310,8 @@ export function paintBoards(home: Kit, classic = false): HTMLCanvasElement {
   box(0, 17, W, 3, '#a8acb8');
   // One sign to every other panel, between gates and bare boards.
   (classic ? CLASSIC_ADS : ADS).forEach(([text, ink, ground], i) => {
-    const mid = i * 128 + 32;
+    // Two of them make room for the penalty boxes.
+    const mid = i * 128 + 32 + (i === 4 ? -28 : i === 5 ? 56 : 0);
     const own = text === 'HOME';
     const words = own ? home.name : text;
     const wide = textWidth(words) * 1.3;
@@ -296,6 +355,11 @@ export function paintBoards(home: Kit, classic = false): HTMLCanvasElement {
     box(x + 32, 9, 5, 2, '#50545c');
     box(x + 32, 9, 5, 0.5, '#f8f8f8');
   }
+  box(0, 32, W, 32, '#e4e8f0');
+  for (const [i, kit] of [home, away].entries()) {
+    paintPanel(g, i, kit.name, plate(kit), '#ffffff', logo(kit, 28, '#ffffff'));
+  }
+  paintPanel(g, 2, 'PENALTY BOX', '#20242f', '#f8c850', undefined, [plate(away), plate(home)]);
   return canvas;
 }
 
@@ -831,16 +895,19 @@ export function layRink(all: ArenaMeshes, classic = false): void {
     const a = inner[i]!;
     const near = isNear(a) && isNear(b);
     const [ra, rb] = [railAt(a), railAt(b)];
-    all.boards.quad([a.x, a.y, 0], [b.x, b.y, 0], [...out(b, LEAN), rb], [...out(a, LEAN), ra], [a.along / BOARD_WIDE, 0, b.along / BOARD_WIDE, 1], white);
+    all.boards.quad([a.x, a.y, 0], [b.x, b.y, 0], [...out(b, LEAN), rb], [...out(a, LEAN), ra], [a.along / BOARD_WIDE, 0, b.along / BOARD_WIDE, 1 / BOARD_PARTS], white);
     all.solid.quad([...out(a, LEAN), ra], [...out(b, LEAN), rb], [...out(b, LEAN + 3), rb], [...out(a, LEAN + 3), ra], none, tint(classic ? '#1c3468' : '#883040', 1));
     // The back of the boards, down to the floor.
     all.solid.quad([...out(a, LEAN + 3), -8], [...out(b, LEAN + 3), -8], [...out(b, LEAN + 3), rb], [...out(a, LEAN + 3), ra], none, tint('#50505c', 1, Stuff.Panel));
+    // No glass in front of the benches and the penalty boxes, so that players can hop over.
+    if (isOpen(a.x, (a.y + b.y) / 2)) return;
     const [ga, gb] = [glassAt(a), glassAt(b)];
     const [pa, pb] = [out(a, LEAN + 1), out(b, LEAN + 1)];
     all.screens.quad([...pa, ra], [...pb, rb], [...pb, gb], [...pa, ga], none, near ? tint('#e0e4f0', 1) : tint('#a8b4bc', 0.7));
     all.solid.quad([...pa, ga], [...pb, gb], [...pb, gb + 1.8], [...pa, ga + 1.8], none, tint(near ? '#a0a4b4' : '#686c78', 1));
     if (i % 2 === 0) all.solid.box(pa[0] - 0.9, pa[1] - 0.9, ra, pa[0] + 0.9, pa[1] + 0.9, ga, near ? '#40444c' : '#787c88');
   });
+  layPanels(all.boards);
 }
 
 /** Everything that stands right beside the boards. */

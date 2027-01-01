@@ -1,6 +1,7 @@
 import { RINK } from '../data/tuning';
 import type { Place } from '../data/places';
 import { CENTER_X, CENTER_Y } from '../sim/rink';
+import { KENNEL } from '../sim/quirks';
 import { FIRE } from './pond';
 
 /** Somebody watching from the snow, or from the back step. `way` is one of `Folk`. */
@@ -16,9 +17,9 @@ export const ONLOOKERS: Record<Exclude<Place, 'arena'>, readonly Onlooker[]> = {
   pond: [
     // Round the fire, and one who can't look away from the game.
     at(fx - 14, fy - 34, 0, 'sit', 1, 9, fx, fy), at(fx + 12, fy - 34, 1, 'sit', 0.96, 9, fx, fy), at(fx - 34, fy + 2, 2, 'sit', 1, 9, CENTER_X, fy),
-    at(-42, 240, 3), at(-46, 262, 4, 'stand', 0.7), at(-44, 470, 5), at(-46, 640, 6, 'stand', 0.74), at(-44, 660, 7),
+    at(-42, 240, 3), at(-46, 262, 4, 'stand', 0.7), at(-60, 474, 5), at(-46, 640, 6, 'stand', 0.74), at(-44, 660, 7),
     at(R + 44, 330, 6, 'stand', 0.7), at(R + 46, 590, 2), at(R + 44, 676, 1, 'stand', 1.02), at(R + 46, 696, 4, 'stand', 0.66),
-    at(272, -48, 0, 'stand', 1, 0, 290, 300), at(108, -60, 5, 'stand', 1, 7, 140, 300), at(-44, 498, 8, 'dog'),
+    at(272, -48, 0, 'stand', 1, 0, 290, 300), at(108, -60, 5, 'stand', 1, 7, 140, 300), at(-30, 470, 8, 'dog'),
   ],
   classic: [
     // Crews with their hands in their pockets, children waiting for their turn, and whoever sings at the break.
@@ -32,9 +33,9 @@ export const ONLOOKERS: Record<Exclude<Place, 'arena'>, readonly Onlooker[]> = {
   backyard: [
     // Mum, dad and a grandparent on the deck, the children right by the boards, and the dog.
     at(170, -74, 1, 'stand', 0.98, 10, 200, 300), at(192, -78, 3, 'stand', 1.04, 10, 210, 300), at(330, -78, 0, 'sit', 0.98, 19, 280, 300),
-    at(-22, 300, 4, 'stand', 0.7), at(-24, 322, 6, 'stand', 0.62), at(-26, 520, 7), at(-24, 660, 2, 'stand', 0.76),
+    at(-22, 300, 4, 'stand', 0.7), at(-24, 322, 6, 'stand', 0.62), at(-58, 470, 7), at(-24, 676, 2, 'stand', 0.76),
     at(R + 22, 250, 5), at(R + 24, 600, 6, 'stand', 0.72), at(R + 24, 622, 1, 'stand', 0.66),
     // Whoever keeps score, and the dog by its house.
-    at(R + 53, CENTER_Y, 0, 'sit', 1, 8, CENTER_X, CENTER_Y), at(-30, 566, 9, 'dog'),
+    at(R + 53, CENTER_Y, 0, 'sit', 1, 8, CENTER_X, CENTER_Y), at(KENNEL.x, KENNEL.y, 9, 'dog'),
   ],
 };

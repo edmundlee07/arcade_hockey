@@ -141,6 +141,10 @@ Everything here is only for show. None of it can change how a match goes.
   The three stars of the game (`src/sim/stars.ts`), picked on goals, assists, saves and hits, third star first. A
   handshake line after the Cup Final, before anybody touches the cup. Quick matches have the first two, in the arena
   and at the Outdoor Classic only, and a rematch goes straight to the face-off. All can be skipped.
+- **Benches and penalty boxes** (`BENCHES` in `src/data/tuning.ts` says where). Benches on the left and boxes on the right, in
+  the same spot everywhere, so the rules for players going on and off never change. In the arena and at the Outdoor Classic
+  the boards in front carry each team's name and colours. There is no glass there, so nobody can go through it.
+  A corner picture shows whoever has just been sent off, because an upright phone may not reach that far across.
 - **Small touches** (`src/render/touches.ts`). Sticks that snap now and then on a full-power shot, a goalie who has a
   drink at a break, a bottle on each net that flies off when a goal goes in high, benches that bang their sticks on the
   boards after a goal, hit or big save, and fans who bang on the glass when somebody is hit in front of them.

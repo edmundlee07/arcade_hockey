@@ -32,6 +32,9 @@ the odd fight. See [PLAN.md](PLAN.md) for the thinking behind it.
 - **Every place has a trick:** the pond cracks under big hits, a dog steals the puck in the backyard, snow
   squalls blow it about at the Outdoor Classic, and octopuses land on the ice in the arena.
 - **Hat tricks:** three goals by one player and the hats come raining down.
+- **Benches and penalty boxes:** every place has a bench for each team with its players on it, and a penalty box. The pond
+  has planks on stumps and a pen made of branches, and the backyard has home-made benches and garden chairs behind a picket
+  fence. Whoever is sent off sits there until their time is up.
 - **Small touches:** sticks that snap on a hard shot, goalies who stop for a drink, a water bottle that flies off the
   net on a high goal, benches that bang their sticks on the boards, and fans who bang on the glass.
 - **Breakable glass:** a big enough hit along the boards shatters the pane.
