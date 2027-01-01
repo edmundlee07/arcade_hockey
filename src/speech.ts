@@ -12,6 +12,13 @@ import type { Overlay } from './render/renderer';
 
 /** Words in capitals tend to be spelled out a letter at a time. */
 export const plain = (text: string): string => text.toLowerCase().replace(/(^|[\s(])([a-z])/g, (_, gap: string, c: string) => gap + c.toUpperCase());
+/** Key caps have arrows and dots on them, which aren't read out as what they are called. */
+const spokenKey = (code: string): string => {
+  const arrow = /^Arrow(.+)$/.exec(code);
+  if (arrow) return `${arrow[1]} Arrow`;
+  const name = keyLabel(code);
+  return /^\W$/.test(name) ? code : name.length > 1 ? plain(name) : name;
+};
 const sentence = (text: string): string => text.charAt(0) + text.slice(1).toLowerCase();
 export const team = (id: TeamId): string => `${plain(kitOf(id).city)} ${plain(kitOf(id).name)}`;
 
@@ -37,7 +44,7 @@ export function lineOf(o: Overlay, index: number): string {
   }
   if (o.screen === 'keys' && index < ACTIONS.length * 2) {
     const action = ACTIONS[index >> 1]!;
-    return `${plain(KEY_SETS[index % 2]!)}, ${plain(ACTION_NAMES[action]).replace(' / ', ' or ')}: ${keyLabel(PLAYER_KEYS[index % 2]![action])}`;
+    return `${plain(KEY_SETS[index % 2]!)}, ${plain(ACTION_NAMES[action]).replace(' / ', ' or ')}: ${spokenKey(PLAYER_KEYS[index % 2]![action])}`;
   }
   if (o.screen === 'places' && index < PLACE_IDS.length) return `${plain(text)}. ${PLACES[PLACE_IDS[index]!].about.map(sentence).join(' ')}`;
   return plain(text.replace(/\s*< (.*) >$/, ': $1'));
@@ -46,7 +53,7 @@ export function lineOf(o: Overlay, index: number): string {
 /** What a screen is for, as it comes up. */
 export function headingOf(o: Overlay, teams: readonly [TeamId, TeamId], score: readonly number[], duel = false): string {
   const keys = PLAYER_KEYS[o.soloSet];
-  const skate = [keys.up, keys.left, keys.down, keys.right].map((code) => keyLabel(code)).join(', ');
+  const skate = [keys.up, keys.left, keys.down, keys.right].map(spokenKey).join(', ');
   const press = o.touch ? '' : ' Press Enter to skip.';
   switch (o.screen) {
     case 'start': return `Coast to Coast, an arcade hockey game. ${o.touch ? 'Tap' : 'Press any key'} to start.`;
@@ -54,10 +61,10 @@ export function headingOf(o: Overlay, teams: readonly [TeamId, TeamId], score: r
     case 'places': return 'Pick your ice.';
     case 'teams': return 'Pick your team. Left and right change it.';
     case 'jerseys': return 'Pick your jersey. Left and right change it.';
-    case 'loading': if (duel) return `Shootout. ${teams.map(team).join(' against ')}. ${o.touch ? 'Steer with your left thumb, and press on the right to shoot, or to dive when you are in goal.' : `Skate with ${skate}. ${plain(keyLabel(keys.b2))} shoots, or dives when you are in goal.`}${press}`;
+    case 'loading': if (duel) return `Shootout. ${teams.map(team).join(' against ')}. ${o.touch ? 'Steer with your left thumb, and press on the right to shoot, or to dive when you are in goal.' : `Skate with ${skate}. ${spokenKey(keys.b2)} shoots, or dives when you are in goal.`}${press}`;
     return o.touch
       ? `${teams.map(team).join(' against ')}. Steer with your left thumb. On the right are shoot, which also hits, and pass, which also switches player.`
-      : `${teams.map(team).join(' against ')}. Skate with ${skate}. ${plain(keyLabel(keys.b2))} shoots or hits. ${plain(keyLabel(keys.b1))} passes or switches player.${press}`;
+      : `${teams.map(team).join(' against ')}. Skate with ${skate}. ${spokenKey(keys.b2)} shoots or hits. ${spokenKey(keys.b1)} passes or switches player.${press}`;
     case 'scene': return `Ceremony.${press}`;
     case 'play': return 'Playing.';
     case 'paused': return `Paused. ${scoreLine(teams, score)}.`;

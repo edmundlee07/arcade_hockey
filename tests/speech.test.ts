@@ -16,6 +16,15 @@ describe('what a screen reader says', () => {
     expect(speech.lineOf(on('teams', ['', '', 'LEVEL  < EASY >']), 2)).toBe('Level: Easy');
   });
 
+  it('calls keys by their names, not by what is printed on them', () => {
+    const o = on('keys', Array<string>(12).fill(''));
+    const said = Array.from({ length: 12 }, (_, i) => speech.lineOf(o, i).split(': ')[1]);
+    expect(said).toContain('Up Arrow');
+    expect(said).toContain('Down Arrow');
+    expect(said).toContain('Space');
+    for (const name of said) expect(name).toMatch(/^[A-Z0-9][A-Za-z0-9 ]*$/);
+  });
+
   it('has words for everything that is only drawn', () => {
     const teams = on('teams', ['', '', 'LEVEL  < EASY >', 'PICK JERSEYS', 'BACK']);
     expect(speech.lineOf(teams, 0)).toMatch(/^Your team: Montreal Owls\. Speed \d/);
