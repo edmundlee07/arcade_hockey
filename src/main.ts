@@ -8,7 +8,7 @@ import { PLACE_IDS, PLACES } from './data/places';
 import type { Place } from './data/places';
 import { ALL_WEARS, TEAM_IDS, WEARS, wearsFor } from './data/teams';
 import type { TeamId, Wear } from './data/teams';
-import { enlarge, LOADING, ON_PHONES, STEP, TWO_PLAYERS } from './data/tuning';
+import { enlarge, LOADING, LOADING_AGAIN, ON_PHONES, STEP, TWO_PLAYERS } from './data/tuning';
 import type { Level } from './data/tuning';
 import { ACTIONS, canUse, changeKey, Keyboard, keyLabel, PLAYER_KEYS, setKeys } from './input/keyboard';
 import { Gamepads, PADS } from './input/gamepad';
@@ -30,6 +30,7 @@ import { threeStars } from './sim/stars';
 import { CENTER_X, clamp, goalLineY } from './sim/rink';
 import type { Input, World } from './sim/types';
 import { createWorld, step } from './sim/world';
+import { headingOf, lineOf, plain, scoreLine, team as spokenTeam } from './speech';
 import { load, save } from './store';
 
 type Mode = 'demo' | 'one' | 'two' | 'cup' | 'shootout' | 'practice';
@@ -88,14 +89,22 @@ renderer.goldPuck = prizes.golden;
 /** Tips already acted on, so each is only shown until it has been used. */
 let learned: { puck: boolean; chase: boolean }[] = [];
 let menuIndex = 0;
+/** What a screen reader was last told, and the two places that it finds things. */
+const spoken = document.querySelector<HTMLElement>('#say')!;
+const buttons = document.querySelector<HTMLElement>('#menu')!;
+let told = { screen: '', line: '' };
+let telling = false;
 let items: Item[] = [];
 /** Where the controls screen was opened from. */
 let keysFrom: 'title' | 'paused' = 'title';
 /** When this screen came up. */
 let arrived = 0;
 let riff = 0;
-/** Seconds left of the loading screen, and whether anyone is here to see it. */
+/** Seconds left of the loading screen, out of how many, and whether anyone is here to see it. */
 let loading = 0;
+let wait = LOADING;
+/** How long it has gone on past that, for a place that isn't ready. */
+let late = 0;
 let looking = true;
 
 const overlay: Overlay = {
@@ -126,7 +135,7 @@ let reel: Reel | null = null;
 const CUTS: readonly Sweep[] = ['slant', 'ice'];
 
 function startReel(): void {
-  reel = calm.matches ? null : new Reel(picks[0], (kind) => renderer.has(kind));
+  reel = calm.matches ? null : new Reel(picks[0], (kind, cast) => renderer.has(kind, cast));
   if (reel) showShot(reel);
   else overlay.shot = null;
 }
@@ -148,18 +157,27 @@ function runReel(from: Reel, dt: number): void {
   const said = from.run(dt, () => renderer.remember(w()), () => {
     renderer.skate(w(), from.match.inputs);
     for (const e of w().events) renderer.onEvent(e, w());
-  });
+  }, overlay.screen !== 'start');
   if (lifting && scene.age >= LIFTED) renderer.cupUp(scene);
   if (said === 'swipe') renderer.wipe(CUTS[from.shot.count % CUTS.length]);
   else if (said === 'cut') {
     from.next(overlay.screen !== 'start');
     showShot(from);
-  } else if ((turns = !turns) && !from.scout(SPARE)) return;
-  else renderer.prepare(performance.now() + SPARE, from.coming);
+  } else getOn(from, 4);
 }
-/** Finding highlights and getting the rest of the game ready take turns, for so many milliseconds of each frame. */
+
+/** Finding highlights and getting the rest of the game ready take turns, for so many milliseconds at a time. */
 const SPARE = 2.5;
 let turns = false;
+let rested = 0;
+/** Does a little of either, and then rests for `ease` times as long as it took, so that a slow phone still keeps up. */
+function getOn(from: Reel, ease: number): void {
+  const now = performance.now();
+  if (now < rested) return;
+  if (renderer.hurried || !(turns = !turns) || from.scout(SPARE)) renderer.prepare(performance.now() + SPARE, overlay.screen === 'start' ? from.coming : [{ teams: picks, wears }, ...from.coming]);
+  const done = performance.now();
+  rested = done + (done - now) * ease;
+}
 
 // ------------------------------------------------------------------- menus
 
@@ -257,6 +275,58 @@ function showMenu(): void {
   items = menuItems();
   menuIndex = Math.min(menuIndex, Math.max(0, items.length - 1));
   overlay.menu = items.length ? { items: items.map((i) => i.text), index: menuIndex } : null;
+  // Some screens are set up in two goes, which should be read out as one.
+  if (telling) return;
+  telling = true;
+  queueMicrotask(tell);
+}
+
+// ---------------------------------------------------------- for screen readers
+
+/** Has something read out. */
+function say(text: string): void {
+  // The same words twice running would be missed.
+  spoken.textContent = spoken.textContent === text ? `${text}\u00a0` : text;
+}
+
+/** Reads out the line that is lit, after what the screen is for if that is new, and keeps a real button for every line. */
+function tell(): void {
+  telling = false;
+  const { screen, menu } = overlay;
+  const lines = menu ? menu.items.map((_, i) => lineOf(overlay, i)) : [];
+  const line = [overlay.asking === null ? lines[menuIndex] ?? '' : 'Press the new key.', plain(overlay.note)].filter(Boolean).join('. ');
+  const fresh = told.screen !== screen;
+  if (fresh || told.line !== line) say([fresh ? headingOf(overlay, teams, world.score, !!match?.duel) : '', line].filter(Boolean).join(' '));
+  told = { screen, line };
+  const extra = { start: 'Start', loading: 'Skip', scene: 'Skip', play: 'Pause' }[screen as string];
+  const labels = extra ? [extra] : lines;
+  while (buttons.children.length > labels.length) buttons.lastChild!.remove();
+  labels.forEach((label, i) => {
+    let button = buttons.children[i] as HTMLButtonElement | undefined;
+    if (!button) {
+      button = document.createElement('button');
+      // Keys belong to the game. These are for swiping through.
+      button.tabIndex = -1;
+      button.addEventListener('click', () => pickButton(i));
+      buttons.append(button);
+    }
+    if (button.textContent !== label) button.textContent = label;
+  });
+}
+
+function pickButton(i: number): void {
+  sound.start();
+  looking = true;
+  const { screen } = overlay;
+  if (screen === 'start') enter();
+  else if (screen === 'loading') skipLoading();
+  else if (screen === 'scene') skipScenes();
+  else if (screen === 'play') go('paused');
+  // Lines that change with left and right go round and round. Every jersey has a button of its own.
+  else if (items[i]?.step && !(screen === 'jerseys' && i > 3)) {
+    menuIndex = i;
+    nudge(i, 1);
+  } else choose(i);
 }
 
 function go(screen: Overlay['screen'], index = 0): void {
@@ -273,8 +343,18 @@ function go(screen: Overlay['screen'], index = 0): void {
   showMenu();
 }
 
+/** Whether this is a part of somebody else's page. */
+const embedded = window.self !== window.top;
+/** Until the game is started, a swipe over it should move the page that it is on. After that, the game needs them all. */
+function yieldSwipes(on: boolean): void {
+  canvas.style.touchAction = on ? 'pan-y' : '';
+  document.documentElement.style.overscrollBehavior = document.body.style.overscrollBehavior = on ? 'auto' : '';
+}
+if (embedded) yieldSwipes(true);
+
 /** Leaves the opening screen. */
 function enter(): void {
+  yieldSwipes(false);
   sound.tick(true);
   go('title');
   // The flat pictures would hide the menu.
@@ -462,10 +542,15 @@ function start(next: Mode, stay = false, quick = false): void {
     renderer.remember(world);
   }
   behind = 0;
-  loading = LOADING;
+  // The controls stay up long enough to read the first time, and are only a reminder after that.
+  wait = loading = load(lesson()) ? LOADING_AGAIN : LOADING;
+  late = 0;
   overlay.loaded = 0;
   if (!stay) go(demo ? 'title' : showKeys ? 'loading' : 'play');
 }
+
+/** Shootouts have controls of their own. */
+const lesson = (): string => (mode === 'shootout' ? 'seen-shootout' : 'seen-controls');
 
 /** Nobody brings an organ to a pond. */
 function organ(...tune: Parameters<Sound['music']>): void {
@@ -478,9 +563,12 @@ function getReady(dt: number): void {
   if (!looking) return;
   const before = loading;
   loading -= dt;
-  overlay.loaded = Math.min(1, 1 - (loading - WIPE) / (LOADING - WIPE));
+  // Building what is left all at once would be seen as a freeze. This is a few more frames.
+  if (loading <= WIPE && before > WIPE && renderer.building && (late += Math.min(dt, 0.1)) < 2) loading = WIPE + 0.001;
+  overlay.loaded = Math.min(1, 1 - (loading - WIPE) / (wait - WIPE));
   if (loading <= WIPE && before > WIPE) swipe(overlay.cup ? 'ice' : 'versus');
   if (loading > 0) return;
+  save(lesson(), 'yes');
   sound.hush();
   // Nobody turns the lights down on a pond, or for a shootout.
   if (!overlay.cup && (match!.duel || !PLACES[venue].full)) return faceOff();
@@ -559,6 +647,7 @@ function skipLoading(): void {
 }
 
 function onKey(code: string): void {
+  if (!renderer.works) return;
   overlay.pad = null;
   press(code);
 }
@@ -727,7 +816,9 @@ canvas.addEventListener('pointerup', (e) => {
 canvas.addEventListener('touchend', () => sound.start());
 canvas.addEventListener('pointercancel', (e) => touch.up(e.pointerId));
 // Stops long presses and double taps from selecting or zooming the picture.
-canvas.addEventListener('touchstart', (e) => e.preventDefault(), { passive: false });
+canvas.addEventListener('touchstart', (e) => {
+  if (!embedded || overlay.screen !== 'start') e.preventDefault();
+}, { passive: false });
 canvas.addEventListener('contextmenu', (e) => e.preventDefault());
 
 let pressed = '';
@@ -815,6 +906,7 @@ function tick(): void {
     if (e.type === 'hit' && e.on !== undefined) hold = 0.07;
     if (e.type === 'goal') {
       hold = 0.1;
+      say(`Goal, ${spokenTeam(team)}! ${scoreLine(teams, world.score)}.`);
       if (ours) organ(GOALS[(world.score[0] + world.score[1]) % GOALS.length]!, false, lengthOf(HORNS[team].blasts) - 0.1);
     }
     if (e.type in BUZZ && overlay.touch) navigator.vibrate?.(BUZZ[e.type]!);
@@ -851,6 +943,7 @@ const BUZZ: Record<string, number> = { penalty: 30, trip: 25, glass: 60, hot: 30
 function stoppage(before: World['phase']): void {
   if (world.phase === 'lineup') sound.slam();
   if (before === 'drop' && world.phase === 'play') renderer.faceWon(world);
+  if (world.phase === 'break') say(`End of the ${['first', 'second', 'third'][match!.period - 1] ?? 'last'} period. ${scoreLine(teams, world.score)}.`);
   if (world.phase === 'break') organ(REST);
   // Nerves: no organ until it is all over.
   else if (match?.duel && world.phase !== 'over') return;
@@ -924,7 +1017,11 @@ function frame(now: number): void {
   if (overlay.screen === 'title' || overlay.screen === 'places' || overlay.screen === 'teams' || overlay.screen === 'jerseys' || overlay.screen === 'loading') sound.music(THEME, true);
   sound.update();
   listen(running ? dt : 0);
-  if (reel) {
+  if (reel && renderer.covered(overlay)) {
+    // Nobody can see the highlights, so they wait, and there is more time for the two in front.
+    getOn(reel, renderer.hurried ? 1 : 5);
+    renderer.draw(reel.match.world, reel.match, reel.blend, 0, overlay, touch);
+  } else if (reel) {
     runReel(reel, Math.min(dt, 0.1));
     renderer.draw(reel.match.world, reel.match, reel.blend, dt * reel.speed, overlay, touch);
   } else renderer.draw(world, match, Math.min(1, behind / STEP), running ? dt : 0, overlay, touch);
@@ -973,9 +1070,21 @@ if (import.meta.env.PROD && location.protocol !== 'file:') {
 renderer.remember(world);
 // The first picture is the slowest, as everything in it has to be made.
 // Starting it a moment late lets the page say so first.
-requestAnimationFrame(() => setTimeout(() => {
-  startReel();
-  frame(performance.now());
-  document.getElementById('wait')?.remove();
-}));
-canvas.focus();
+if (renderer.works) {
+  requestAnimationFrame(() => setTimeout(() => {
+    startReel();
+    frame(performance.now());
+    document.getElementById('wait')?.remove();
+  }));
+  canvas.focus();
+} else {
+  // Better to say so than to let somebody into a game that they can't see.
+  for (const it of [canvas, document.querySelector('#rink')!, spoken, buttons]) it.remove();
+  const sorry = document.querySelector<HTMLElement>('#wait')!;
+  const why = document.createElement('span');
+  why.textContent = 'Sorry, this browser can\u2019t show the game. It is drawn in 3D, which needs WebGL 2.';
+  const what = document.createElement('span');
+  what.textContent = 'Try an up-to-date Chrome, Safari, Firefox or Edge, or turn on graphics acceleration in this one\u2019s settings.';
+  sorry.className = 'sorry';
+  sorry.replaceChildren(sorry.querySelector('b')!, why, what);
+}

@@ -4,7 +4,7 @@ import { Sticks } from '../src/audio/sticks';
 import { GOALS, notesOf, LOSE, REST, RIFFS, THEME, WIN } from '../src/audio/music';
 import { ACTIONS, canUse, changeKey, keyLabel, PLAYER_KEYS, setKeys } from '../src/input/keyboard';
 import { Touch } from '../src/input/touch';
-import { kitOf, kitsFor, numberOf, plate, TEAM_IDS, TEAMS, WEARS, wearsFor } from '../src/data/teams';
+import { kitOf, kitsFor, numberOf, plate, TEAM_IDS, TEAMS, WEARS, contrast, wearsFor } from '../src/data/teams';
 import { lookOf } from '../src/render/outfit';
 import { HEAD, headOf, helmetMesh } from '../src/render/head';
 import { maskPaint } from '../src/render/mask';
@@ -868,11 +868,19 @@ describe('team colours', () => {
           for (const theirs of WEARS) {
             const [a, b] = kitsFor([home, away], [mine, theirs]);
             expect(apart(a.jersey, b.jersey), `${home} ${mine} ${away} ${theirs} sweaters`).toBeGreaterThan(110);
+            expect(contrast(a.jersey, b.jersey), `${home} ${mine} ${away} ${theirs} to anybody colour-blind`).toBeGreaterThanOrEqual(0.1);
             expect(apart(plate(a), plate(b)), `${home} ${away} score box`).toBeGreaterThan(90);
           }
         }
       }
     }
+  });
+
+  it('never puts green against red, which some people see as the same', () => {
+    expect(contrast('#ffffff', '#000000')).toBeCloseTo(1);
+    expect(wearsFor(['owls', 'beavers'], 'home')).not.toContain('alternate');
+    expect(wearsFor(['beavers', 'motors'], 'alternate')).not.toContain('home');
+    expect(wearsFor(['hounds', 'pigeons'], 'home')).toContain('home');
   });
 
   it('gives every team three different sweaters, and always wears the one you picked', () => {

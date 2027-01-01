@@ -297,8 +297,12 @@ export const gearFor = (kit: Kit): Uint8Array => atOnce(gearing(kit));
 export function* gearing(kit: Kit): Generator<void, Uint8Array> {
   const key = [kit.name, kit.jersey].join();
   let made = sets.get(key);
-  if (!made) {
-    if (sets.size > 8) sets.clear();
+  // The last ones used stay at the end of the list.
+  if (made) {
+    sets.delete(key);
+    sets.set(key, made);
+  } else {
+    if (sets.size > 8) sets.delete(sets.keys().next().value!);
     made = paintEverything().slice();
     yield* outfit(made, kit);
     sets.set(key, made);

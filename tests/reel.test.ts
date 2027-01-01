@@ -54,6 +54,33 @@ describe('the highlight reel', () => {
     expect(seen.has('backyard')).toBe(true);
   });
 
+  it('holds a shot until the players in the next one are ready, though not for ever', () => {
+    let ready = false;
+    const slow = new Reel('owls', () => ready);
+    const wait = (seconds: number) => {
+      let said: string[] = [];
+      for (let t = 0; t < seconds; t += 1 / 60) {
+        const s = slow.run(1 / 60, () => {}, () => {}, true);
+        if (s) said = [...said, s];
+        if (s === 'cut') break;
+      }
+      return said;
+    };
+    expect(wait(7)).toEqual([]);
+    ready = true;
+    expect(wait(1)).toEqual(['swipe', 'cut']);
+    // The next face-off is between whoever was promised.
+    const { teams } = slow.coming[0]!;
+    slow.next(true);
+    expect(slow.shot.teams).toEqual(teams);
+    ready = false;
+    expect(wait(14)).toEqual(['swipe', 'cut']);
+    const before = slow.shot.teams;
+    slow.next(true);
+    expect(slow.shot.kind).toBe('open');
+    expect(slow.shot.teams).toEqual(before);
+  });
+
   it('starts with a face-off when it has nothing yet, and shows no flat pictures behind a menu', () => {
     const fresh = new Reel('owls', (kind) => kind !== 'cup');
     expect(fresh.shot.kind).toBe('open');

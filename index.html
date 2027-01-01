@@ -60,6 +60,26 @@
     letter-spacing: 0.12em;
     pointer-events: none;
   }
+  /* When there is no game to wait for. */
+  #wait.sorry {
+    gap: 18px;
+    padding: 24px;
+    justify-items: center;
+    color: #c4d4f8;
+    font: 500 17px/1.5 system-ui, sans-serif;
+    letter-spacing: 0;
+    pointer-events: auto;
+  }
+  #wait.sorry span { max-width: 26em; }
+  /* For screen readers, which can't see into a picture. */
+  .unseen {
+    position: fixed;
+    width: 1px;
+    height: 1px;
+    overflow: hidden;
+    clip-path: inset(50%);
+    white-space: nowrap;
+  }
   #wait b {
     color: #fff;
     font: italic 900 30px/1 system-ui, sans-serif;
@@ -69,7 +89,9 @@
 </head>
 <body>
 <canvas id="rink" aria-hidden="true"></canvas>
-<canvas id="game" tabindex="0" role="img" aria-label="Coast to Coast, an ice hockey game. On a keyboard, move with W A S D or the arrow keys, shoot with Space and pass with N, unless you change them, and pause with P. On a phone, the left thumb steers and the right thumb has two buttons."></canvas>
+<canvas id="game" tabindex="0" role="application" aria-label="Coast to Coast, an ice hockey game. Skate with W A S D or the arrow keys, shoot with Space and pass with N, unless you change them, and pause with P. On a phone, the left thumb steers and the right thumb has two buttons."></canvas>
+<div id="say" class="unseen" role="status" aria-live="polite"></div>
+<div id="menu" class="unseen" role="group" aria-label="Menu"></div>
 <p id="wait"><b>COAST TO COAST</b>LACING UP</p>
 <script type="module" src="/src/main.ts"></script>
 </body>

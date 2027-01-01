@@ -2,6 +2,7 @@ import type { Kit } from '../data/teams';
 import { LETTERS, Sheet, span } from './lettering';
 import { logo } from './logo';
 import { M } from './mold';
+import { atOnce } from './slowly';
 import { bright, lettering, REFEREE, worn } from './outfit';
 import { makeCanvas } from './text';
 import { Gear, GEAR, SHIRT } from './weave';
@@ -242,18 +243,22 @@ function pattern(kit: Kit, x: number, y: number, back: boolean): string {
 
 const shirts = new Map<string, HTMLCanvasElement>();
 /** Everything on one player's sweater: front, back and a sleeve, one above the other. */
-export function shirtFor(kit: Kit, who: number): HTMLCanvasElement {
+export const shirtFor = (kit: Kit, who: number): HTMLCanvasElement => atOnce(shirting(kit, who));
+/** The same, a little at a time. */
+export function* shirting(kit: Kit, who: number): Generator<void, HTMLCanvasElement> {
   const key = [kit.name, kit.jersey, who, kit.players[who]].join();
   let made = shirts.get(key);
-  if (!made) {
-    // Two teams, and a few more for people trying on others.
-    if (shirts.size > 40) shirts.clear();
-    shirts.set(key, (made = sew(kit, who)));
+  // Two teams, and a few more for people trying on others. The last ones used stay at the end of the list.
+  if (made) shirts.delete(key);
+  else {
+    if (shirts.size > 40) shirts.delete(shirts.keys().next().value!);
+    made = yield* sew(kit, who);
   }
+  shirts.set(key, made);
   return made;
 }
 
-function sew(kit: Kit, who: number): HTMLCanvasElement {
+function* sew(kit: Kit, who: number): Generator<void, HTMLCanvasElement> {
   const { wide: W, tall: H } = SHIRT;
   const [canvas, g] = makeCanvas(W, H);
   const image = g.createImageData(W, H);
@@ -273,6 +278,7 @@ function sew(kit: Kit, who: number): HTMLCanvasElement {
   };
   const { jersey, trim, third } = kit;
   for (const back of [false, true]) for (let y = 0; y < 128; y++) for (let x = 0; x < W; x++) {
+    if (x === 0 && y % 32 === 31) yield;
     let c = pattern(kit, across(x), downTo(y), back);
     // Clear cloth round the crest and behind the number, so stripes don't run into them.
     const topped = kit.cut === 'yoke' || kit.cut === 'shoulders';
@@ -286,6 +292,8 @@ function sew(kit: Kit, who: number): HTMLCanvasElement {
     const at = (v - 0.69) / 0.2;
     lay(x, y + 256, v < 0.2 ? (v > 0.185 && top !== jersey ? third : top) : at < 0 || at > 1 ? jersey : at < 0.2 || at > 0.8 ? third : trim);
   }
+
+  yield;
 
   /** Letters with an edge, middle at `x`, sewn on so that they stand a little off the cloth. */
   const stitched = (text: string, x: number, y: number, tall: number, squeeze: number, ink: string, edge: string, thick: number): void => {
@@ -311,6 +319,7 @@ function sew(kit: Kit, who: number): HTMLCanvasElement {
   // It moves to the other side if a sash is in the way.
   if (who < 2) stitched(who ? 'A' : 'C', kit.cut === 'sash' ? 38 : 89, 7, 14, 0.95, pale ? '#101018' : '#ffffff', kit.cut === 'yoke' ? '' : third === jersey ? '' : third, 0);
   g.putImageData(image, 0, 0);
+  yield;
 
   // A laced neck, which only shows in front of a goalie's open collar.
   if (who === 3) {

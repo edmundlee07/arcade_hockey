@@ -14,6 +14,13 @@ const FONT: Record<string, string> = {
   '^': '04027F0204', _: '10207F2010', '<': '081C2A0808', '>': '08082A1C08',
 };
 
+/** The small letters with two rows drawn twice, for phones, where they would be hard to read. No wider, so they still fit. */
+const TALL = [0, 1, 2, 2, 3, 4, 4, 5, 6];
+const SHORT = [0, 1, 2, 3, 4, 5, 6];
+let tall = false;
+/** Turned on for whatever is drawn over the picture on a phone, and not for lettering that is part of it. */
+export const setTall = (on: boolean): void => void (tall = on);
+
 type Canvas = HTMLCanvasElement;
 const cache = new Map<string, Canvas>();
 
@@ -28,11 +35,12 @@ export const textWidth = (text: string, size = 1): number => (text.length * 6 - 
 
 /** Draws text once, then reuses the picture. */
 function textImage(text: string, color: string, size: number, shadow: string): Canvas {
-  const key = `${size}${color}${shadow}${text}`;
+  const rows = tall && size === 1 ? TALL : SHORT;
+  const key = `${size}${rows.length}${color}${shadow}${text}`;
   const found = cache.get(key);
   if (found) return found;
   if (cache.size > 300) cache.clear();
-  const [c, g] = makeCanvas(textWidth(text, size) + size, 8 * size);
+  const [c, g] = makeCanvas(textWidth(text, size) + size, (rows.length + 1) * size);
   const drop = Math.ceil(size / 3);
   for (const [offset, fill] of [[drop, shadow], [0, color]] as const) {
     if (!fill) continue;
@@ -42,8 +50,8 @@ function textImage(text: string, color: string, size: number, shadow: string): C
       if (!bits) continue;
       for (let col = 0; col < 5; col++) {
         const v = parseInt(bits.slice(col * 2, col * 2 + 2), 16);
-        for (let row = 0; row < 7; row++) {
-          if (v & (1 << row)) g.fillRect((i * 6 + col) * size + offset, row * size + offset, size, size);
+        for (let row = 0; row < rows.length; row++) {
+          if (v & (1 << rows[row]!)) g.fillRect((i * 6 + col) * size + offset, row * size + offset, size, size);
         }
       }
     }
@@ -60,7 +68,7 @@ export function drawText(
   { size = 1, align = 0, shadow = '', wide = 1 }: TextStyle = {},
 ): void {
   const img = textImage(text, color, size, shadow);
-  g.drawImage(img, Math.round(x - textWidth(text, size) * wide * align), Math.round(y), img.width * wide, img.height);
+  g.drawImage(img, Math.round(x - textWidth(text, size) * wide * align), Math.round(y) - (tall && size === 1 ? 1 : 0), img.width * wide, img.height);
 }
 
 /** White letters with a coloured edge, readable on the ice. */

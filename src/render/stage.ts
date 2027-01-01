@@ -20,7 +20,7 @@ import type { Outdoors } from './outdoors';
 import { CHIMNEY, FIRE, STOVE } from './pond';
 import { BULBS, HANG, WORK_LAMPS, YARD_SMOKE } from './yard';
 import type { Camera } from './camera';
-import { refereeShirt, shirtFor, smaller } from './fabric';
+import { refereeShirt, shirtFor, shirting, smaller } from './fabric';
 import { CLOTH_TOP, FACE_TOP, Figures, M, markOn, maskOf, MATERIALS, palettesOf, SEAT } from './figure';
 import type { Frame, Shape } from './figure';
 import { gearFor, gearing } from './goalie';
@@ -791,20 +791,33 @@ const lookFor = (kits: readonly [Kit, Kit], season: string): string => `${kits[0
 /** A body mesh on the graphics card, and where its heads go. */
 interface Dressed extends Shapes { heads: readonly Spot[]; buffers: readonly WebGLBuffer[] }
 
+/** A gear picture, and the smaller copies of it. */
+const shrunk = new WeakMap<Uint8Array, readonly Uint8Array[]>();
+function* shrinking(dots: Uint8Array): Generator<void, readonly Uint8Array[]> {
+  const made = shrunk.get(dots);
+  if (made) return made;
+  const sizes = [dots];
+  for (let w: number = GEAR.wide; sizes.length < 4; w /= 2) {
+    yield;
+    sizes.push(smaller(sizes.at(-1)!, w));
+  }
+  shrunk.set(dots, sizes);
+  return sizes;
+}
+
 /** Paints everything one team needs for a close-up, a piece at a time. */
 function* dressUp(kit: Kit): Generator<void, void> {
-  yield* gearing(kit);
+  yield* shrinking(yield* gearing(kit));
   yield;
   for (const who of [0, 1, 2, 3]) {
-    shirtFor(kit, who);
+    yield* shirting(kit, who);
     yield;
     if (who === 3) break;
-    for (const mood of [0, 1, 2, 3]) {
-      headOf(lookOf(kit, who), mood, 'helmet');
-      yield;
-      headPaint(lookOf(kit, who), mood);
-      yield;
-    }
+    // Other moods can follow once they are on.
+    headOf(lookOf(kit, who), Mood.Calm, 'helmet');
+    yield;
+    headPaint(lookOf(kit, who), Mood.Calm);
+    yield;
     helmetPaint(kit.helmet, markOn(kit), numberOf(kit, who));
     yield;
   }
@@ -816,6 +829,10 @@ const HERE = [0, 0, 1, 0];
 const OUTDOORS: readonly Outdoors[] = ['pond', 'classic', 'backyard'];
 /** Places by number, for the shaders. */
 const AT = Object.fromEntries(PLACE_IDS.map((id, i) => [id, i])) as Record<Place, number>;
+
+/** The square with somebody's face on it, in the picture of all of them. */
+const cellOf = (kit: 0 | 1 | 2 | 3, who: number, mood: number): number =>
+  kit === 2 && who === REFEREE.who ? REF_CELLS + mood : ((kit > 1 ? 8 : kit * 4) + (who % 4)) * 4 + mood;
 
 export class Stage {
   /** Turned off if the device can't keep up: shaped shadows, reflections, skate marks and coloured light. */
@@ -922,6 +939,11 @@ export class Stage {
   /** False while start-up work is still spread over the frames. */
   get settled(): boolean {
     return !this.works || (!this.chores && !this.ahead && this.figures.tidy);
+  }
+
+  /** Whether the place for the next match is still being built. */
+  get building(): boolean {
+    return this.works && this.alive && !!this.chores;
   }
 
   /** The place being shown. */
@@ -1170,11 +1192,14 @@ export class Stage {
     this.outfits = paintOutfits(kits);
     this.relieved = -1;
     this.waiting.length = 0;
-    for (let mood = 0; mood < 4; mood++) for (const kit of [0, 1] as const) for (const who of [0, 1, 2]) {
+    const faces = (mood: number) => { for (const kit of [0, 1] as const) for (const who of [0, 1, 2]) {
       // The shape in one go and the paint in another.
       this.waiting.push(() => { headOf(lookOf(kits[kit], who), mood, 'helmet'); }, () => { this.headFor(kit, who, mood, 'helmet'); });
-    }
-    for (const shape of this.figures.usual) if (shape.body && !this.bodies.has(shape)) this.waiting.push(() => { if (!this.bodies.has(shape)) this.bodyFor(shape); });
+    } };
+    for (const kit of kits) this.expect(kit);
+    faces(0);
+    for (const shape of [this.figures.benches[0]!, ...this.figures.usual]) if (shape.body && !this.bodies.has(shape)) this.waiting.push(() => { if (!this.bodies.has(shape)) this.bodyFor(shape); });
+    for (const mood of [1, 2, 3]) faces(mood);
     this.picture(this.outfits, this.pictures.outfits);
     const look = lookFor(colours, season);
     this.colours = colours;
@@ -1203,15 +1228,20 @@ export class Stage {
     this.gl.bufferData(this.gl.ARRAY_BUFFER, this.figures.data, this.gl.STATIC_DRAW);
   }
 
-  /** Does a little of the work for everything that might be shown later, when there is nothing more urgent. False if it is all done. */
-  prepare(): boolean {
+  /** Does a little of the work for the next few shots, or for everywhere that might be shown `later`. False if it is all done. */
+  prepare(later = false): boolean {
     if (!this.works || !this.alive || this.chores || !this.figures.tidy) return false;
-    if (this.fancy && this.waiting.length) {
-      this.getReady();
+    const next = this.expected[0];
+    if (next) {
+      if (next.work.next().done) {
+        this.expected.shift();
+        this.known.set(next.name, true);
+      }
       return true;
     }
-    if (this.expected.length) {
-      if (this.expected[0]!.next().done) this.expected.shift();
+    if (!later) return false;
+    if (this.fancy && this.waiting.length) {
+      this.getReady();
       return true;
     }
     if (!this.ahead) {
@@ -1230,13 +1260,28 @@ export class Stage {
   /** Works out what a team that is about to be shown will wear, and their faces. All of it is kept where it is made. */
   expect(kit: Kit): void {
     const name = [kit.name, kit.jersey].join();
-    if (this.known.has(name)) return;
-    if (this.known.size > 6) this.known.clear();
-    this.known.add(name);
-    this.expected.push(dressUp(kit));
+    const done = this.known.get(name);
+    if (done !== undefined) {
+      // The last ones asked for stay at the end of the list.
+      this.known.delete(name);
+      this.known.set(name, done);
+      return;
+    }
+    // No more than are kept where they are made.
+    if (this.known.size > 6) for (const [old, done] of this.known) if (done) {
+      this.known.delete(old);
+      break;
+    }
+    this.known.set(name, false);
+    this.expected.push({ name, work: dressUp(kit) });
   }
-  private readonly known = new Set<string>();
-  private readonly expected: Generator<void, void>[] = [];
+  /** Whether nothing has to be painted before a team can be shown. */
+  dressed(kit: Kit): boolean {
+    return !this.works || !this.fancy || this.known.get([kit.name, kit.jersey].join()) === true;
+  }
+  /** Teams that have been expected, and whether everything they wear is ready. */
+  private readonly known = new Map<string, boolean>();
+  private readonly expected: { name: string; work: Generator<void, void> }[] = [];
   private ahead: Generator<void, void> | null = null;
 
   /** Whether something can be shown straight away. */
@@ -1450,21 +1495,36 @@ export class Stage {
   private readonly puck: [number, number] = [0, 0];
 
   private rest = 0;
-  /** Draws everything added since `begin` into part of the canvas (x, y from the bottom left). */
-  render(cam: Camera, time: number, cheer: number, box: readonly [number, number, number, number]): void {
+  /** Whatever has to be done before long, a little each frame. `playing` leaves out everything else. */
+  work(playing: boolean): void {
     if (!this.works || !this.alive) return;
     const { gl } = this;
     if (this.chores?.next().done) this.chores = null;
     else if (!this.chores && this.figures.tidyOne()) {
       gl.bindBuffer(gl.ARRAY_BUFFER, this.ballData);
       gl.bufferSubData(gl.ARRAY_BUFFER, 0, this.figures.data);
-    } else if (!this.chores && !cam.playing && this.fancy && ++this.rest % 4 === 0) this.getReady();
+    } else if (!this.chores && !playing && this.fancy && this.waiting.length) {
+      const now = performance.now();
+      if (now < this.rest) return;
+      this.getReady();
+      // Slow phones get longer to recover.
+      const done = performance.now();
+      this.rest = done + (done - now) * 5;
+    }
+  }
+
+  /** Draws everything added since `begin` into part of the canvas (x, y from the bottom left). */
+  render(cam: Camera, time: number, cheer: number, box: readonly [number, number, number, number]): void {
+    if (!this.works || !this.alive) return;
+    const { gl } = this;
+    this.work(cam.playing);
     // From here on, wherever that work has taken us.
     const outside = this.place === 'arena' ? null : this.outside[this.place]!;
     const meshes = outside?.meshes ?? this.meshes;
     const pictures = outside ? { ...this.pictures, ice: outside.ice, boards: outside.boards } : this.pictures;
     this.drawCuts();
     this.pickOut(cam);
+    if (!cam.playing && this.fancy) this.makeDo();
     gl.bindFramebuffer(gl.FRAMEBUFFER, this.target);
     gl.viewport(0, 0, cam.width, cam.height);
     gl.clearColor(...LIGHTING[this.place].far, 0);
@@ -1600,6 +1660,38 @@ export class Stage {
     }
   }
 
+  /**
+   * A new pose or a new look on a face takes a slow phone several frames to make.
+   * So only one is made at a time, and until then people stay as they last were.
+   */
+  private makeDo(): void {
+    for (let i = 0; i < this.used; i++) {
+      const f = this.list[i]!;
+      if (!f.seen || !f.shape.body) continue;
+      const who = this.figures.benches.includes(f.shape) ? -1 - f.kit : f.kit * 16 + f.who;
+      const was = this.lately.get(who);
+      const now = performance.now();
+      if (was && !this.bodies.has(f.shape) && this.bodies.has(was)) {
+        if (now < this.rest) f.shape = was;
+        else {
+          this.bodyFor(f.shape);
+          this.rest = now + (performance.now() - now) * 3;
+        }
+      }
+      this.lately.set(who, f.shape);
+      if (who >= 0 && f.mood !== Mood.Calm && !this.faced(f.kit, f.who, f.mood) && this.faced(f.kit, f.who, Mood.Calm)) {
+        if (now < this.rest) f.mood = Mood.Calm;
+        else {
+          this.gl.bindTexture(this.gl.TEXTURE_2D, this.pictures.heads);
+          this.headFor(f.kit, f.who, f.mood, 'helmet');
+          this.rest = now + (performance.now() - now) * 3;
+        }
+      }
+    }
+    this.gl.bindVertexArray(null);
+  }
+  private readonly lately = new Map<number, Shape>();
+
   private use(p: Program, cam: Camera): void {
     const { gl } = this;
     gl.useProgram(p.id);
@@ -1689,9 +1781,13 @@ export class Stage {
     const staff = kit > 1;
     const official = kit === 2 && who === REFEREE.who;
     const skin: Skin = official ? REFEREE.look : staff ? staffLook(who % 4) : lookOf(this.kits[kit as 0 | 1], who);
-    const cell = official ? REF_CELLS + mood : ((staff ? 8 : kit * 4) + (who % 4)) * 4 + mood;
+    const cell = cellOf(kit, who, mood);
     this.paintCell(cell, staff ? 'staff' : this.kits[kit as 0 | 1].name, () => headPaint(skin, mood));
     return [this.sculpture(headOf(skin, mood, wears), HEAD), cell];
+  }
+  /** Whether somebody's face has been painted in a mood. */
+  private faced(kit: 0 | 1 | 2 | 3, who: number, mood: number): boolean {
+    return this.cells[cellOf(kit, who, mood)] === (kit > 1 ? 'staff' : this.kits[kit as 0 | 1].name);
   }
 
   /** Gets faces and poses ready a few frames apart, while nobody is playing, so that nothing stops when they are first seen. */
@@ -1735,11 +1831,7 @@ export class Stage {
     if (this.strapped[side] === name) return;
     this.strapped[side] = name;
     const { gl } = this;
-    let dots = gearFor(kit);
-    for (let level = 0, [w, h] = [GEAR.wide, GEAR.tall] as [number, number]; level < 4; level++, w /= 2, h /= 2) {
-      gl.texSubImage3D(gl.TEXTURE_2D_ARRAY, level, 0, 0, side, w, h, 1, gl.RG, gl.UNSIGNED_BYTE, dots);
-      if (level < 3) dots = smaller(dots, w);
-    }
+    atOnce(shrinking(gearFor(kit))).forEach((dots, level) => gl.texSubImage3D(gl.TEXTURE_2D_ARRAY, level, 0, 0, side, GEAR.wide >> level, GEAR.tall >> level, 1, gl.RG, gl.UNSIGNED_BYTE, dots));
   }
 
   /** The mesh of a pose, made the first time somebody sees it up close. Corners are packed small, as there are many. */

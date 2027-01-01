@@ -240,7 +240,7 @@ reflections, rafters and detailed players only appear in close-ups, to keep play
 ### Screens
 
 Startup screen (any key or a tap) → title → pick teams and a level (Easy, Normal or Hard) → pick jerseys
-→ eight seconds of loading screen showing everyone's controls (Enter or a tap skips it)
+→ eight seconds of loading screen showing everyone's controls, or three once you have seen them (Enter or a tap skips it)
 → match → the winners celebrating beside a table of numbers, with **Rematch** already selected. From the
 title to the first face-off should take under 15 seconds, or about 20 with the starting lineups.
 

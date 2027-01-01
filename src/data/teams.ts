@@ -126,10 +126,44 @@ const UNIFORMS: Record<TeamId, Record<Exclude<Wear, 'home'>, Uniform>> = {
 
 export const dressed = (id: TeamId, wear: Wear): Kit => (wear === 'home' ? TEAMS[id] : { ...TEAMS[id], ...UNIFORMS[id][wear] });
 
-/** Whether two sweaters are too close in colour to tell apart at a glance. */
+type Triple = readonly [number, number, number];
+/**
+ * What eyes without one kind of cone make of red, green and blue light: no red, no green
+ * and no blue, from Machado, Oliveira and Fernandes (2009).
+ */
+const EYES: readonly (readonly [Triple, Triple, Triple])[] = [
+  [[0.152286, 1.052583, -0.204868], [0.114503, 0.786281, 0.099216], [-0.003882, -0.048116, 1.051998]],
+  [[0.367322, 0.860646, -0.227968], [0.280085, 0.672501, 0.047413], [-0.01182, 0.04294, 0.968881]],
+  [[1.255528, -0.076749, -0.178779], [-0.078411, 0.930809, 0.147602], [0.004733, 0.691367, 0.3039]],
+];
+/** Where a colour is in OKLab, in which things that look as different are as far apart. */
+function seen(hex: string, eyes: readonly [Triple, Triple, Triple]): Triple {
+  const light = [1, 3, 5].map((i) => {
+    const v = parseInt(hex.slice(i, i + 2), 16) / 255;
+    return v <= 0.04045 ? v / 12.92 : ((v + 0.055) / 1.055) ** 2.4;
+  });
+  const by = (row: Triple, v: readonly number[]) => row[0] * v[0]! + row[1] * v[1]! + row[2] * v[2]!;
+  const rgb = eyes.map((row) => Math.max(0, Math.min(1, by(row, light))));
+  const lms = ([[0.4122214708, 0.5363325363, 0.0514459929], [0.2119034982, 0.6806995451, 0.1073969566], [0.0883024619, 0.2817188376, 0.6299787005]] as const).map((row) => Math.cbrt(by(row, rgb)));
+  return [by([0.2104542553, 0.793617785, -0.0040720468], lms), by([1.9779984951, -2.428592205, 0.4505937099], lms), by([0.0259040371, 0.7827717662, -0.808675766], lms)];
+}
+/** How different two colours look to whoever finds them hardest to tell apart. Below about 0.1, they pass for the same at a glance. */
+export const contrast = (a: string, b: string): number =>
+  Math.min(...EYES.map((eyes) => {
+    const [p, q] = [seen(a, eyes), seen(b, eyes)];
+    return Math.hypot(p[0] - q[0], p[1] - q[1], p[2] - q[2]);
+  }));
+
+/** Whether two sweaters are too close in colour to tell apart at a glance, for anybody. */
+const clashes = new Map<string, boolean>();
 function clash(a: string, b: string): boolean {
+  let same = clashes.get(a + b);
+  if (same === undefined) clashes.set(a + b, (same = alike(a, b)));
+  return same;
+}
+function alike(a: string, b: string): boolean {
   const part = (hex: string, i: number) => parseInt(hex.slice(i, i + 2), 16);
-  return Math.hypot(...[1, 3, 5].map((i) => part(a, i) - part(b, i))) < 115;
+  return Math.hypot(...[1, 3, 5].map((i) => part(a, i) - part(b, i))) < 115 || contrast(a, b) < 0.1;
 }
 
 /** What the visitors may wear against a home team in this. There is always something. */

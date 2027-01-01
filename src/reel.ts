@@ -39,7 +39,8 @@ export interface Shot {
 }
 
 /** A match put away a little before something happens in it. */
-export interface Clip { match: Match; at: number; side: Side; by: number; on: number; teams: readonly [TeamId, TeamId]; wears: readonly [Wear, Wear] }
+export interface Cast { teams: readonly [TeamId, TeamId]; wears: readonly [Wear, Wear] }
+export interface Clip extends Cast { match: Match; at: number; side: Side; by: number; on: number }
 
 const ORDER: readonly Kind[] = ['open', 'goal', 'hit', 'pond', 'teams', 'save', 'classic', 'shootout', 'fight', 'backyard', 'jerseys', 'rush', 'cup'];
 /** Shots that show no play of their own, and how many seconds they last. */
@@ -60,6 +61,9 @@ const KEPT = 17;
 const SPARE = 2;
 const NOBODY: readonly [Input, Input] = [{ x: 0, y: 0, b1: false, b2: false }, { x: 0, y: 0, b1: false, b2: false }];
 
+/** How many seconds longer a shot can stay on while the next one is being got ready. */
+const HOLD = 6;
+
 const placeOf = (kind: Kind): Place => (kind === 'pond' || kind === 'classic' || kind === 'backyard' ? kind : 'arena');
 const pick = <T>(list: readonly T[]): T => list[Math.floor(Math.random() * list.length)]!;
 const seed = (): number => (Math.random() * 2 ** 32) >>> 0;
@@ -79,18 +83,51 @@ export class Reel {
 
   private place = -1;
   private behind = 0;
-  private swiped = false;
+  /** Seconds until the cut, once it has been decided on, and how long that has been put off. */
+  private closing = Infinity;
+  private held = 0;
+  /** Who turns up for the next face-off. */
+  private guest!: TeamId;
   /** The match being searched, copies of it from the last few seconds, and what it has given so far. */
   private hunt: { match: Match; teams: readonly [TeamId, TeamId]; wears: readonly [Wear, Wear]; steps: number; copies: { match: Match; step: number }[]; kinds: readonly Moment[]; had: Set<Moment> } | null = null;
 
-  /** `home` plays in every highlight, so the rink can stay as it is. `can` says whether the picture is ready for a kind of shot. */
-  constructor(public home: TeamId, private readonly can: (kind: Kind) => boolean = () => true) {
-    this.next();
+  /** `home` plays in every highlight, so the rink can stay as it is. `can` says whether the picture is ready for a kind of shot, with these two teams if it has any. */
+  constructor(public home: TeamId, private readonly can: (kind: Kind, cast: Cast | null) => boolean = () => true) {
+    this.invite();
+    this.show('open', null, [home, this.guest]);
+    this.place = 0;
+    this.invite();
   }
 
-  /** The next few clips that have been found, soonest first. */
-  get coming(): Clip[] {
-    return ORDER.flatMap((_, i) => this.finds[ORDER[(this.place + 1 + i) % ORDER.length] as Moment]?.slice(0, 1) ?? []).slice(0, 2);
+  private invite(): void {
+    this.guest = pick(TEAM_IDS.filter((t) => t !== this.home));
+  }
+
+  /** Who is in the next few shots, soonest first. */
+  get coming(): Cast[] {
+    const cast: Cast[] = [];
+    for (let i = 1; i <= ORDER.length && cast.length < 2; i++) {
+      const next = this.castOf(ORDER[(this.place + i) % ORDER.length]!);
+      if (next) cast.push(next);
+    }
+    return cast;
+  }
+
+  /** The two teams in a kind of shot, if it has been found. The flat ones have no players. */
+  private castOf(kind: Kind): Clip | Cast | null {
+    if (kind === 'open' || kind === 'cup') return { teams: [this.home, this.guest], wears: ['home', 'home'] };
+    return kind in FLAT ? null : this.finds[kind as Moment][0] ?? this.rough[kind as Moment] ?? null;
+  }
+
+  /** The place in the order of the next shot that can be shown, or -1. */
+  private choose(plain: boolean): number {
+    for (let i = 1; i <= ORDER.length; i++) {
+      const place = (this.place + i) % ORDER.length;
+      const kind = ORDER[place]!;
+      const cast = this.castOf(kind);
+      if (kind in FLAT ? !plain && this.can(kind, null) : cast && this.can(kind, cast)) return place;
+    }
+    return -1;
   }
 
   /** Looks for highlights for so many milliseconds. True if there is nothing left to look for. */
@@ -137,10 +174,14 @@ export class Reel {
     }
   }
 
+  private hunted = false;
   private newHunt() {
-    const teams = [this.home, pick(TEAM_IDS.filter((t) => t !== this.home))] as const;
-    const mine = pick(WEARS);
-    const wears = [mine, pick(wearsFor(teams, mine))] as const;
+    // The first match is the one that is on already, as those two teams are ready to be seen.
+    const first = !this.hunted;
+    this.hunted = true;
+    const teams = first ? this.shot.teams : [this.home, pick(TEAM_IDS.filter((t) => t !== this.home))] as const;
+    const mine = first ? 'home' : pick(WEARS);
+    const wears = [mine, first ? 'home' : pick(wearsFor(teams, mine))] as const;
     // Whatever there is least of, in the order it will be needed.
     const have = (kinds: readonly Moment[]) => Math.min(...kinds.map((k) => this.finds[k].length));
     const kinds = HUNTS.reduce((a, b) => (have(b) < have(a) ? b : a));
@@ -182,26 +223,28 @@ export class Reel {
 
   /** Cuts to the next shot. `plain` leaves out the ones that are drawn flat, for behind a menu. */
   next(plain = false): void {
-    for (let tries = 0; tries < ORDER.length; tries++) {
-      this.place = (this.place + 1) % ORDER.length;
-      const kind = ORDER[this.place]!;
-      const flat = kind in FLAT;
-      if (!this.can(kind)) continue;
-      if (kind === 'open' || kind === 'cup' || (flat && !plain)) return this.show(kind, null);
-      if (flat) continue;
-      const moment = kind as Moment;
-      const clip = this.finds[moment].shift() ?? this.rough[moment];
-      delete this.rough[moment];
-      if (clip) return this.show(kind, clip);
+    const place = this.choose(plain);
+    // Nothing is ready yet: another face-off, between teams that are.
+    if (place < 0) {
+      this.place = 0;
+      return this.show('open', null, this.shot.teams, this.shot.wears);
     }
-    // Nothing found yet: another face-off.
-    this.place = 0;
-    this.show('open', null);
+    this.place = place;
+    const kind = ORDER[place]!;
+    if (kind === 'open' || kind === 'cup') {
+      this.show(kind, null, [this.home, this.guest]);
+      return this.invite();
+    }
+    if (kind in FLAT) return this.show(kind, null);
+    const moment = kind as Moment;
+    const clip = this.finds[moment].shift() ?? this.rough[moment]!;
+    delete this.rough[moment];
+    this.show(kind, clip);
   }
 
-  private show(kind: Kind, clip: Clip | null): void {
-    this.behind = 0;
-    this.swiped = false;
+  private show(kind: Kind, clip: Clip | null, teams: readonly [TeamId, TeamId] = this.shot?.teams, wears: readonly [Wear, Wear] = ['home', 'home']): void {
+    this.behind = this.held = 0;
+    this.closing = Infinity;
     const count = (this.shot?.count ?? -1) + 1;
     if (clip) {
       this.match = clip.match;
@@ -210,13 +253,12 @@ export class Reel {
     }
     // The flat ones leave the last shot standing behind them.
     const fresh = kind === 'open' || kind === 'cup';
-    const teams = fresh ? [this.home, pick(TEAM_IDS.filter((t) => t !== this.home))] as const : this.shot.teams;
     if (fresh) {
       this.match = createMatch([false, false], 'normal', seed(), 'normal', teams);
       this.match.world.phaseTime = OPENING;
     }
     this.shot = {
-      kind, count, teams, wears: fresh ? ['home', 'home'] : this.shot.wears, side: 0, by: -1, on: -1, place: fresh ? 'arena' : this.shot.place,
+      kind, count, teams, wears: fresh ? wears : this.shot.wears, side: 0, by: -1, on: -1, place: fresh ? 'arena' : this.shot.place,
       scene: kind === 'cup' ? { kind: 'lift', winner: 0, mine: true, age: CUP_FROM } : null, age: 0, since: 0,
     };
   }
@@ -246,9 +288,10 @@ export class Reel {
 
   /**
    * Moves on by so many seconds. `before` and `after` are called around every
-   * step of play. Says when it is time to hide the cut, and when to make it.
+   * step of play. Says when it is time to hide the cut, and when to make it, which
+   * waits until the next shot is ready. `plain` is the same as for `next`.
    */
-  run(dt: number, before: () => void, after: () => void): 'swipe' | 'cut' | null {
+  run(dt: number, before: () => void, after: () => void, plain = false): 'swipe' | 'cut' | null {
     const { shot } = this;
     shot.age += dt;
     if (shot.scene) shot.scene.age += dt;
@@ -260,9 +303,13 @@ export class Reel {
       shot.since++;
       after();
     }
-    if (this.left <= 0) return 'cut';
-    if (this.left > WIPE || this.swiped) return null;
-    this.swiped = true;
+    if ((this.closing -= dt) <= 0) return 'cut';
+    if (this.left > WIPE || this.closing < Infinity) return null;
+    if (this.held < HOLD && this.choose(plain) < 0) {
+      this.held += dt;
+      return null;
+    }
+    this.closing = WIPE;
     return 'swipe';
   }
 }

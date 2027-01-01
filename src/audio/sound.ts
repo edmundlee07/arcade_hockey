@@ -37,6 +37,8 @@ const PIECES: Record<string, Partial<Record<SampleName, readonly (readonly [from
     cheer: [[0.4, 3.2, 0.35, 2.2], [5.2, 3.2, 0.35, 2.2]],
   },
 };
+const pause = (ms: number): Promise<void> => new Promise((go) => setTimeout(go, ms));
+
 /** For made sounds: `rate` plays it faster and higher, or slower and lower. `copy` asks for one in particular, exactly as it is. */
 interface Play { at?: number; wet?: number; rate?: number; side?: number; copy?: number }
 
@@ -71,6 +73,8 @@ export class Sound {
   /** The made sounds, a few of each, and which was used last. */
   private readonly made: Partial<Record<SampleName, { copies: AudioBuffer[]; last: number }>> = {};
   private making: Generator<void> | null = null;
+  /** When to go on with that. It rests for as long as it worked. */
+  private rested = 0;
   /** Recordings go first, as they take the place of sounds that would be made. */
   private unpacking = false;
   /** Where the play is. Things further away are quieter. */
@@ -145,24 +149,37 @@ export class Sound {
     this.blades.connect(this.master);
     this.unpacking = true;
     // Whatever can't be unpacked is made as usual.
-    void Promise.allSettled(Object.entries(this.recordings).map(([name, address]) => this.unpack(ctx, address, PIECES[name] ?? {})))
-      .then(() => (this.unpacking = false));
+    // One at a time and a moment later, as the picture is busy when a key is first pressed.
+    void (async () => {
+      for (const [name, address] of Object.entries(this.recordings)) {
+        await pause(120);
+        await this.unpack(ctx, address, PIECES[name] ?? {}).catch(() => {});
+      }
+      this.unpacking = false;
+    })();
     this.making = this.make(ctx);
   }
 
   /** Cuts a recording into its pieces. */
   private async unpack(ctx: AudioContext, address: string, pieces: (typeof PIECES)[string]): Promise<void> {
-    const packed = Uint8Array.from(atob(address.slice(address.indexOf(',') + 1)), (c) => c.charCodeAt(0));
+    const text = atob(address.slice(address.indexOf(',') + 1));
+    const packed = new Uint8Array(text.length);
+    for (let i = 0; i < text.length; i++) packed[i] = text.charCodeAt(i);
     const all = await ctx.decodeAudioData(packed.buffer);
     for (const name of SAMPLE_NAMES) {
-      const copies = pieces[name]?.map(([from, long, build, fade = 1]) => {
+      if (!pieces[name]) continue;
+      const copies: AudioBuffer[] = [];
+      for (const [from, long, build, fade = 1] of pieces[name]) {
         const at = Math.round(from * all.sampleRate);
         const piece = ctx.createBuffer(all.numberOfChannels, Math.round(long * all.sampleRate), all.sampleRate);
         for (let c = 0; c < all.numberOfChannels; c++) piece.copyToChannel(all.getChannelData(c).subarray(at, at + piece.length), c);
-        if (build) for (let c = 0; c < all.numberOfChannels; c++) surge(piece.getChannelData(c), all.sampleRate, build, fade);
-        return piece;
-      });
-      if (copies) this.made[name] = { copies, last: -1 };
+        if (build) for (let c = 0; c < all.numberOfChannels; c++) {
+          await pause(30);
+          surge(piece.getChannelData(c), all.sampleRate, build, fade);
+        }
+        copies.push(piece);
+      }
+      this.made[name] = { copies, last: -1 };
     }
   }
 
@@ -236,7 +253,11 @@ export class Sound {
   /** Call every frame, to keep the music going and finish making the sounds. */
   update(): void {
     // A few thousandths of a second each frame, so that a phone never has to stop for it.
-    for (const until = performance.now() + 5; this.making && !this.unpacking && performance.now() < until;) if (this.making.next().done) this.making = null;
+    const now = performance.now();
+    if (this.making && !this.unpacking && now > this.rested) {
+      while (this.making && performance.now() < now + 4) if (this.making.next().done) this.making = null;
+      this.rested = performance.now() * 2 - now;
+    }
     const p = this.playing;
     if (!p || !this.ctx) return;
     const ahead = this.ctx.currentTime + 0.35;

@@ -64,7 +64,12 @@ the odd fight. See [PLAN.md](PLAN.md) for the thinking behind it.
 - At a face-off, press pass as soon as the puck drops.
 - In a fight, press either button as fast as you can. The loser sits out for ten
   seconds.
-- Before each match an eight-second loading screen shows the controls. Enter or a tap skips it.
+- Before your first match an eight-second loading screen shows the controls, and a three-second one after that. Shootouts
+  have controls of their own, so they count separately. Enter or a tap skips it.
+- Menus, scores and how to play are also written out for screen readers (`src/speech.ts`), with a real button behind every
+  line of every menu.
+- The computer changes jerseys if yours are too alike, for colour-blind players as well.
+- On a phone, a swipe over the game scrolls the page it is embedded in, until the game is started.
 - You choose who to play as: press switch for the teammate nearest the puck, and again for the next.
   Control only moves by itself once a teammate has the puck. Until a pass is caught you still steer the passer.
 - Goals are shown again in slow motion. Pass, shoot, Enter or a tap skips the replay.

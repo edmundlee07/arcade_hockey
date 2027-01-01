@@ -9,7 +9,7 @@ import type { Touch } from '../input/touch';
 import type { Prize } from '../prizes';
 import { WIPE } from '../replay';
 import type { Replay } from '../replay';
-import type { Kind, Shot } from '../reel';
+import type { Cast, Kind, Shot } from '../reel';
 import type { Flood } from '../sim/flood';
 import { isOvertime } from '../sim/match';
 import type { Fight, Match } from '../sim/match';
@@ -50,7 +50,7 @@ import { BOX, goalBar, lineup, scoreBox } from './scoreboard';
 import { Show } from './show';
 import { Stage } from './stage';
 import { drawFlood, drawSurprises, glow } from './surprises';
-import { drawLabel, drawText, makeCanvas, textWidth } from './text';
+import { drawLabel, drawText, makeCanvas, setTall, textWidth } from './text';
 import { nameline, SHAPE, wordmark } from './wordmark';
 
 export interface Menu {
@@ -261,6 +261,16 @@ export class Renderer {
     this.stage.dress(kits, coloursFor(rink), cup, place);
   }
 
+  /** False if this browser can't draw in 3D. */
+  get works(): boolean {
+    return this.stage.works;
+  }
+
+  /** Whether the place is still being built. */
+  get building(): boolean {
+    return this.stage.building;
+  }
+
   /** Finishes the place at once, for anyone who skips the loading screen. */
   ready(): void {
     this.stage.finish();
@@ -270,15 +280,27 @@ export class Renderer {
   prepare(until: number, coming: readonly { teams: readonly [TeamId, TeamId]; wears: readonly [Wear, Wear] }[] = []): boolean {
     for (const { teams, wears } of coming) for (const kit of kitsFor(teams, wears)) this.stage.expect(kit);
     do {
-      // The cards first if they are up next, and otherwise whatever players need.
-      if (!this.stage.prepare() && !this.drawCard()) return false;
+      // Whoever is on a menu first, then whatever the next shots need.
+      if (!this.drawCard(this.sooner) && !this.stage.prepare() && !this.drawCard(this.toDraw) && !this.stage.prepare(true)) return false;
     } while (performance.now() < until);
     return true;
   }
 
-  /** Whether that kind of highlight can be shown without a wait. */
-  has(kind: Kind): boolean {
+  /** Whether that kind of highlight can be shown without a wait, and the two teams in it. */
+  has(kind: Kind, cast: Cast | null): boolean {
+    if (kind === 'teams' || kind === 'jerseys') return this.toDraw?.length === 0 && !this.drawing;
+    if (cast && !kitsFor(cast.teams, cast.wears).every((kit) => this.stage.dressed(kit))) return false;
     return kind === 'pond' || kind === 'classic' || kind === 'backyard' || kind === 'cup' ? this.stage.has(kind) : true;
+  }
+
+  /** Whether a menu hides the whole rink, once it has slid into place. */
+  covered(o: Overlay): boolean {
+    return (o.screen === 'teams' || o.screen === 'jerseys') && this.screen === o.screen && this.screenAge > SLIDE;
+  }
+
+  /** Whether somebody is looking at a player who is still being drawn. */
+  get hurried(): boolean {
+    return this.sooner.length > 0;
   }
 
   /** What the building is called, or the place, if there isn't one. */
@@ -310,6 +332,7 @@ export class Renderer {
   setTouch(touch: boolean): void {
     if (touch === this.touch) return;
     this.touch = touch;
+    this.newsPicture = null;
     this.resize();
   }
 
@@ -645,6 +668,7 @@ export class Renderer {
       this.menus = menus;
       this.look(menus ? this.full : layout.view);
     }
+    this.sooner.length = 0;
     const { view } = this;
     const puck = film ? w.puck : mix(this.prevPuck, w.puck, blend);
     this.taps = [];
@@ -718,10 +742,12 @@ export class Renderer {
     this.effects.draw(this.stage.bits, this.stage.papers);
     // The teams and their jerseys fill the whole screen, so there is no rink to see behind them.
     const parade = o.shot?.kind === 'teams' || o.shot?.kind === 'jerseys';
-    if (!parade) this.shoot(this.cam, view);
+    if (this.covered(o)) this.stage.work(false);
+    else if (!parade) this.shoot(this.cam, view);
 
     g.clearRect(0, 0, layout.width, layout.height);
     if (!menus && !film && o.screen === 'play' && this.stage.fancy) this.drawInset(w, m, spots, puck);
+    setTall(this.touch);
     if (!menus) {
       g.fillStyle = C.surround;
       if (view.y > 0) g.fillRect(0, 0, layout.width, view.y);
@@ -739,7 +765,6 @@ export class Renderer {
       g.fillStyle = `rgba(255, 255, 255, ${(this.goalFlash - 0.75) * 2})`;
       g.fillRect(view.x, view.y, view.w, view.h);
     }
-    if (!this.stage.works) drawText(g, 'THIS BROWSER CAN\'T DRAW 3D', layout.width / 2, 40, C.gold, { align: 0.5 });
     if (o.screen === 'start') this.drawStart(o);
     // The highlights change behind whatever there is to press.
     if (o.shot) this.drawWipe(real);
@@ -747,6 +772,7 @@ export class Renderer {
     this.drawInterface(w, m, o);
     if (o.screen === 'play' && layout.pads) this.drawPads(w, m, touch);
     if (o.screen !== 'paused' && !o.shot) this.drawWipe(real);
+    setTall(false);
   }
 
   /** To the replay, or back to the match. */
@@ -1467,7 +1493,10 @@ export class Renderer {
   private readonly spot: [number, number] = [0, 0];
 
   /** Arrows, power bars and tips that belong to a player but are always readable. */
+  /** How far down the screen the numbers under a line-up go, or 0. */
+  private numbered = 0;
   private drawTags(w: World, m: Match | null, spots: readonly Spot[], o: Overlay): void {
+    this.numbered = 0;
     if (w.phase === 'goal' || w.phase === 'break' || w.phase === 'whistle' || w.phase === 'over') return;
     const control = m ? m.control : [0, -1];
     w.skaters.forEach((s, i) => {
@@ -1495,6 +1524,7 @@ export class Renderer {
       const [x, foot] = this.onScreen(at.x, at.y, 0);
       const y = foot + (13 * bulk * this.dot) / this.layout.scale;
       drawLabel(this.g, shirtOf(this.kits[s.side], i) + positionOf(s.side, i), x, y, s.side ? C.two : C.one, this.layout.upright ? 1 : 1.5);
+      if (lining) this.numbered = Math.max(this.numbered, y + 16);
       if (!mine) return;
       this.pointer(at, s.side, m);
       if (s.charge > SHOT.tapTime) this.power(x, y + 19, s.charge / SHOT.chargeTime);
@@ -1844,6 +1874,8 @@ export class Renderer {
     let y = layout.view.y + Math.round(layout.view.h * 0.76) + 14;
     // And above the thumb controls, on phones too short to keep those off the ice.
     const over = layout.upright && layout.pads && layout.view.h === layout.height ? layout.pads : null;
+    // And clear of everybody's numbers.
+    if (this.numbered && (w.phase === 'lineup' || w.phase === 'drop')) y = Math.min(Math.max(y, this.numbered + 50), layout.height - layout.inset.bottom - 18);
     if (over) y = Math.min(y, over.b2.y - over.b2.r - 20);
     if (w.phase === 'play' && !isOvertime(m) && m.clock <= (m.duel ? 3 : 5) && m.clock > 0) this.countdown(m.clock);
     if (m.empty >= 0 && this.pulledFor > 0 && w.phase === 'play') {
@@ -2410,8 +2442,8 @@ export class Renderer {
     const room = end - at - 4;
     const small = about && textWidth(about) <= room ? about : '';
     const tall = fitting(name, clamp(Math.round(h * (small ? 0.38 : 0.42)), 10, 20), room);
-    letter(g, name, at, mid - tall / 2 - (small ? 5 : 0), tall, { top: ink, low: on ? '#1c2c64' : '#d0dcf8' });
-    if (small) drawText(g, small, at, mid + tall / 2, on ? B.soft : B.pale);
+    letter(g, name, at, mid - tall / 2 - (small ? this.touch ? 6 : 5 : 0), tall, { top: ink, low: on ? '#1c2c64' : '#d0dcf8' });
+    if (small) drawText(g, small, at, mid + tall / 2 + (this.touch ? 2 : 0), on ? B.soft : B.pale);
   }
 
   /** The heading of a screen. */
@@ -2752,9 +2784,9 @@ export class Renderer {
     }
   }
   /** Does a little of the next one. False if there are none. */
-  private drawCard(): boolean {
+  private drawCard(list: [Kit, number, number][] | null): boolean {
     if (!this.drawing) {
-      const next = this.toDraw?.shift();
+      const next = list?.shift();
       if (!next) return false;
       const [kit, step, fine] = next;
       const key = cardKey(kit, step, fine);
@@ -2763,11 +2795,13 @@ export class Renderer {
     }
     const { done, value } = this.drawing.work.next();
     if (done) {
-      this.cards.set(this.drawing.key, value);
+      this.keep(this.drawing.key, value);
       this.drawing = null;
     }
     return true;
   }
+  /** The same for the two on a menu, which can't wait as long. */
+  private sooner: [Kit, number, number][] = [];
   private drawing: { key: string; work: Generator<void, HTMLCanvasElement> } | null = null;
 
   /** Six teams, slamming in one after another. */
@@ -2871,7 +2905,7 @@ export class Renderer {
     g.fillStyle = this.halftone();
     g.fillRect(0, 0, width, foot);
     const each = Math.min(width / 3, 230);
-    const names = WEARS.map((wear, i) => NAMES[dressed(this.home[0], wear).name]![i]!);
+    const names = WEARS.map((wear, i) => JERSEYS[dressed(this.home[0], wear).name]![i]!);
     WEARS.forEach((wear, i) => {
       const kit = dressed(this.home[0], wear);
       const age = shot.age - 0.32 - i * 0.16;
@@ -3014,16 +3048,21 @@ export class Renderer {
       else this.keycap(code, table, at, o.held.has(code));
       for (const [at2, [first, second]] of [[one, a], [both, b]] as const) {
         drawText(g, first, at2, at + 1, B.white);
-        drawText(g, second, at2, at + 11, B.pale);
+        drawText(g, second, at2, at + (o.touch ? 13 : 11), B.pale);
       }
     };
+    if (this.solo && o.touch) {
+      row(y + 20, k.b2, C.red, ['SHOOT', 'HOLD FOR POWER'], ['DIVE', 'WHILE MOVING']);
+      drawText(g, 'STEER TO AIM', one, y + 46, B.pale);
+      return;
+    }
     if (this.solo) {
       row(y + 15, k.b2, C.red, ['SHOOT', 'HOLD FOR POWER'], ['DIVE', 'WHILE MOVING']);
       row(y + 42, k.b1, C.one, ['SHOOT', 'STEER TO AIM'], ['DIVE', 'EITHER BUTTON']);
       return;
     }
     row(y + 15, k.b2, C.red, ['SHOOT', 'HOLD FOR POWER'], ['HIT', strict ? 'PUCK CARRIER ONLY' : 'BURST OF SPEED']);
-    row(y + 42, k.b1, C.one, ['PASS', 'STEER TO AIM'], ['SWITCH PLAYER', 'POKE IF CLOSE']);
+    row(y + (o.touch ? 45 : 42), k.b1, C.one, ['PASS', 'STEER TO AIM'], ['SWITCH PLAYER', 'POKE IF CLOSE']);
   }
 
   /** The machine that cleans the ice, crossing a strip of it as time passes. */
@@ -3060,6 +3099,8 @@ export class Renderer {
 
   private drawTitle(o: Overlay): void {
     const { g, layout } = this;
+    // The two who will be on the next screen.
+    kitsFor(o.picks, o.wears).forEach((kit, side) => this.hurry(kit, side ? TURN - 5 : 5, this.fineOn('teams', o)));
     const { width, height, inset, upright } = layout;
     if (upright) dusk(g, width, height, height * 0.72, 'foot');
     else dusk(g, width, height, width * 0.66, 'left');
@@ -3073,11 +3114,11 @@ export class Renderer {
     const space = top - inset.top - 14;
     const mark = wordmark(clamp(Math.min(upright ? width * 0.86 : 320, space / SHAPE), 90, 420));
     const y = inset.top + Math.round((top - inset.top - mark.height) * (upright ? 0.34 : 0.6));
-    // A phone on its side has room beside the menu instead.
+    // A phone on its side has room beside the menu instead, on one line, as the players are underneath.
     if (space < 90 && !upright) {
       const room = width - inset.right - left - wide - 24;
-      const beside = wordmark(clamp(Math.min(room * 0.86, (low - inset.top) * 0.62 / SHAPE), 90, 420));
-      g.drawImage(beside, Math.round(left + wide + 24 + (room - beside.width) / 2), Math.round(inset.top + (low - inset.top - beside.height) * 0.42));
+      const beside = nameline(clamp(Math.floor(room / 16), 12, 22));
+      g.drawImage(beside, Math.round(left + wide + 24 + (room - beside.width) / 2), inset.top + 8);
     } else if (mark.height < space + 10) g.drawImage(mark, upright ? Math.round((width - mark.width) / 2) : left - 6, y);
     if (o.menu) this.drawMenu(o.menu, top, 0, left, wide);
 
@@ -3107,7 +3148,7 @@ export class Renderer {
     g.restore();
     slab(g, -12, y + 2, head + 6, 24, B.red, '');
     g.drawImage(logo(null, 18), layout.inset.left + 8, y + 4);
-    drawText(g, 'AROUND', layout.inset.left + 34, y + 6, B.white);
+    drawText(g, 'AROUND', layout.inset.left + 34, y + (this.touch ? 4 : 6), B.white);
     drawText(g, 'THE RINKS', layout.inset.left + 34, y + 15, '#ffc8d0');
   }
   private newsPicture: HTMLCanvasElement | null = null;
@@ -3162,69 +3203,30 @@ export class Renderer {
     const { row } = this;
     const leveled = o.menu.items[2]!.startsWith('LEVEL');
     const stacked = upright && leveled ? 2 : 1;
-    const foot = height - inset.bottom - stacked * (row + 5) - 9;
-    const plateTall = 44;
-    const name = foot - (upright ? need + 12 : 0) - plateTall - 10;
-    const floor = name + 6;
-    const top = inset.top + 40;
+    const plateTall = PLATE;
+    const { foot, name, floor, top } = this.stand(stacked, need);
 
     // Each side in its own colours, with a slanted seam between.
     const slope = LEAN * (upright ? 0.5 : 1);
     const cut = (y: number) => mid + (height / 2 - y) * slope;
-    const come = this.calm.matches || o.screen !== 'teams' ? 0 : Math.round(clamp(1 - this.screenAge / 0.22, 0, 1) ** 3 * mid);
-    this.dim(0.72);
+    const come = this.calm.matches || o.screen !== 'teams' ? 0 : Math.round(clamp(1 - this.screenAge / SLIDE, 0, 1) ** 3 * mid);
+    if (come) this.dim(0.72);
+    const size = this.modelSize(floor - top, mid, o.touch);
+    // The left one has the seam, so it goes over the other.
+    for (const side of [1, 0] as const) {
+      const from = side ? Math.floor(cut(foot)) : 0;
+      g.drawImage(this.half(kits[side], side, { x: from, y: top, w: side ? width - from : Math.ceil(cut(0)) + 4, h: foot }, cut, floor), from + (side ? come : -come), 0, side ? width - from : Math.ceil(cut(0)) + 4, foot);
+    }
     for (const side of [0, 1] as const) {
-      const kit = kits[side];
-      const color = plate(kit);
-      g.save();
-      g.translate(side ? come : -come, 0);
-      g.beginPath();
-      g.moveTo(cut(0), 0);
-      g.lineTo(cut(foot), foot);
-      g.lineTo(side ? width : 0, foot);
-      g.lineTo(side ? width : 0, 0);
-      g.clip();
-      g.fillStyle = color;
-      g.fillRect(0, 0, width, foot);
-      // Slanted light, more of it towards the outside.
-      for (let i = 0; i < 7; i++) {
-        const x = side ? width - i * mid * 0.17 : i * mid * 0.17;
-        g.fillStyle = i % 2 ? shade(color, 0.09) : shade(color, -0.12);
-        g.beginPath();
-        g.moveTo(x + foot * slope, 0);
-        g.lineTo(x + foot * slope + mid * 0.1, 0);
-        g.lineTo(x + mid * 0.1, foot);
-        g.lineTo(x, foot);
-        g.fill();
-      }
       const centre = mid + (side ? 1 : -1) * mid * (upright ? 0.5 : 0.6);
-      const mark = logo(kit, 96, '');
-      const k = Math.max(1.6, Math.min(3, (floor - top) / 110));
-      g.globalAlpha = 0.2;
-      g.drawImage(mark, Math.round(centre - (mark.width * k) / 2), Math.round((top + floor) / 2 - (mark.height * k) / 2), mark.width * k, mark.height * k);
-      g.globalAlpha = 1;
-      g.fillStyle = this.halftone();
-      g.fillRect(0, 0, width, foot);
-      for (let i = 0; i < 8; i++) {
-        g.fillStyle = `rgba(6, 10, 28, ${0.09 * (i + 1)})`;
-        g.fillRect(0, foot - 104 + i * 13, width, 13);
-      }
-      const size = this.modelSize(floor - top, mid, o.touch);
-      const step = (side ? TURN - 5 : 5) + (on[side] && !this.calm.matches ? Math.floor(Math.max(0, turned[side] - 0.8) * 9) : 0);
-      const x = Math.round(centre + (upright ? (side ? 4 : -4) : 0));
+      const x = Math.round(centre + (upright ? (side ? 4 : -4) : 0)) + (side ? come : -come);
       const nod = this.calm.matches ? 0 : this.nod((o.screen === 'teams' ? this.picked[side]! : this.worn[side]!).at);
+      g.save();
       this.shadow(x, floor - 2, size.fine * size.dot * 9, size.fine * size.dot * 2);
       g.translate(x, floor + nod);
       g.scale(size.dot, size.dot);
-      this.figure(kit, 0, 0, step % TURN, size.fine);
+      this.figure(kits[side], 0, 0, this.turning(side, kits[side], size.fine, on[side] && !this.calm.matches && turned[side] > 0.8), size.fine);
       g.restore();
-    }
-    for (let y = 0; y < foot; y++) {
-      const x = Math.round(cut(y));
-      g.fillStyle = B.ink;
-      g.fillRect(x - 4 - come, y, 8, 1);
-      g.fillStyle = y % 2 ? '#e4ecff' : B.white;
-      g.fillRect(x - 2 - come, y, 4, 1);
     }
 
     this.heading(title, mid, inset.top + 7, 14);
@@ -3282,6 +3284,112 @@ export class Renderer {
       if (leveled) press(2, from, Math.min(384, all - w1 - w2 - 24), y);
       else if (width > 700 && !o.touch) drawText(g, tip, from + 6, y + row / 2 - 3, B.pale);
     }
+  }
+
+  /** Where the two of them stand, and the names under them. */
+  private stand(stacked: number, need: number): { foot: number; name: number; floor: number; top: number } {
+    const { height, inset, upright } = this.layout;
+    const foot = height - inset.bottom - stacked * (this.row + 5) - 9;
+    const name = foot - (upright ? need + 12 : 0) - PLATE - 10;
+    return { foot, name, floor: name + 6, top: inset.top + 40 };
+  }
+
+  /** What is behind each of them: their colours, up to the seam. It is a lot to draw, so it is only done when something changes. */
+  private readonly halves: { key: string; canvas: HTMLCanvasElement }[] = [];
+  private half(kit: Kit, side: Side, { x: from, y: top, w, h: foot }: Rect, cut: (y: number) => number, floor: number): HTMLCanvasElement {
+    const { width, upright, detail } = this.layout;
+    const key = [kit.name, kit.jersey, kit.plate, width, w, foot, floor, top, detail].join();
+    const was = this.halves[side];
+    if (was?.key === key) return was.canvas;
+    const mid = Math.round(width / 2);
+    const slope = (cut(0) - cut(foot)) / foot;
+    const [canvas, g] = makeCanvas(w * detail, foot * detail);
+    g.imageSmoothingEnabled = false;
+    g.scale(detail, detail);
+    g.translate(-from, 0);
+    const color = plate(kit);
+    g.save();
+    g.beginPath();
+    g.moveTo(cut(0), 0);
+    g.lineTo(cut(foot), foot);
+    g.lineTo(side ? width : 0, foot);
+    g.lineTo(side ? width : 0, 0);
+    g.clip();
+    g.fillStyle = color;
+    g.fillRect(0, 0, width, foot);
+    // Slanted light, more of it towards the outside.
+    for (let i = 0; i < 7; i++) {
+      const x = side ? width - i * mid * 0.17 : i * mid * 0.17;
+      g.fillStyle = i % 2 ? shade(color, 0.09) : shade(color, -0.12);
+      g.beginPath();
+      g.moveTo(x + foot * slope, 0);
+      g.lineTo(x + foot * slope + mid * 0.1, 0);
+      g.lineTo(x + mid * 0.1, foot);
+      g.lineTo(x, foot);
+      g.fill();
+    }
+    const centre = mid + (side ? 1 : -1) * mid * (upright ? 0.5 : 0.6);
+    const mark = logo(kit, 96, '');
+    const k = Math.max(1.6, Math.min(3, (floor - top) / 110));
+    g.globalAlpha = 0.2;
+    g.drawImage(mark, Math.round(centre - (mark.width * k) / 2), Math.round((top + floor) / 2 - (mark.height * k) / 2), mark.width * k, mark.height * k);
+    g.globalAlpha = 1;
+    g.fillStyle = this.halftone();
+    g.fillRect(0, 0, width, foot);
+    for (let i = 0; i < 8; i++) {
+      g.fillStyle = `rgba(6, 10, 28, ${0.09 * (i + 1)})`;
+      g.fillRect(0, foot - 104 + i * 13, width, 13);
+    }
+    g.restore();
+    for (let y = 0; side === 0 && y < foot; y++) {
+      const x = Math.round(cut(y));
+      g.fillStyle = B.ink;
+      g.fillRect(x - 4, y, 8, 1);
+      g.fillStyle = y % 2 ? '#e4ecff' : B.white;
+      g.fillRect(x - 2, y, 4, 1);
+    }
+    this.halves[side] = { key, canvas };
+    return canvas;
+  }
+
+  /** How far round each of the two has turned, and when the next step is due. */
+  private readonly spins: { key: string; steps: number; due: number }[] = [];
+  /** Which way one of them is facing. They only go as fast as the pictures can be drawn. */
+  private turning(side: Side, kit: Kit, fine: number, on: boolean): number {
+    const start = side ? TURN - 5 : 5;
+    const key = cardKey(kit, 0, fine);
+    let spin = this.spins[side]!;
+    if (spin?.key !== key || !on) spin = this.spins[side] = { key, steps: 0, due: 0 };
+    if (!on) return start;
+    const at = (by: number) => (start + spin.steps + by) % TURN;
+    if (this.menuClock >= spin.due && this.cards.has(cardKey(kit, at(1), fine))) {
+      spin.steps++;
+      spin.due = Math.max(spin.due, this.menuClock - 1 / 9) + 1 / 9;
+    }
+    for (const by of [1, 2, 3, 4]) this.hurry(kit, at(by), fine);
+    return at(0);
+  }
+
+  /** How finely the two of them are drawn on one of their screens. */
+  private fineOn(screen: 'teams' | 'jerseys', o: Overlay): number {
+    const { floor, top } = this.stand(screen === 'teams' && this.layout.upright && !o.two ? 2 : 1, this.needed(screen));
+    return this.modelSize(floor - top, Math.round(this.layout.width / 2), o.touch).fine;
+  }
+  /** The height of everything between them and the buttons, on an upright screen. */
+  private needed(screen: 'teams' | 'jerseys'): number {
+    if (screen === 'teams') return this.brief ? 98 : 136;
+    return this.brief ? 58 : this.touch ? Math.max(154, Math.ceil(42 * this.layout.unit) * 4 + 14) : 154;
+  }
+  /** Asks for both pictures of a jersey, front and back. */
+  private hurryJersey(kit: Kit, side: Side, o: Overlay): void {
+    this.hurry(kit, side ? TURN - 5 : 5, this.fineOn('jerseys', o));
+    this.hurry(kit, BACKS[side], this.layout.upright ? 3 : 4);
+  }
+
+  /** Asks for a picture that will be needed soon. */
+  private hurry(kit: Kit, step: number, fine: number): void {
+    const key = cardKey(kit, step, fine);
+    if (!this.cards.has(key) && this.drawing?.key !== key) this.sooner.push([kit, step, fine]);
   }
 
   /** How finely to draw the two of them, and how many times over each dot goes. */
@@ -3363,7 +3471,7 @@ export class Renderer {
       let ty = upright ? r.y + 37 : r.y + ph + 18;
       for (const line of about) {
         drawText(g, line, tx, ty, on ? B.white : B.pale);
-        ty += 10;
+        ty += this.touch ? 13 : 10;
       }
       g.restore();
       this.tappable(r, i, false);
@@ -3376,6 +3484,11 @@ export class Renderer {
   private picking: Place = 'arena';
   private pickedAt = -1;
 
+  /** Whether a phone is too short for everything. */
+  private get brief(): boolean {
+    return this.layout.upright && this.layout.height < 600;
+  }
+
   private drawTeams(o: Overlay): void {
     const { g } = this;
     const tip = o.two ? 'A D AND < > CHANGE TEAMS   ENTER GOES ON' : o.pad ? `STICK TO CHANGE   ${PADS[o.pad].pick} GOES ON` : 'ARROWS TO CHANGE   ENTER GOES ON';
@@ -3384,10 +3497,18 @@ export class Renderer {
       const was = (this.picked[side] ??= { id: o.picks[side], at: -1 });
       if (was.id !== o.picks[side]) Object.assign(was, { id: o.picks[side], at: this.menuClock });
     }
+    // Whoever is next either way, so that there is no wait for them, and then the next screen.
+    const fine = this.fineOn('teams', o);
+    for (const side of [0, 1] as const) for (const by of [1, -1]) {
+      let i = TEAM_IDS.indexOf(o.picks[side]);
+      do i = (i + by + TEAM_IDS.length) % TEAM_IDS.length; while (TEAM_IDS[i] === o.picks[side ? 0 : 1]);
+      this.hurry(kitsFor(side ? [o.picks[0], TEAM_IDS[i]!] : [TEAM_IDS[i]!, o.picks[1]], o.wears)[side], side ? TURN - 5 : 5, fine);
+    }
+    kits.forEach((kit, side) => this.hurryJersey(kit, side as Side, o));
     // Left and right change your own team unless something else is picked out.
     const index = o.menu?.index ?? -1;
     const on = [o.two || (index !== 1 && index !== 2), o.two || index === 1] as const;
-    const brief = this.layout.upright && this.layout.height < 600;
+    const { brief } = this;
     // Since each changed, or since they came on.
     const since = [0, 1].map((side) => Math.min(this.screenAge, this.menuClock - this.picked[side]!.at)) as [number, number];
     this.faceOff(o, o.two ? 'PICK YOUR TEAMS' : 'PICK YOUR TEAM', tip, kits, [kits[0].name, kits[1].name], on, since, (r) => {
@@ -3431,10 +3552,10 @@ export class Renderer {
         const words = textWidth(line) > r.w - 44 ? line.split(' ') : [line];
         const half = words.length > 1 ? Math.ceil(words.length / 2) : 1;
         const rows = words.length > 1 ? [words.slice(0, half).join(' '), words.slice(half).join(' ')] : words;
-        rows.forEach((text, i) => drawText(g, text, r.x + 32, y + 3 + (rows.length > 1 ? i * 9 - 4 : 0), B.white));
+        rows.forEach((text, i) => drawText(g, text, r.x + 32, y + 3 + (rows.length > 1 ? i * (this.touch ? 11 : 9) - 4 : 0), B.white));
       });
       drawText(g, `AT ${kits[0].rink}`, mid, top + 77, B.gold, { align: 0.5 });
-    }, brief ? 98 : 136);
+    }, this.needed('teams'));
   }
 
   /** How far a card hops when something on it has just changed. */
@@ -3459,13 +3580,16 @@ export class Renderer {
 
   private card(kit: Kit, step: number, fine: number): HTMLCanvasElement {
     const key = cardKey(kit, step, fine);
-    let card = this.cards.get(key);
-    if (!card) {
-      if (this.cards.size > 200) this.cards.clear();
-      card = portrait(kit, Pose.Stand, cardAngle(step), fine);
-      this.cards.set(key, card);
-    }
+    const card = this.cards.get(key) ?? portrait(kit, Pose.Stand, cardAngle(step), fine);
+    this.keep(key, card);
     return card;
+  }
+
+  /** The last ones used stay at the end of the list, and the first go when there are too many. */
+  private keep(key: string, card: HTMLCanvasElement): void {
+    this.cards.delete(key);
+    if (this.cards.size > 200) this.cards.delete(this.cards.keys().next().value!);
+    this.cards.set(key, card);
   }
 
   /** What each team will wear: from the front on their own side, and from the back beside all three to choose from. */
@@ -3482,9 +3606,8 @@ export class Renderer {
     const index = o.menu?.index ?? -1;
     const theirs = index === 1 || index >= 4 + ALL_WEARS.length;
     const tip = o.two ? 'A D AND < > CHANGE JERSEYS   ENTER STARTS' : o.pad ? `STICK TO CHANGE   ${PADS[o.pad].pick} STARTS` : 'ARROWS TO CHANGE   ENTER STARTS';
-    const names = [0, 1].map((side) => NAMES[kits[side as Side].name]![ALL_WEARS.indexOf(worn[side as Side])]!) as [string, string];
+    const names = [0, 1].map((side) => JERSEYS[kits[side as Side].name]![ALL_WEARS.indexOf(worn[side as Side])]!) as [string, string];
     const { upright } = this.layout;
-    const brief = upright && this.layout.height < 600;
     this.faceOff(o, o.two ? 'PICK YOUR JERSEYS' : 'PICK YOUR JERSEY', tip, kits, names, [o.two || !theirs, o.two || theirs], [this.screenAge, this.screenAge], (r) => {
       for (const side of [0, 1] as const) {
         // Yours has one more jersey in it.
@@ -3492,7 +3615,8 @@ export class Renderer {
         const h = upright ? r.h : Math.min(r.h, 284);
         this.locker({ x: r.x + side * (mine + 6), y: r.y, w: side ? r.w - mine - 6 : mine, h }, side, o, kits[side], worn[side], side ? free : o.retro.includes(o.picks[0]) ? ALL_WEARS : WEARS);
       }
-    }, brief ? 58 : this.touch ? Math.max(154, Math.ceil(42 * this.layout.unit) * 4 + 14) : 154);
+    }, this.needed('jerseys'));
+    for (const side of [0, 1] as const) for (const wear of side ? free : o.retro.includes(o.picks[0]) ? ALL_WEARS : WEARS) this.hurryJersey(dressed(o.picks[side], wear), side, o);
   }
 
   /** One team's jerseys: the one picked, from the back, and all of them to choose from. Yours has a place for the old one, won or not. */
@@ -3514,7 +3638,7 @@ export class Renderer {
       g.fillStyle = '#b8c8e8';
       g.fillRect(Math.round(cx - w / 2), floor - 7, Math.round(w), 5);
       this.shadow(cx, floor - 5, 8 * fine, 3);
-      this.figure(kit, cx, floor - 3 + this.nod(this.worn[side]!.at), TURN / 2 + (side ? -4 : 4), fine);
+      this.figure(kit, cx, floor - 3 + this.nod(this.worn[side]!.at), BACKS[side], fine);
     }
     const all = side ? WEARS : ALL_WEARS;
     const n = all.length;
@@ -3639,8 +3763,9 @@ export class Renderer {
       }
     }
     else if (!hidden) {
-      button(b2, lone || (has ? 'SHOOT' : 'HIT'), C.red, touch.holding(2), !!lone || (!facing && (has || ready)));
-      button(b1, lone || (has || facing) ? lone || 'PASS' : m ? 'SWAP' : 'POKE', C.blue, touch.holding(1), true);
+      // There is nobody to pass to in a shootout, so there is one button, and all of that side presses it.
+      button(b2, lone || (has ? 'SHOOT' : 'HIT'), C.red, touch.holding(2) || (!!lone && touch.holding(1)), !!lone || (!facing && (has || ready)));
+      if (!lone) button(b1, has || facing ? 'PASS' : m ? 'SWAP' : 'POKE', C.blue, touch.holding(1), true);
       if (me && me.charge > SHOT.tapTime) {
         g.strokeStyle = me.charge >= SHOT.chargeTime ? C.red : C.gold;
         g.lineWidth = 5;
@@ -3699,7 +3824,7 @@ export class Renderer {
     } else icon(g, 'puck', cx - 39, cy - 39 + (this.calm.matches ? 0 : Math.round(Math.sin(this.menuClock * 2.4) * 4)), '#b87808', '#ffd848', 6);
     g.restore();
     const [tx, room] = [x + Math.round(wide * 0.5) + 20, Math.round(wide * 0.5) - 34];
-    const name = kit ? NAMES[kit.name]![3] : 'GOLD PUCK';
+    const name = kit ? JERSEYS[kit.name]![3] : 'GOLD PUCK';
     const lines = kit ? [`THE ${kit.name}`, 'RETRO JERSEY'] : ['FOR WINNING', 'THE CUP ON HARD'];
     letter(g, name, tx, y + 36, fitting(name, 18, room), { top: '#ffe890', low: '#f8a820', edge: B.ink });
     lines.forEach((l, i) => drawText(g, l, tx, y + 62 + i * 13, B.white));
@@ -3797,6 +3922,9 @@ export class Renderer {
 
 /** Where the winners stand at the end, from centre ice, and how far they turn. */
 /** How many lines of a menu are for the keys. Any after that are only for clicking. */
+/** How long the two halves take to slide together, and how tall the names under them are. */
+const SLIDE = 0.22;
+const PLATE = 44;
 const MENU_END: Partial<Record<Overlay['screen'], number>> = { jerseys: 4 };
 /** The levels, as the menu spells them. */
 const LEVELS = ['EASY', 'NORMAL', 'HARD'];
@@ -3804,6 +3932,8 @@ const PODIUM = [[-14, 6, -0.25], [-46, -26, -0.5], [2, -40, 0.1]] as const;
 
 /** Pictures in one turn of a player on a card. */
 const TURN = 64;
+/** The steps that show what is on the back of each of the two. */
+const BACKS = [TURN / 2 + 4, TURN / 2 - 4] as const;
 const cardAngle = (step: number): number => Math.PI / 2 - 0.2 + (step / TURN) * Math.PI * 2;
 const cardKey = (kit: Kit, step: number, fine: number): string => `${kit.name}${kit.jersey}${step}x${fine}`;
 /** The steps that the jerseys on parade turn in, from front to back. */
@@ -3814,7 +3944,7 @@ const CAPTIONS: Partial<Record<Kind, string>> = {
   pond: 'OUT ON THE LAKE', shootout: 'JUST YOU AND THE GOALIE', backyard: 'DAD BUILT THIS ONE', cup: 'WIN THE CUP',
 };
 /** What each team calls its home, away, alternate and old sweaters. */
-const NAMES: Record<string, readonly [string, string, string, string]> = {
+export const JERSEYS: Record<string, readonly [string, string, string, string]> = {
   PRIVATEERS: ['HARBOR BLACK', 'ROAD WHITE', 'TREASURE GOLD', 'ROPE AND TAR'],
   HOUNDS: ['LAKEFRONT RED', 'ROAD WHITE', 'MIDNIGHT', 'BARBER SHOP'],
   MOTORS: ['FOUNDRY RED', 'ROAD WHITE', 'BARE STEEL', 'MODEL ONE'],
