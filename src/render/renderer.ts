@@ -3428,15 +3428,25 @@ export class Renderer {
     if (upright) {
       if (leveled) press(2, from, all, y);
       const at = y + (stacked - 1) * (row + 5);
-      press(go, from, all * 0.66 - 6, at);
-      press(back, from + all * 0.66, all * 0.34, at);
+      const [left, right] = this.pair(from, all);
+      press(back, ...left, at);
+      press(go, ...right, at);
     } else {
       const [w1, w2] = [Math.min(270, all * 0.34), Math.min(120, all * 0.19)];
-      press(back, to - w2, w2, y);
-      press(go, to - w2 - w1 - 8, w1, y);
-      if (leveled) press(2, from, Math.min(384, all - w1 - w2 - 24), y);
-      else if (width > 700 && !o.touch) drawText(g, tip, from + 6, y + row / 2 - 3, B.pale);
+      press(back, from, w2, y);
+      press(go, to - w1, w1, y);
+      // Whatever else there is goes between them.
+      const between = (from + w2 + to - w1) / 2;
+      const wide = Math.min(384, all - w1 - w2 - 24);
+      if (leveled) press(2, between - wide / 2, wide, y);
+      else if (width > 700 && !o.touch) drawText(g, tip, between, y + row / 2 - 3, B.pale, { align: 0.5 });
     }
+  }
+
+  /** Where two buttons next to each other go: the way back on the left, and the way on, which is bigger, under a right thumb. */
+  private pair(from: number, all: number): readonly [left: readonly [x: number, w: number], right: readonly [x: number, w: number]] {
+    const back = all * 0.34;
+    return [[from, back], [from + back + 6, all - back - 6]];
   }
 
   /** Where the two of them stand, and the names under them. */
@@ -3631,7 +3641,7 @@ export class Renderer {
     });
     strip(g, low, width, height - low);
     const wide = Math.min(150, width * 0.4);
-    this.line({ x: upright ? mid - wide / 2 : inset.left + 14, y: low + 7, w: wide, h: this.row }, o.menu.items[n]!, n, o.menu.index === n);
+    this.line({ x: inset.left + (upright ? 6 : 14), y: low + 7, w: wide, h: this.row }, o.menu.items[n]!, n, o.menu.index === n);
     if (!o.touch && !upright) drawText(g, o.pad ? `STICK TO CHANGE   ${PADS[o.pad].pick} GOES ON` : 'ARROWS TO CHANGE   ENTER GOES ON', width - inset.right - 18, low + 7 + this.row / 2 - 3, B.pale, { align: 1 });
   }
   private picking: Place = 'arena';
@@ -3943,7 +3953,7 @@ export class Renderer {
     const mid = Math.round(width / 2);
     this.dim(0.8);
     const kit = prize.kind === 'retro' ? dressed(prize.team, 'retro') : null;
-    const menu = (o.menu?.items.length ?? 0) * (this.row + 4);
+    const menu = this.row + 4;
     const tall = clamp(height - inset.top - inset.bottom - menu - 92, 96, upright ? 250 : 220);
     const total = 50 + tall + 12 + menu;
     const top = Math.max(inset.top + 6, Math.round((height - inset.bottom - total) / 2));
@@ -3985,7 +3995,11 @@ export class Renderer {
     if (tall > 110) where.forEach((l, i) => drawText(g, l, tx, y + 96 + i * 13, B.pale));
     // What is still to be won.
     if (kit && !o.goldWon && tall > 150) ['WIN ON HARD FOR', 'THE GOLD PUCK'].forEach((l, i) => drawText(g, l, tx, y + tall - 36 + i * 13, B.gold));
-    if (o.menu) this.drawMenu(o.menu, y + tall + 14, 0, x + 6, wide - 26);
+    // The way on is the first in the menu, but on the right.
+    const [left, right] = this.pair(x + 6, wide - 26);
+    for (const [i, [at, w]] of [right, left].entries()) {
+      if (o.menu) this.line({ x: Math.round(at), y: y + tall + 14, w: Math.round(w), h: this.row }, o.menu.items[i]!, i, i === o.menu.index);
+    }
   }
 
   private drawFinal(m: Match, o: Overlay): void {

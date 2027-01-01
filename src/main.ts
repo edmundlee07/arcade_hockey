@@ -265,11 +265,11 @@ function menuItems(screen = overlay.screen): Item[] {
     // Two columns: every action for both players, then a last row of buttons.
     case 'keys': return [
       ...ACTIONS.flatMap(() => [0, 1]).map((_, i) => ({ text: '', pick: () => askForKey(i) })),
+      { text: 'BACK', pick: closeKeys },
       { text: 'USUAL KEYS', pick: () => {
         setKeys(null);
         askForKey(null, 'THE USUAL KEYS ARE BACK');
       } },
-      { text: 'BACK', pick: closeKeys },
     ];
     default: return [];
   }
@@ -731,7 +731,12 @@ function press(code: string): void {
     sound.tick();
     return showMenu();
   }
-  if (changing && (move || side)) {
+  // Two buttons side by side.
+  if (overlay.screen === 'prize' && (move || side)) {
+    menuIndex ^= 1;
+    sound.tick();
+    showMenu();
+  } else if (changing && (move || side)) {
     menuIndex = move ? (menuIndex + move * 2 + items.length) % items.length : menuIndex ^ 1;
     sound.tick();
     showMenu();
