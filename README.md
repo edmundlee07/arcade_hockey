@@ -1,7 +1,7 @@
 # Coast to Coast
 
 A light, fast hockey game for the browser, on a computer or a phone: 16-bit
-style, with the look of the mid-90s console games. Three skaters and a goalie a side, three one-minute periods, big hits and
+style, with the look of the mid-90s console games. Three skaters and a goalie a side, three 45-second periods, big hits and
 the odd fight. See [PLAN.md](PLAN.md) for the thinking behind it.
 
 ## Games

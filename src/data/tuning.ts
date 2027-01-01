@@ -173,7 +173,7 @@ export const GOAL_PAUSE = 2.1;
 
 export const MATCH = {
   periods: 3,
-  periodTime: 60,
+  periodTime: 45,
   /** Players line up for this long before the puck drops. */
   lineup: 1.1,
   /** The opening face-off waits a little longer, to find your player. */
@@ -186,7 +186,7 @@ export const MATCH = {
 };
 
 /** A computer team one or two goals behind takes its goalie off this late in the last period. */
-export const PULL = { from: 15, until: 5, behind: 2 };
+export const PULL = { from: 12, until: 4, behind: 2 };
 
 /** Seconds somebody stays angry about a hit, and how often they mind. */
 export const GRUDGE = { lasts: 11, chance: 0.4 };
@@ -240,18 +240,18 @@ export const PENALTY = {
 export const HOT = { goals: 2, speed: 1.1, shot: 1.12 };
 
 /** This late in the last period the puck turns to gold, and the next goal counts for more. */
-export const GOLDEN = { from: 20, worth: 2 };
+export const GOLDEN = { from: 15, worth: 2 };
 
 /** What goes on at each place. Times are seconds of play. */
 export const QUIRKS = {
   /** Hits this hard crack the pond. The puck hops off line over a crack, by up to this many radians. */
   crack: { power: 0.78, size: 17, most: 6, hop: 0.45, keep: 0.86 },
   /** A dog runs out, takes the puck, and keeps it until it is caught or gets bored. */
-  dog: { first: 9, spread: 30, again: 45, chase: 255, carry: 172, dash: 0.7, keeps: 3.4, gives: 7, reach: 13 },
+  dog: { first: 8, spread: 22, again: 34, chase: 255, carry: 172, dash: 0.7, keeps: 3.4, gives: 7, reach: 13 },
   /** A squall slows the puck and blows it sideways. */
-  squall: { first: 8, spread: 22, again: 22, lasts: 8, drag: 0.75, push: 46 },
+  squall: { first: 7, spread: 16, again: 17, lasts: 8, drag: 0.75, push: 46 },
   /** Thrown from the stands: how high from, and how much a skater loses running into one. */
-  octopus: { first: 10, spread: 34, again: 30, from: 150, radius: 7, trip: 0.55, bounce: 0.5 },
+  octopus: { first: 8, spread: 26, again: 23, from: 150, radius: 7, trip: 0.55, bounce: 0.5 },
   /** Hits this hard, near enough to the boards, put somebody through the glass. */
   glass: { power: 0.78, time: 0.55, most: 4 },
 };

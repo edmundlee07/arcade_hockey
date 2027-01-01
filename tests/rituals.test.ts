@@ -36,7 +36,7 @@ describe('before and after a match', () => {
   it('counts who set up every goal', () => {
     const m = game(41);
     let helped = 0;
-    for (let i = 0; i < 240 / STEP && m.world.phase !== 'over'; i++) {
+    for (let i = 0; i < 600 / STEP && m.world.phase !== 'over'; i++) {
       stepMatch(m, [still(), still()]);
       if (m.world.events.some((e) => e.type === 'goal')) helped += m.world.goal.assists.length;
     }

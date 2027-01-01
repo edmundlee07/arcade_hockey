@@ -1,6 +1,6 @@
 # Coast to Coast: project plan
 
-A browser hockey game you can learn in a minute and finish in five. It has the
+A browser hockey game you can learn in a minute and finish in four. It has the
 speed and feel of 16-bit console hockey, with nothing to install.
 
 ## The test for every decision
@@ -19,14 +19,14 @@ hidden behind an option.
 | Look | Mid-90s console hockey: pale lavender ice, soft pink lines, thick panelled boards, checkered shadows, stars with sweater numbers, broadcast graphics in navy, white and red, square pixels. Drawn in real 3D underneath |
 | Camera | Automatic: a television view from high behind the net, looking straight up the ice; moves in for fights, and shows goals and face-offs in a small framed picture |
 | Contact | Big hits, fights and a few ten-second penalties |
-| Match | Three 1-minute periods, sudden-death overtime |
+| Match | Three 45-second periods, sudden-death overtime |
 | Modes | Cup Final (one game for the cup, with a ceremony), quick match and shootout, the last two in an arena, at an outdoor classic in a stadium, on a pond or in a backyard |
 | Teams | 6 invented teams in the Original Six cities |
 | Fight result | Loser sits out 10 seconds, winner plays 3 on 2 |
 | Goalie | Automatic |
 
 The clock stops for goals, face-offs and fights, so expect a match to take
-4 to 5 minutes in real time.
+about 3 minutes in real time, plus the replays and ceremonies.
 
 ## How it plays
 

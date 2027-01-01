@@ -327,7 +327,7 @@ function play(m: Match, players: readonly [Input, Input]): void {
 function stakes(m: Match, side: Side): number {
   if (m.people[side] || m.period !== MATCH.periods) return 0;
   const lead = m.world.score[side] - m.world.score[side === 0 ? 1 : 0];
-  return -Math.sign(lead) * clamp(1.25 - m.clock / 40, 0, 1);
+  return -Math.sign(lead) * clamp(1.25 - m.clock / 30, 0, 1);
 }
 
 /** A computer team that is running out of time swaps its goalie for another skater. */

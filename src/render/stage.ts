@@ -889,7 +889,7 @@ export class Stage {
   /** What the stadium was last painted for. */
   private hosted = '';
   /** What the big screens say. */
-  tally: Tally = { score: [0, 0], period: '1ST', clock: '1:00', goal: false };
+  tally: Tally = { score: [0, 0], period: '1ST', clock: '0:45', goal: false };
   private told = '';
   private screen: HTMLCanvasElement | null = null;
   private readonly outside: Partial<Record<Outdoors, Set3D>> = {};
