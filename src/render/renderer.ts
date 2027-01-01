@@ -574,7 +574,7 @@ export class Renderer {
         show.fireworks(e.y + (e.y < CENTER_Y ? 60 : -60), kit, 6);
         show.spotlights(2.6, [plate(kit), C.gold]);
       }
-      if (w.tally[w.goal.by] === 3) show.hatTrick(e.x, e.y + (e.y < CENTER_Y ? 90 : -90));
+      if (w.tally[w.goal.by] === 3) show.hatTrick(kit);
     } else if (e.type === 'post') {
       this.shake = 3;
       fx.spray(e.x, e.y, 0, 0, 10);
@@ -787,6 +787,8 @@ export class Renderer {
     if (!film) {
       if (w.phase !== this.phase) {
         const first = this.phase === '';
+        // However the celebration ends, the ice is clear for what comes next.
+        if (this.phase === 'goal') this.show.sweep();
         [this.phase, this.phaseAge] = [w.phase, 0];
         if (w.phase === 'lineup') {
           this.show.clear();
@@ -894,6 +896,7 @@ export class Renderer {
     this.popped = false;
     this.cheer = this.goalFlash = this.shake = 0;
     this.touches.tidy();
+    this.show.sweep();
     this.leans.length = this.sets.length = 0;
     this.aimed.tall = 0;
     this.effects.clear();
@@ -908,7 +911,7 @@ export class Renderer {
     this.popped = true;
     this.cheer = 1.6;
     this.touches.pop(p.x, p.y, p.z);
-    if (film.world.tally[film.scorer] === 3) this.show.hatTrick(p.x, p.y + (p.y < CENTER_Y ? 70 : -70), 0.2);
+    if (film.world.tally[film.scorer] === 3) this.show.hatTrick(this.kits[film.side]!, true);
     this.effects.confetti(p.x, p.y, paperFor(this.kits[this.scored]!));
     if (!this.calm.matches) this.effects.rafters(p.y, paperFor(this.kits[this.scored]!));
   }

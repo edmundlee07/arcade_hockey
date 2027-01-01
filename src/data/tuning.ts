@@ -178,6 +178,8 @@ export const LOADING_AGAIN = 3.2;
 
 /** Pause between a goal and the next drop of the puck. */
 export const GOAL_PAUSE = 2.1;
+/** And this much longer for somebody's third, while the hats come down. */
+export const HAT_PAUSE = 2;
 
 export const MATCH = {
   periods: 3,

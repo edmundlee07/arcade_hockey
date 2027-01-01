@@ -733,8 +733,8 @@ export class Quads {
     this.put(x, y, z, size, size, 0, 2, c, alpha);
   }
 
-  tile(x: number, y: number, w: number, h: number, turn: number, c: readonly number[], alpha: number): void {
-    this.put(x, y, 0.6, w, h, turn, 3, c, alpha);
+  tile(x: number, y: number, w: number, h: number, turn: number, c: readonly number[], alpha: number, z = 0.6): void {
+    this.put(x, y, z, w, h, turn, 3, c, alpha);
   }
 
   ring(x: number, y: number, size: number, c: readonly number[], alpha: number): void {

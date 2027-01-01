@@ -1,4 +1,4 @@
-import { BENCHES, bulk, DUEL, GOAL_PAUSE, GOALIE, GOLDEN, HOT, NET, PENALTY, PUCK, RINK, SHOT, SKATER, STEP, STICK } from '../data/tuning';
+import { BENCHES, bulk, DUEL, GOAL_PAUSE, GOALIE, GOLDEN, HAT_PAUSE, HOT, NET, PENALTY, PUCK, RINK, SHOT, SKATER, STEP, STICK } from '../data/tuning';
 import {
   CENTER_X, CENTER_Y, clamp, collideBoards, collideNet, collideNetBox, crossesGoal, goalLineY,
   outward, touchesMesh,
@@ -786,7 +786,7 @@ function score(w: World, net: Side): void {
   if (scorer >= 0) w.tally[scorer]!++;
   for (const i of w.goal.assists) w.helps[i]!++;
   w.phase = 'goal';
-  w.phaseTime = GOAL_PAUSE;
+  w.phaseTime = GOAL_PAUSE + (w.arcade && w.tally[scorer] === 3 ? HAT_PAUSE : 0);
   w.puck.shot = false;
   w.puck.passTo = -1;
   // Let the mesh catch it.

@@ -16,7 +16,7 @@ import { withoutHidden } from '../src/render/hidden';
 import { BLADE, Brawl, drawBench, drawChampion, drawDog, drawFighter, drawFolk, drawGoalie, drawSkater, drawStaff, Gait, Glory, joint, LIE, M, Mold, Pose, Save, SHAFT, SHIN, SKATER, stickAt, THIGH } from '../src/render/body';
 import { SHORTS, SLEEVE } from '../src/render/player';
 import type { P3 } from '../src/render/body';
-import { GOAL_PAUSE, MATCH, NET, PUCK, RINK, STEP } from '../src/data/tuning';
+import { GOAL_PAUSE, HAT_PAUSE, MATCH, NET, PUCK, RINK, STEP } from '../src/data/tuning';
 import { CENTER_X, CENTER_Y, crossesGoal, goalLineY } from '../src/sim/rink';
 import { createMatch, stepMatch } from '../src/sim/match';
 import type { Match } from '../src/sim/match';
@@ -404,6 +404,28 @@ describe('rink sounds', () => {
       expect(lengthOf(h.blasts)).toBeLessThan(3);
       expect(run('horn', i).length / rateOf('horn')).toBeCloseTo(lengthOf(h.blasts) + 0.25, 1);
     });
+  });
+});
+
+describe('a hat trick', () => {
+  it('stops play for longer, while the hats come down', () => {
+    const pause = (already: number): number => {
+      const m = createMatch([false, false], 'normal', 4);
+      const w = m.world;
+      while (w.phase !== 'play') stepMatch(m, [NO_INPUT, NO_INPUT]);
+      w.tally[0] = already;
+      w.goalies[1].gone = true;
+      for (const s of w.skaters) s.lock = 9;
+      touch(w, 0);
+      Object.assign(w.puck, { owner: -1, passTo: -1, x: CENTER_X, y: goalLineY(1) + 12, vx: 0, vy: -400, z: 0 });
+      while (w.phase === 'play') stepMatch(m, [NO_INPUT, NO_INPUT]);
+      expect(w.tally[0]).toBe(already + 1);
+      let steps = 0;
+      for (; w.phase === 'goal'; steps++) stepMatch(m, [NO_INPUT, NO_INPUT]);
+      return steps * STEP;
+    };
+    expect(pause(1)).toBeCloseTo(GOAL_PAUSE, 1);
+    expect(pause(2)).toBeCloseTo(GOAL_PAUSE + HAT_PAUSE, 1);
   });
 });
 
