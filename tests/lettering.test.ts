@@ -3,10 +3,10 @@ import { iconFor } from '../src/render/broadcast';
 import { fitting, LETTERS, wideAt } from '../src/render/lettering';
 import { PLACES } from '../src/data/places';
 import { TEAM_IDS, TEAMS } from '../src/data/teams';
-import { BLURBS, lossLine, SPECS } from '../src/data/words';
+import { BLURBS, lossLine } from '../src/data/words';
 
 const TITLES = [
-  ...Object.keys(BLURBS), ...Object.values(PLACES).map((p) => p.name),
+  ...Object.keys(BLURBS), 'KEEP PLAYING', 'START AGAIN', 'MAIN MENU', 'REMATCH', 'CHANGE TEAMS', ...Object.values(PLACES).map((p) => p.name),
   ...TEAM_IDS.flatMap((id) => [TEAMS[id].name, TEAMS[id].short, TEAMS[id].spare, ...TEAMS[id].players]),
   ...[1, 2, 5].flatMap((by) => [0, 1, 2].map((turn) => lossLine(by, turn))),
   'COAST TO COAST', 'FACE OFF!', 'PICK YOUR TEAM', 'TIMEOUT', 'GOAL!', '2026-27 CHAMPIONS CUP', '0123456789', '3:00', '< >',
@@ -27,8 +27,7 @@ describe('lettering', () => {
 });
 
 describe('menu lines', () => {
-  it('each have an icon, and only real ones have small print', () => {
-    for (const line of [...Object.keys(BLURBS), 'PICK JERSEYS', 'FACE OFF!', 'BACK', 'LEVEL', 'USUAL KEYS']) expect(iconFor(line), line).not.toBeNull();
-    for (const line of Object.keys(SPECS)) expect(BLURBS).toHaveProperty([line]);
+  it('each have an icon', () => {
+    for (const line of [...Object.keys(BLURBS), 'KEEP PLAYING', 'START AGAIN', 'MAIN MENU', 'REMATCH', 'CHANGE TEAMS', 'PICK JERSEYS', 'FACE OFF!', 'BACK', 'LEVEL', 'USUAL KEYS']) expect(iconFor(line), line).not.toBeNull();
   });
 });

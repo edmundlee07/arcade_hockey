@@ -46,11 +46,31 @@
     -webkit-touch-callout: none;
     outline: none;
   }
+  /* Only there until the first picture is, which takes a slow phone a few seconds. */
+  #wait {
+    position: fixed;
+    inset: 0;
+    display: grid;
+    place-content: center;
+    gap: 12px;
+    margin: 0;
+    text-align: center;
+    color: #9cb4f0;
+    font: 700 13px/1 ui-monospace, Menlo, Consolas, monospace;
+    letter-spacing: 0.12em;
+    pointer-events: none;
+  }
+  #wait b {
+    color: #fff;
+    font: italic 900 30px/1 system-ui, sans-serif;
+    letter-spacing: 0;
+  }
 </style>
 </head>
 <body>
 <canvas id="rink" aria-hidden="true"></canvas>
 <canvas id="game" tabindex="0" role="img" aria-label="Coast to Coast, an ice hockey game. On a keyboard, move with W A S D or the arrow keys, shoot with Space and pass with N, unless you change them, and pause with P. On a phone, the left thumb steers and the right thumb has two buttons."></canvas>
+<p id="wait"><b>COAST TO COAST</b>LACING UP</p>
 <script type="module" src="/src/main.ts"></script>
 </body>
 </html>

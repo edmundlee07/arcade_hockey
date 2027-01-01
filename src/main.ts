@@ -15,7 +15,6 @@ import { Gamepads, PADS } from './input/gamepad';
 import type { PadPress } from './input/gamepad';
 import { Touch } from './input/touch';
 import { ACTION_NAMES, KEY_SETS, Renderer } from './render/renderer';
-import { BOARDS } from './render/scoreboard';
 import type { Overlay, Sweep } from './render/renderer';
 import { HONOURS, LASTS, LIFTED, LINEUPS, LIT, OPENING, STARS, THEIRS } from './render/ceremony';
 import type { SceneKind } from './render/ceremony';
@@ -85,7 +84,6 @@ const replay = new Replay();
 const renderer = new Renderer(canvas, document.querySelector<HTMLCanvasElement>('#rink')!, match!.teams, replay);
 const touch = new Touch();
 renderer.goldPuck = prizes.golden;
-renderer.setBoard(Math.max(0, BOARDS.findIndex((b) => b.name === load('board'))));
 
 /** Tips already acted on, so each is only shown until it has been used. */
 let learned: { puck: boolean; chase: boolean }[] = [];
@@ -113,7 +111,6 @@ renderer.show.onBang = () => {
   if (mode !== 'demo') sound.firework();
 };
 renderer.touches.onTouch = (what, x, y) => {
-  if (what === 'snap') renderer.show.word('snap', x, y, '#c87828');
   if (mode !== 'demo') sound.touch(what, x, y);
 };
 const keys = new Keyboard(onKey);
@@ -222,7 +219,6 @@ function menuItems(): Item[] {
     case 'paused': return [
       { text: 'KEEP PLAYING', pick: () => go('play') },
       { text: 'START AGAIN', pick: () => start(mode, false, true) },
-      ...(match ? [{ text: `SCORES < ${BOARDS[renderer.board]!.name} >`, pick: () => changeBoard(1), step: changeBoard }] : []),
       ...changing,
       audio,
       main,
@@ -372,11 +368,6 @@ function changeTeam(side: Side, by: -1 | 1): void {
 function changeLevel(by: -1 | 1): void {
   level = LEVEL_NAMES[(LEVEL_NAMES.indexOf(level) + by + 3) % 3]!;
   save('level', level);
-}
-
-function changeBoard(by: -1 | 1): void {
-  renderer.setBoard((renderer.board + by + BOARDS.length) % BOARDS.length);
-  save('board', BOARDS[renderer.board]!.name);
 }
 
 function nextSound(): void {
@@ -607,12 +598,6 @@ function press(code: string): void {
     overlay.stats = overlay.stats ? null : { fps: 0, ms: 0 };
     return;
   }
-  // B looks through the score boxes, unless somebody plays with it.
-  if (code === 'KeyB' && match && (overlay.screen === 'play' || overlay.screen === 'paused')
-    && !PLAYER_KEYS.some((set) => Object.values(set).includes(code))) {
-    changeBoard(1);
-    return showMenu();
-  }
   if (overlay.screen === 'scene') {
     if (code === 'Enter' || code === 'Escape') skipScenes();
     return;
@@ -738,6 +723,8 @@ canvas.addEventListener('pointerup', (e) => {
   if (tap.dir) nudge(tap.item, tap.dir);
   else choose(tap.item);
 });
+// Some iPhones only count this one as a go-ahead for sound.
+canvas.addEventListener('touchend', () => sound.start());
 canvas.addEventListener('pointercancel', (e) => touch.up(e.pointerId));
 // Stops long presses and double taps from selecting or zooming the picture.
 canvas.addEventListener('touchstart', (e) => e.preventDefault(), { passive: false });
@@ -984,6 +971,11 @@ if (import.meta.env.PROD && location.protocol !== 'file:') {
 }
 
 renderer.remember(world);
-startReel();
-requestAnimationFrame(frame);
+// The first picture is the slowest, as everything in it has to be made.
+// Starting it a moment late lets the page say so first.
+requestAnimationFrame(() => setTimeout(() => {
+  startReel();
+  frame(performance.now());
+  document.getElementById('wait')?.remove();
+}));
 canvas.focus();

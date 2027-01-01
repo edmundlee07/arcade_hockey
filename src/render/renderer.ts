@@ -1,7 +1,7 @@
 import { ROLES, STYLES } from '../data/styles';
 import { ALL_WEARS, coloursFor, dressed, kitOf, kitsFor, nameOf, numberOf, plate, shirtOf, slotOf, TEAM_IDS, WEARS, wearsFor } from '../data/teams';
 import type { Kit, TeamId, Wear } from '../data/teams';
-import { BLURBS, EMPTY, FOULS, GOALS, lossLine, NEWS, pick, RESULTS, SOFT, SPECS, WAITING, WINS } from '../data/words';
+import { BLURBS, EMPTY, FOULS, GOALS, lossLine, NEWS, pick, RESULTS, SOFT, WAITING, WINS } from '../data/words';
 import { bulk, DUEL, FIGHT, FLOOD, GOAL_PAUSE, LOADING, MATCH, NET, PENALTY, RINK, SHOT, SKATER, STEP, TWO_PLAYERS } from '../data/tuning';
 import { ACTIONS, keyLabel as label, PLAYER_KEYS } from '../input/keyboard';
 import type { Action } from '../input/keyboard';
@@ -46,7 +46,7 @@ import { B, board, chevrons, dusk, icon, iconFor, lean, meter, shade, slab, stri
 import { fitting, GAP, LEAN, letter, span, wideAt } from './lettering';
 import { logo } from './logo';
 import { C } from './palette';
-import { BOARDS, CLASSIC, goalBar, lineup } from './scoreboard';
+import { BOX, goalBar, lineup, scoreBox } from './scoreboard';
 import { Show } from './show';
 import { Stage } from './stage';
 import { drawFlood, drawSurprises, glow } from './surprises';
@@ -209,8 +209,6 @@ export class Renderer {
   private view: Rect = { x: 0, y: 0, w: 0, h: 0 };
   private full: Rect = this.view;
   private menus = true;
-  /** Which style of score box, from `BOARDS`. */
-  board = 0;
   /** The replay being shown, or null. */
   private film: Replay | null = null;
   /** Whether its goal lamp and confetti have gone off yet. */
@@ -309,11 +307,6 @@ export class Renderer {
     this.stage.fancy = false;
   }
 
-  setBoard(board: number): void {
-    this.board = board;
-    this.resize();
-  }
-
   setTouch(touch: boolean): void {
     if (touch === this.touch) return;
     this.touch = touch;
@@ -322,7 +315,7 @@ export class Renderer {
 
   resize(): void {
     const box = this.canvas.getBoundingClientRect();
-    this.layout = layoutFor(box.width || innerWidth, box.height || innerHeight, devicePixelRatio || 1, this.touch, safeArea(), this.board === CLASSIC ? TOP_BAR : 0);
+    this.layout = layoutFor(box.width || innerWidth, box.height || innerHeight, devicePixelRatio || 1, this.touch, safeArea());
     const { width, height, detail, crisp } = this.layout;
     this.full = { x: 0, y: 0, w: width, h: height };
     this.canvas.width = width * detail;
@@ -340,9 +333,8 @@ export class Renderer {
   private look(view: Rect): void {
     this.view = view;
     const { scale } = this.layout;
-    // Dots stay the same size whichever score box is chosen.
-    const { upright, bar, inset } = this.layout;
-    const spare = !this.menus && upright && !bar ? TOP_BAR + inset.top : 0;
+    const { upright, inset } = this.layout;
+    const spare = !this.menus && upright ? TOP_BAR + inset.top : 0;
     const dots = dotsFor(view.w * scale, view.h * scale, (view.h - spare) * scale);
     this.dot = dots.size;
     this.pic = { x: view.x, y: view.y, w: (dots.width * dots.size) / scale, h: (dots.height * dots.size) / scale };
@@ -357,12 +349,10 @@ export class Renderer {
     const { inset, upright } = this.layout;
     const r = { x: this.view.x + 12 + inset.left, y: this.view.y + 12 + (upright ? 0 : inset.top), w: INSET.w * k, h: INSET.h * k };
     // The score box has the top corner, so go under it, or beside it where thumbs need the bottom.
-    if (this.board !== CLASSIC) {
-      const board = this.boardAt;
-      if (this.layout.pads && upright) r.y = board.y + board.h + 10;
-      else if (this.layout.pads) r.x += board.w + 12;
-      else r.y = this.layout.height - r.h - 38;
-    }
+    const board = this.boardAt;
+    if (this.layout.pads && upright) r.y = board.y + board.h + 10;
+    else if (this.layout.pads) r.x += board.w + 12;
+    else r.y = this.layout.height - r.h - 38;
     return r;
   }
 
@@ -457,8 +447,6 @@ export class Renderer {
       fx.confetti(e.x, e.y, paperFor(kit));
       if (ours && !this.calm.matches) fx.rafters(e.y, paperFor(kit));
       show.punch(0.16);
-      show.ring(e.x, e.y, 90, kit.trim);
-      show.ring(e.x, e.y, 60, plate(kit));
       if (ours) {
         show.fireworks(e.y + (e.y < CENTER_Y ? 60 : -60), kit, 6);
         show.spotlights(2.6, [plate(kit), C.gold]);
@@ -474,7 +462,6 @@ export class Renderer {
       fx.spray(e.x, e.y, 0, 0, 4 + Math.round(e.power * 10));
       // Only a one-timer or a full wind-up is this hard.
       if (e.power > 0.95) {
-        show.ring(e.x, e.y, 30, C.keyDark);
         show.punch(0.04);
       }
     } else if (e.type === 'save') {
@@ -525,11 +512,11 @@ export class Renderer {
   private onFoul(e: GameEvent, ours: boolean): void {
     const side = e.side ?? 0;
     const [kit, foe] = [this.kits[side], this.kits[side ? 0 : 1]];
-    const { name, short } = FOULS[e.foul!];
-    const who = nameOf(kit, e.by!);
+    const { short } = FOULS[e.foul!];
     const plain = { kit, flame: false, big: false };
     if (e.type === 'warning') {
-      this.tell(ours ? { text: 'WATCH IT!', sub: `${short}. NEXT TIME IT'S A PENALTY`, ...plain } : { text: 'JUST A WARNING', sub: `${kit.short} ${who} GETS AWAY WITH ${name}`, ...plain });
+      // Only for whoever can do something about it.
+      if (ours) this.tell({ text: 'WATCH IT!', sub: `${short}. NEXT TIME IT'S A PENALTY`, ...plain });
     } else if (e.type === 'delayed') {
       this.tell({ text: 'PENALTY COMING', sub: ours ? 'PLAY STOPS WHEN YOUR TEAM GETS THE PUCK' : 'KEEP GOING UNTIL THEY TOUCH THE PUCK', ...plain });
     } else if (e.alone) {
@@ -921,16 +908,20 @@ export class Renderer {
     return pads && !upright ? Math.min(mid - pads.stick.x - pads.stick.r, pads.b1.x - pads.b1.r - mid) : mid;
   }
 
+  /** A phone on its side, where every bit of ice counts. */
+  private get small(): boolean {
+    return !this.layout.upright && this.layout.pads !== null;
+  }
+
   /** Where the score box floats: always the top left corner. */
   private get boardAt(): Rect {
     const { inset } = this.layout;
-    const { w, h } = BOARDS[this.board]!;
-    return { x: 12 + inset.left, y: 12 + inset.top, w, h };
+    return { x: 12 + inset.left, y: 12 + inset.top, w: BOX.w - (this.small ? BOX.mark : 0), h: BOX.h };
   }
 
   private fadeBoard(play: readonly Spot[], fight: boolean, dt: number): void {
     const r = this.boardAt;
-    const under = !fight && this.board !== CLASSIC && play.some((p) => {
+    const under = !fight && play.some((p) => {
       const [x, y] = this.onScreen(p.x, p.y, 6);
       return x > r.x - 14 && x < r.x + r.w + 14 && y > r.y - 14 && y < r.y + r.h + 26;
     });
@@ -1683,91 +1674,31 @@ export class Renderer {
   }
 
   private scoreboard(m: Match): void {
-    const { g, layout } = this;
+    const { g } = this;
     const { score } = m.world;
     const time = clockText(m.clock);
     const hot = !isOvertime(m) && m.clock <= (m.duel ? 3 : 10) && m.world.phase === 'play' && Math.floor(this.clock * 4) % 2 === 0;
-    const period = m.duel ? (m.duel.award ? 'SHOT' : 'SHOTS') : periodName(m.period);
-    if (this.board !== CLASSIC) {
-      const style = BOARDS[this.board]!;
-      const out = boxed(m.world);
-      const owner = m.world.skaters[m.world.puck.owner];
-      const scores = {
-        kits: this.kits, score, shots: m.world.shots, period: m.duel && !m.duel.award ? 4 : m.period, periodName: m.duel ? (m.duel.award ? 'P/S' : 'S/O') : periodName(m.period), time, hot,
-        extra: out ? { side: out.side === 0 ? 1 as const : 0 as const, time: clockText(out.out) } : null,
-        note: this.note(m), puck: owner ? owner.side : -1,
-        goal: m.world.phase === 'goal' && Math.floor(this.menuClock * 3) % 2 === 0 ? this.scored : -1,
-        replay: this.film !== null,
-      };
-      const r = this.boardAt;
-      g.globalAlpha = this.boardFade;
-      g.fillStyle = 'rgba(8, 8, 12, 0.55)';
-      g.fillRect(r.x + 3, r.y + 3, r.w, r.h);
-      style.draw(g, r, scores);
-      if (m.duel) this.dots(m.duel, r.x, r.y + r.h + 6, r.w);
-      g.globalAlpha = 1;
-      return;
-    }
-    if (layout.upright) {
-      const top = layout.inset.top;
-      // Leave room for the pause button.
-      const wide = layout.width - (layout.pads ? 30 : 0);
-      const mid = Math.round(wide / 2);
-      this.plaque({ x: 2, y: 2, w: layout.width - 4, h: layout.bar - 4 });
-      for (const side of [0, 1] as const) {
-        const dir = side === 0 ? -1 : 1;
-        const kit = this.kits[side];
-        const name = textWidth(kit.short) + 14;
-        const x = side === 0 ? 6 : wide - 6 - name;
-        g.fillStyle = plate(kit);
-        g.fillRect(x, top + 7, name, 16);
-        g.fillStyle = kit.trim;
-        g.fillRect(x, top + 21, name, 2);
-        drawText(g, kit.short, x + 7, top + 11, C.white, { shadow: C.ink });
-        drawText(g, String(score[side]), mid + dir * 62, top + 8, C.white, { size: 2, align: 0.5, shadow: C.ink });
-      }
-      const short = boxed(m.world);
-      drawText(g, time, mid, top + 5, hot ? '#ffd020' : C.white, { size: 2, align: 0.5, shadow: C.ink });
-      drawText(g, short ? `POWER PLAY ${clockText(short.out)}` : period, mid, top + 21, C.white, { align: 0.5, shadow: C.ink });
-      if (m.duel) this.dots(m.duel, 8, layout.bar + 6, 150);
-      return;
-    }
-    // Clock on the left and score on the right, along the bottom. Thumbs need
-    // that space on phones, so there they sit together at the top.
-    const short = boxed(m.world);
-    if (m.duel) this.dots(m.duel, 14 + layout.inset.left, 14 + layout.inset.top, 150);
-    const clock = `${isOvertime(m) ? 'OT' : m.duel ? (m.duel.award ? 'P/S' : 'S/O') : period} ${time}`;
-    const style = { size: 2, wide: 1.5, shadow: C.ink };
-    const [cw, sw, h] = [Math.max(154, textWidth(clock, 3) + 14), 154, 44];
-    const top = layout.pads ? 10 + layout.inset.top : layout.height - h - 14 - (this.film ? 30 : 0);
-    const left = layout.pads ? Math.round((layout.width - cw - sw - 10) / 2) : 14 + layout.inset.left;
-    const right = layout.pads ? left + cw + 10 : layout.width - sw - 16 - layout.inset.right;
-    const base = layout.pads ? top : top + h - 24;
-    this.plaque({ x: left, y: base, w: cw, h: 24 });
-    drawText(g, clock, left + 7, base + 5, hot ? '#ffd020' : C.white, style);
-    if (short) {
-      const text = `POWER PLAY ${clockText(short.out)}`;
-      this.plaque({ x: left, y: layout.pads ? base + 32 : base - 22, w: textWidth(text) + 14, h: 13 });
-      drawText(g, text, left + 7, (layout.pads ? base + 32 : base - 22) + 3, C.white, { shadow: C.ink });
-    }
-    this.plaque({ x: right, y: top, w: sw, h });
-    for (const side of [0, 1] as const) {
-      const kit = this.kits[side];
-      const x = right + 8 + side * 84;
-      drawText(g, kit.short, x, top + 4, C.white, style);
-      // A stripe of team colour says whose score it is.
-      g.fillStyle = C.ink;
-      g.fillRect(x, top + 20, 54, 4);
-      g.fillStyle = plate(kit);
-      g.fillRect(x, top + 20, 52, 3);
-      drawText(g, String(score[side]), x, top + 27, C.white, style);
-    }
+    const out = boxed(m.world);
+    const owner = m.world.skaters[m.world.puck.owner];
+    const scores = {
+      kits: this.kits, score, shots: m.world.shots, period: m.duel && !m.duel.award ? 4 : m.period, periodName: m.duel ? (m.duel.award ? 'P/S' : 'S/O') : periodName(m.period), time, hot,
+      extra: out ? { side: out.side === 0 ? 1 as const : 0 as const, time: clockText(out.out) } : null,
+      note: this.note(m), puck: owner ? owner.side : -1,
+      goal: m.world.phase === 'goal' && Math.floor(this.menuClock * 3) % 2 === 0 ? this.scored : -1,
+      replay: this.film !== null,
+    };
+    const r = this.boardAt;
+    g.globalAlpha = this.boardFade;
+    g.fillStyle = 'rgba(8, 8, 12, 0.55)';
+    g.fillRect(r.x + 3, r.y + 3, r.w, r.h);
+    scoreBox(g, r, scores);
+    if (m.duel) this.dots(m.duel, r.x, r.y + r.h + 6, r.w);
+    g.globalAlpha = 1;
   }
 
   /** One line about how the game is going. */
   private note(m: Match): string {
-    const [a, b] = m.world.score;
-    const [home, away] = this.kits;
+    const [home] = this.kits;
     if (isOvertime(m)) return 'OVERTIME - NEXT GOAL WINS';
     if (m.duel && isSudden(m.duel)) return 'SUDDEN DEATH';
     if (m.world.golden) return 'GOLDEN PUCK - NEXT GOAL X2';
@@ -1777,9 +1708,7 @@ export class Renderer {
     if (m.fresh > 0 && m.clock > MATCH.periodTime - 12) return `FRESH ICE: +${Math.round(m.fresh * 100)}% SPEED`;
     if (m.duel?.award) return 'PENALTY SHOT';
     if (m.duel) return `SHOOTOUT AT ${this.rinkName}`;
-    if (a === 0 && b === 0) return m.period > 1 ? 'STILL NO GOALS' : this.place === 'arena' ? `${home.rink}, ${home.city}` : this.rinkName;
-    if (a === b) return `TIED ${a}-${b}`;
-    return a > b ? `${home.name} LEAD ${a}-${b}` : `${away.name} LEAD ${b}-${a}`;
+    return this.place === 'arena' ? `${home.rink}, ${home.city}` : this.rinkName;
   }
 
   /** How everyone's shots have gone: a lit dot for a goal, a dark one for a miss, and a ring for whoever is up. */
@@ -1819,16 +1748,6 @@ export class Renderer {
     const { g, layout } = this;
     const goals = String(w.score[0]);
     const shots = String(w.shots[0]);
-    if (layout.bar) {
-      const y = layout.inset.top;
-      const right = layout.width - (layout.pads ? 40 : 10);
-      this.plaque({ x: 2, y: 2, w: layout.width - 4, h: layout.bar - 4 });
-      drawText(g, 'GOALS', 10, y + 12, C.white, { shadow: C.ink });
-      drawText(g, goals, 46, y + 8, C.white, { size: 2, shadow: C.ink });
-      drawText(g, shots, right, y + 8, C.white, { size: 2, align: 1, shadow: C.ink });
-      drawText(g, 'SHOTS', right - 4 - textWidth(shots, 2), y + 12, C.white, { align: 1, shadow: C.ink });
-      return;
-    }
     const r = { x: 14 + layout.inset.left, y: 14 + layout.inset.top, w: 160, h: 48 };
     board(g, r.x, r.y, r.w, r.h, 17);
     [['GOALS', goals], ['SHOTS', shots]].forEach(([name, count], i) => {
@@ -1922,7 +1841,10 @@ export class Renderer {
     const { g, layout } = this;
     const mid = layout.width / 2;
     // Below the players lined up for a face-off, and the names of the two taking it.
-    const y = layout.view.y + Math.round(layout.view.h * 0.76) + 14;
+    let y = layout.view.y + Math.round(layout.view.h * 0.76) + 14;
+    // And above the thumb controls, on phones too short to keep those off the ice.
+    const over = layout.upright && layout.pads && layout.view.h === layout.height ? layout.pads : null;
+    if (over) y = Math.min(y, over.b2.y - over.b2.r - 20);
     if (w.phase === 'play' && !isOvertime(m) && m.clock <= (m.duel ? 3 : 5) && m.clock > 0) this.countdown(m.clock);
     if (m.empty >= 0 && this.pulledFor > 0 && w.phase === 'play') {
       const kit = this.kits[m.empty as Side];
@@ -1949,7 +1871,7 @@ export class Renderer {
       this.heading(tied ? 'TIED UP!' : `END OF ${periodName(m.period)}`, mid, top + 3, 24);
       if (tied) this.heading('NEXT GOAL WINS', mid, top + 142, 13);
     } else if (w.phase === 'lineup' || w.phase === 'drop') {
-      if (this.board !== CLASSIC && (layout.upright || !layout.pads)) {
+      if (layout.upright ? !over : !layout.pads) {
         // Each team in turn.
         const side: Side = Math.floor(this.clock / 2) % 2 ? 1 : 0;
         const { view } = layout;
@@ -2006,12 +1928,13 @@ export class Renderer {
     }
     const { g } = this;
     const open = this.calm.matches ? 1 : Math.min(1, this.newsAge / 0.14, (lasts - this.newsAge) / 0.12);
-    const room = layout.width - 24;
-    const tall = fitting(news.text, news.big ? 22 : 17, room - 56);
+    const box = this.boardAt;
+    // On a phone on its side it goes between the score and the pause button.
+    const room = this.small ? layout.pads!.pause.x - box.x - box.w - 22 : layout.width - 24;
+    const tall = fitting(news.text, news.big ? 22 : 17, room - (news.flame ? 76 : 56));
     const wide = Math.min(room, Math.max(wideAt(news.text, tall) + (news.flame ? 74 : 44), textWidth(news.sub) + 36));
     const h = tall + 30;
     // Clear of the score box, where that leaves enough room.
-    const box = this.boardAt;
     let mid = Math.max(Math.round(layout.width / 2), !layout.upright && box.x + box.w + wide + 16 < layout.width ? box.x + box.w + Math.round(wide / 2) + 12 : 0);
     // On a phone held upright, the face-off picture has the left side.
     if (layout.upright && this.phase !== 'play') mid = Math.max(mid, layout.width - Math.round(wide / 2) - 8);
@@ -2220,8 +2143,8 @@ export class Renderer {
   private drawFight(m: Match, f: Fight, o: Overlay): void {
     const { g, layout, view } = this;
     // Beside the score box if there's room, or under it.
-    const under = this.board !== CLASSIC && layout.width < 840;
-    const clear = under || this.board === CLASSIC ? 0 : this.boardAt.x + this.boardAt.w + 184;
+    const under = layout.width < 840;
+    const clear = under ? 0 : this.boardAt.x + this.boardAt.w + 184;
     const mid = Math.max(Math.round(layout.width / 2), clear);
     const top = under ? this.boardAt.y + this.boardAt.h : view.y + 8 + (layout.upright ? 0 : layout.inset.top);
     // Who's winning.
@@ -2281,7 +2204,7 @@ export class Renderer {
     const kit = this.kits[this.scored];
     const name = (i: number) => `${shirtOf(kit, i)} ${nameOf(kit, i)}`;
     const goals = w.tally[by]!;
-    const nth = w.goal.worth > 1 ? 'COUNTS DOUBLE!' : w.goal.lit ? 'ON FIRE!' : goals === 3 ? 'HAT TRICK!' : goals === 2 ? '2ND TONIGHT' : goals > 3 ? `${goals}TH TONIGHT` : '1ST TONIGHT';
+    const nth = w.goal.worth > 1 ? 'COUNTS DOUBLE!' : w.goal.lit ? 'ON FIRE!' : goals === 3 ? 'HAT TRICK!' : goals === 2 ? '2ND TONIGHT' : goals > 3 ? `${goals}TH TONIGHT` : '';
     const help = this.solo ? kit.name : assists.length ? `ASSISTS: ${assists.map(name).join(', ')}` : 'UNASSISTED';
     const line = w.goal.empty ? EMPTY : w.goal.soft ? SOFT : this.solo ? '' : pick(GOALS[this.teams[this.scored]], w.score[0] + w.score[1] + w.shots[0] + w.shots[1]);
     const wide = Math.min(layout.width - 16, Math.max(wideAt(name(by), 18) + 24 + textWidth(nth), textWidth(help), textWidth(line)) + 78);
@@ -2982,8 +2905,7 @@ export class Renderer {
     // Three different ones each time.
     const from = Math.floor(m.world.seed % 97);
     const waiting = [0, 1, 2].map((i) => pick(WAITING[this.place], from + i));
-    const scout = !two && !m.duel;
-    const under = scout ? 32 : 19;
+    const under = 19;
     const total = 58 + under + 10 + panel + 14 + 38;
     this.dim(0.55);
     let y = Math.max(inset.top + 4, Math.round((height - total) / 2));
@@ -3014,13 +2936,11 @@ export class Renderer {
     y += 58;
     tile(g, left + 10, y, wide - 20, under - 4);
     drawText(g, `${o.cup ? `${o.cup} CUP FINAL AT` : m.duel ? 'SHOOTOUT AT' : 'AT'} ${this.rinkName}`, mid, y + 4, C.white, { align: 0.5 });
-    if (scout) drawText(g, `${this.kits[1].city} ${m.styles[1].scout}`, mid, y + 17, B.gold, { align: 0.5 });
     y += under + 10;
 
     board(g, left, y, wide, panel, 25);
     icon(g, o.touch ? 'sticks' : 'keys', left + 14, y + 8, B.white, B.gold);
     letter(g, 'HOW TO PLAY', left + 36, y + 7, 13, { top: B.white, low: '#c4d4f8', edge: B.ink });
-    drawText(g, m.duel ? 'SHOOTOUT RULES' : 'FULL STRENGTH: 3 ON 3', left + wide - 14, y + 10, B.pale, { align: 1 });
     const top = y + 36;
     if (two) {
       const across = beside ? wide / 2 : 0;
@@ -3038,7 +2958,7 @@ export class Renderer {
     const spare = PLAYER_KEYS[o.soloSet === 0 ? 1 : 0];
     const arrows = spare.up === 'ArrowUp' ? 'THE ARROWS' : [spare.up, spare.left, spare.down, spare.right].map((c) => label(c, true)).join('');
     const third = [o.touch || o.pad ? 'PAUSE' : two ? 'ALSO' : 'OR USE',
-      o.pad ? PADS[o.pad].pause : o.touch ? 'THE BUTTON IN THE TOP CORNER' : two ? 'P PAUSE   B SCOREBOARD   M SOUND' : `${arrows}, ${label(spare.b2)} AND ${label(spare.b1)}      P PAUSES`] as const;
+      o.pad ? PADS[o.pad].pause : o.touch ? 'THE BUTTON IN THE TOP CORNER' : two ? 'P PAUSE   M SOUND' : `${arrows}, ${label(spare.b2)} AND ${label(spare.b1)}      P PAUSES`] as const;
     [first, second, third].forEach(([name, text], i) => {
       g.fillStyle = B.red;
       g.fillRect(left + 16, foot + 3 + i * 13, 3, 5);
@@ -3153,45 +3073,22 @@ export class Renderer {
     const space = top - inset.top - 14;
     const mark = wordmark(clamp(Math.min(upright ? width * 0.86 : 320, space / SHAPE), 90, 420));
     const y = inset.top + Math.round((top - inset.top - mark.height) * (upright ? 0.34 : 0.6));
-    if (mark.height < space + 10) g.drawImage(mark, upright ? Math.round((width - mark.width) / 2) : left - 6, y);
+    // A phone on its side has room beside the menu instead.
+    if (space < 90 && !upright) {
+      const room = width - inset.right - left - wide - 24;
+      const beside = wordmark(clamp(Math.min(room * 0.86, (low - inset.top) * 0.62 / SHAPE), 90, 420));
+      g.drawImage(beside, Math.round(left + wide + 24 + (room - beside.width) / 2), Math.round(inset.top + (low - inset.top - beside.height) * 0.42));
+    } else if (mark.height < space + 10) g.drawImage(mark, upright ? Math.round((width - mark.width) / 2) : left - 6, y);
     if (o.menu) this.drawMenu(o.menu, top, 0, left, wide);
 
-    // On the air, from wherever the highlights are.
-    if (!upright || y > inset.top + 34) this.bug(width - inset.right - 18, inset.top + (upright ? 10 : 18));
-    const name = o.menu?.items[o.menu.index]?.replace(/:.*/, '') ?? '';
-    const specs = SPECS[name];
-    if (specs && !upright && width > 780) {
-      const [w, h] = [274, 98];
-      const [bx, by] = [width - inset.right - w - 22, low - h - 18];
-      board(g, bx, by, w, h, 24);
-      const mark = iconFor(name);
-      if (mark) icon(g, mark, bx + 12, by + 7, B.white, B.gold);
-      letter(g, name, bx + 34, by + 7, 12, { top: B.white, low: '#c4d4f8' });
-      specs.forEach(([what, how], i) => {
-        drawText(g, what, bx + 14, by + 35 + i * 14, B.gold);
-        drawText(g, how, bx + 78, by + 35 + i * 14, B.white);
-      });
-      drawText(g, o.touch ? 'TAP TO PICK' : o.pad ? `STICK TO CHOOSE   ${PADS[o.pad].pick} TO PICK` : 'ARROWS TO CHOOSE   ENTER TO PICK', bx + 14, by + 81, B.pale);
+    if (!upright && !o.touch) {
+      const text = o.pad ? `STICK TO CHOOSE   ${PADS[o.pad].pick} TO PICK` : 'ARROWS TO CHOOSE   ENTER TO PICK';
+      const long = textWidth(text) + 16;
+      const x = width - inset.right - long - 14;
+      tile(g, x, low - 27, long, 17);
+      drawText(g, text, x + 8, low - 22, B.white);
     }
     this.ticker(low, height - low);
-  }
-
-  /** The mark in the corner that says this is live, and when. */
-  private bug(right: number, y: number): void {
-    const { g } = this;
-    const now = new Date();
-    const time = `${now.getHours() % 12 || 12}:${String(now.getMinutes()).padStart(2, '0')} ${now.getHours() < 12 ? 'AM' : 'PM'}`;
-    const wide = 56 + textWidth(time) + 46;
-    const x = right - wide - lean(22);
-    slab(g, x, y, wide, 22, B.navy, B.line);
-    slab(g, x, y, 56, 22, B.red);
-    if (this.calm.matches || this.menuClock % 1.2 < 0.8) {
-      g.fillStyle = B.white;
-      g.fillRect(x + 12, y + 8, 6, 6);
-    }
-    drawText(g, 'LIVE', x + 24, y + 8, B.white);
-    drawText(g, time, x + 68, y + 8, B.white);
-    g.drawImage(logo(null, 16), x + wide - 23, y + 2);
   }
 
   /** Scores and news, running along the bottom. */
@@ -3383,14 +3280,14 @@ export class Renderer {
       press(back, to - w2, w2, y);
       press(go, to - w2 - w1 - 8, w1, y);
       if (leveled) press(2, from, Math.min(384, all - w1 - w2 - 24), y);
-      else if (width > 700) drawText(g, tip, from + 6, y + row / 2 - 3, B.pale);
+      else if (width > 700 && !o.touch) drawText(g, tip, from + 6, y + row / 2 - 3, B.pale);
     }
   }
 
   /** How finely to draw the two of them, and how many times over each dot goes. */
   private modelSize(tall: number, wide: number, touch: boolean): { fine: number; dot: number } {
     // Turning a finely drawn one is slow work for a phone.
-    const sizes = touch ? [[3, 3], [3, 2], [3, 1], [2, 1]] : [[4, 3], [3, 3], [4, 2], [3, 2], [4, 1], [3, 1], [2, 1]];
+    const sizes = touch ? [[3, 3], [3, 2], [4, 1], [3, 1], [2, 1]] : [[4, 3], [3, 3], [4, 2], [3, 2], [4, 1], [3, 1], [2, 1]];
     const [fine, dot] = sizes.find(([a, b]) => a! * b! * 42 <= tall && a! * b! * 20 <= wide) ?? [2, 1];
     return { fine: fine!, dot: dot! };
   }
@@ -3424,7 +3321,7 @@ export class Renderer {
     const scale = !upright && room >= 252 ? 1.5 : 1;
     const [pw, ph] = upright ? [168, Math.min(86, Math.floor((low - top - 40) / n) - 18)] : [Math.min(168 * scale, room), Math.round(86 * scale)];
     const w = upright ? Math.min(width - 24, 356) : pw + 8;
-    const h = upright ? ph + 8 : ph + 86;
+    const h = upright ? ph + 8 : ph + 50;
     const block = upright ? n * (h + 10) - 10 : h;
     this.heading('PICK YOUR ICE', mid, top, 16);
     const from = Math.round(top + 34 + Math.max(4, (low - top - 34 - block) * (upright ? 0.4 : 0.5)));
@@ -3457,10 +3354,7 @@ export class Renderer {
         g.fillStyle = 'rgba(6, 10, 28, 0.45)';
         g.fillRect(px, py, pw, ph);
       }
-      // Which camera this is.
-      slab(g, px + 3, py + 4, 45, 13, on ? B.red : B.navy);
-      drawText(g, `CAM ${i + 1}`, px + 11, py + 7, B.white);
-      const { name, about, boards } = PLACES[id];
+      const { name, about } = PLACES[id];
       const tall = 14;
       const [bx, by, bw] = upright ? [r.x + pw + 9, r.y + 6, w - pw - 24] : [r.x + 4, r.y + ph - 13, pw - 22];
       slab(g, bx, by, bw, 24, on ? B.paper : B.navy, on ? B.red : B.line);
@@ -3471,11 +3365,6 @@ export class Renderer {
         drawText(g, line, tx, ty, on ? B.white : B.pale);
         ty += 10;
       }
-      ty += upright ? 2 : 4;
-      ([['BOUNCE', Math.round(boards.bounce * 5)], ['BUMPS', Math.ceil(boards.rough * 5)]] as const).forEach(([what, much], k) => {
-        drawText(g, what, tx, ty + k * 13, B.gold);
-        meter(g, tx + 50, ty - 1 + k * 13, much, 1, 14, 9, on ? B.gold : '#a08848');
-      });
       g.restore();
       this.tappable(r, i, false);
     });
@@ -3603,7 +3492,7 @@ export class Renderer {
         const h = upright ? r.h : Math.min(r.h, 284);
         this.locker({ x: r.x + side * (mine + 6), y: r.y, w: side ? r.w - mine - 6 : mine, h }, side, o, kits[side], worn[side], side ? free : o.retro.includes(o.picks[0]) ? ALL_WEARS : WEARS);
       }
-    }, brief ? 58 : 154);
+    }, brief ? 58 : this.touch ? Math.max(154, Math.ceil(42 * this.layout.unit) * 4 + 14) : 154);
   }
 
   /** One team's jerseys: the one picked, from the back, and all of them to choose from. Yours has a place for the old one, won or not. */
@@ -3611,16 +3500,16 @@ export class Renderer {
     const { g } = this;
     const { upright } = this.layout;
     const brief = r.h < 90;
-    const head = brief ? 0 : 18;
-    board(g, r.x, r.y, r.w, r.h, head, kit.trim === '#ffffff' || kit.trim === '#101014' ? B.red : kit.trim);
-    if (head) drawText(g, 'FROM THE BACK', r.x + (upright ? 12 : r.w / 2), r.y + 6, B.white, { align: upright ? 0 : 0.5, shadow: B.ink });
+    // On a phone on its side there is only room for the choices, so those are big.
+    const short = !upright && r.h < 220;
+    board(g, r.x, r.y, r.w, r.h, 0, kit.trim === '#ffffff' || kit.trim === '#101014' ? B.red : kit.trim);
     // Lights behind, so that dark ones stand out.
-    if (!brief) {
+    if (!brief && !short) {
       const [fine, floor, cx] = upright ? [3, r.y + r.h - 6, r.x + r.w * 0.29] : [4, r.y + r.h - 82, r.x + r.w / 2];
-      const [w, h] = [upright ? r.w * 0.5 : r.w - 20, floor - r.y - head - 7];
+      const [w, h] = [upright ? r.w * 0.5 : r.w - 20, floor - r.y - 9];
       for (let i = 0; i < 6; i++) {
         g.fillStyle = ['#3c5088', '#465c98', '#5068a4', '#5068a4', '#465c98', '#3c5088'][i]!;
-        g.fillRect(Math.round(cx - w / 2 + (i * w) / 6), r.y + head + 5, Math.ceil(w / 6), h);
+        g.fillRect(Math.round(cx - w / 2 + (i * w) / 6), r.y + 7, Math.ceil(w / 6), h);
       }
       g.fillStyle = '#b8c8e8';
       g.fillRect(Math.round(cx - w / 2), floor - 7, Math.round(w), 5);
@@ -3630,8 +3519,10 @@ export class Renderer {
     const all = side ? WEARS : ALL_WEARS;
     const n = all.length;
     all.forEach((wear, i) => {
-      const tab = upright && !brief
-        ? { x: r.x + r.w * 0.57, y: r.y + head + 5 + i * ((r.h - head - 9) / n), w: r.w * 0.41, h: (r.h - head - 12) / n }
+      const tab = short
+        ? { x: r.x + 6 + (i % 2) * ((r.w - 12) / 2), y: r.y + 6 + (i >> 1) * ((r.h - 12) / 2), w: (r.w - 14) / (i === n - 1 && n % 2 ? 1 : 2), h: (r.h - 14) / 2 }
+        : upright && !brief
+        ? { x: r.x + r.w * 0.57, y: r.y + 6 + i * ((r.h - 11) / n), w: r.w * 0.41, h: (r.h - 14) / n }
         : { x: r.x + 6 + i * ((r.w - 12) / n), y: r.y + r.h - (brief ? 54 : 72), w: (r.w - 14) / n, h: brief ? 48 : 64 };
       const [open, on] = [free.includes(wear), wear === worn];
       const locked = wear === 'retro' && !open;
@@ -3660,7 +3551,7 @@ export class Renderer {
     });
     if (side || !o.note) return;
     // What it takes, for anyone who has tried to put it on.
-    const at = brief ? r.y - 14 : r.y + head + 8;
+    const at = brief ? r.y - 14 : r.y + 12;
     const lines = ['WIN THE CUP FINAL', `WITH THE ${kitOf(o.picks[0]).name}`];
     const long = Math.max(...lines.map((l) => textWidth(l))) + 14;
     const left = Math.round(clamp(r.x + (upright ? r.w * 0.29 : r.w / 2) - long / 2, r.x + 2, 9999));
@@ -3802,7 +3693,7 @@ export class Renderer {
       g.fill();
     }
     if (kit) {
-      const fine = tall > 180 ? 4 : tall > 130 ? 3 : 2;
+      const fine = clamp(Math.floor((r.h - 8) / 43), 1, 4);
       this.shadow(cx, r.y + r.h - 6, 8 * fine, 3);
       this.figure(kit, cx, r.y + r.h - 5, this.calm.matches ? 3 : Math.floor(this.menuClock * 7) % TURN, fine);
     } else icon(g, 'puck', cx - 39, cy - 39 + (this.calm.matches ? 0 : Math.round(Math.sin(this.menuClock * 2.4) * 4)), '#b87808', '#ffd848', 6);
@@ -3920,7 +3811,7 @@ const TURNS = [0, 6, 13, 19, 26, 32];
 /** What each highlight is called. */
 const CAPTIONS: Partial<Record<Kind, string>> = {
   goal: 'TOP SHELF', hit: 'KEEP YOUR HEAD UP', save: 'STOOD ON HIS HEAD', fight: 'FIVE FOR FIGHTING', rush: 'ROOM TO SKATE', teams: 'PICK A SIDE', jerseys: '18 JERSEYS',
-  pond: 'OUT ON THE LAKE', shootout: 'JUST YOU AND HIM', backyard: 'DAD BUILT THIS ONE', cup: 'WIN THE CUP',
+  pond: 'OUT ON THE LAKE', shootout: 'JUST YOU AND THE GOALIE', backyard: 'DAD BUILT THIS ONE', cup: 'WIN THE CUP',
 };
 /** What each team calls its home, away, alternate and old sweaters. */
 const NAMES: Record<string, readonly [string, string, string, string]> = {

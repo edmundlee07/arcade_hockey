@@ -22,20 +22,15 @@ const HATS = 72;
 
 /** Words that burst out of the ice. */
 const WORDS = {
-  hit: ['BAM!', 'CRUNCH!', 'WHAM!', 'BOOM!', 'SMASH!', 'KAPOW!'],
+  hit: ['BAM!', 'CRUNCH!', 'WHAM!', 'BOOM!', 'SMASH!'],
   post: ['CLANG!', 'PING!'],
-  save: ['ROBBED!', 'NOPE!', 'GLOVE!'],
-  steal: ['STOLEN!', 'YOINK!'],
-  timer: ['ONE-TIMER!'],
+  save: ['ROBBED!', 'NOPE!'],
   payback: ['PAYBACK!', 'EVEN!'],
-  punch: ['POW!', 'BIFF!', 'SOCK!'],
-  crack: ['CRACK!', 'KRRK!'],
-  splat: ['SPLAT!', 'SQUISH!'],
+  splat: ['SPLAT!'],
   glass: ['CRASH!', 'SMASH!'],
   dog: ['YOINK!', 'FETCH!'],
   honk: ['HONK!'],
-  trip: ['TIMBER!', 'WHOOPS!'],
-  snap: ['SNAP!', 'CRACK!'],
+  trip: ['TIMBER!'],
 } as const;
 type Word = keyof typeof WORDS;
 

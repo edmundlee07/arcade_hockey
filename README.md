@@ -64,7 +64,6 @@ the odd fight. See [PLAN.md](PLAN.md) for the thinking behind it.
 - At a face-off, press pass as soon as the puck drops.
 - In a fight, press either button as fast as you can. The loser sits out for ten
   seconds.
-- B changes the score box: Broadcast, Ribbon, Corner, Arena or Classic.
 - Before each match an eight-second loading screen shows the controls. Enter or a tap skips it.
 - You choose who to play as: press switch for the teammate nearest the puck, and again for the next.
   Control only moves by itself once a teammate has the puck. Until a pass is caught you still steer the passer.

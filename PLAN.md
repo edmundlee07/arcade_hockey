@@ -216,8 +216,8 @@ copper and deep woods. Two jerseys that look alike can't meet: the computer chan
 crowd and score box always keep each team's usual colours.
 
 Badges are drawn in code (`render/logo.ts`), so they work at any size: on the score
-box, team cards, crowd banners and centre ice. The score box has five styles
-(`render/scoreboard.ts`), changed with B or from the pause menu.
+box, team cards, crowd banners and centre ice. The score box is in
+`render/scoreboard.ts`. On a phone on its side it leaves its badge off, to show more ice.
 
 **Goal replays** (`replay.ts`): the last second and a half before each goal is shown
 again in slow motion before the next face-off, from in front of the net or behind

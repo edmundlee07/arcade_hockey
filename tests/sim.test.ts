@@ -474,6 +474,13 @@ describe('thumb controls', () => {
     }
   });
 
+  it('keeps the smallest letters readable on phones, either way up', () => {
+    for (const [w, h, ratio] of [...sizes, [750, 342, 3], [640, 290, 2], [863, 360, 2.625]] as const) {
+      // They are seven dots tall.
+      expect(7 / layoutFor(w, h, ratio, true, none).unit, `${w}x${h}`).toBeGreaterThan(5.5);
+    }
+  });
+
   it('steers, shoots and passes at the same time', () => {
     const l = layoutFor(390, 844, 3, true, none);
     const pads = l.pads!;
