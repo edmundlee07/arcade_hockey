@@ -52,7 +52,6 @@ const known = (id: string | null): TeamId | undefined => TEAM_IDS.find((t) => t 
 /** Recordings to use in place of our own sounds. The game makes its own if there are none. */
 const files = import.meta.glob<string>('./audio/recorded/*.mp3', { eager: true, query: '?inline', import: 'default' });
 const sound = new Sound(Object.fromEntries(Object.entries(files).map(([path, address]) => [path.slice(path.lastIndexOf('/') + 1, -4), address])));
-sound.mode = SOUND_MODES.find((m) => m === load('sound')) ?? 'on';
 
 // Players are hard to follow on a small screen, so there they are bigger. Before anything else is made.
 if (Math.min(screen.width, screen.height) < 500) enlarge(ON_PHONES);
@@ -472,15 +471,15 @@ function changeLevel(by: -1 | 1): void {
 
 function nextSound(): void {
   sound.setMode(SOUND_MODES[(SOUND_MODES.indexOf(sound.mode) + 1) % 3]!);
-  save('sound', sound.mode);
 }
 
+/** What it was before it was turned off. Nothing about sound is kept: every visit starts with it on. */
+let unmuted: SoundMode = 'on';
 /** Turns the sound off, or back to how it was. */
 function mute(): void {
-  const was = load('unmuted') as SoundMode | null;
-  if (sound.mode !== 'off') save('unmuted', sound.mode);
-  sound.setMode(sound.mode !== 'off' ? 'off' : was === 'effects' ? was : 'on');
-  save('sound', sound.mode);
+  const { mode } = sound;
+  if (mode !== 'off') unmuted = mode;
+  sound.setMode(mode !== 'off' ? 'off' : unmuted);
 }
 
 function choose(index: number): void {
