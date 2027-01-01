@@ -68,6 +68,9 @@ the odd fight. See [PLAN.md](PLAN.md) for the thinking behind it.
   have controls of their own, so they count separately. Enter or a tap skips it.
 - Menus, scores and how to play are also written out for screen readers (`src/speech.ts`), with a real button behind every
   line of every menu.
+- Tab gets to the game and past it without starting it, and a gold line shows when the keyboard is on it.
+- Small letters are drawn taller wherever they would be hard to read: on phones and in small frames on a page.
+- On devices that struggle, the film behind the menus runs at half speed before anything is left out.
 - The computer changes jerseys if yours are too alike, for colour-blind players as well.
 - On a phone, a swipe over the game scrolls the page it is embedded in, until the game is started.
 - You choose who to play as: press switch for the teammate nearest the puck, and again for the next.

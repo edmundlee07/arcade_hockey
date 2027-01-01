@@ -1496,6 +1496,11 @@ export class Stage {
 
   private rest = 0;
   /** Whatever has to be done before long, a little each frame. `playing` leaves out everything else. */
+  eased = false;
+  get wanting(): boolean {
+    return !!this.chores || (this.fancy && this.waiting.length > 0);
+  }
+
   work(playing: boolean): void {
     if (!this.works || !this.alive) return;
     const { gl } = this;
@@ -1517,7 +1522,7 @@ export class Stage {
   render(cam: Camera, time: number, cheer: number, box: readonly [number, number, number, number]): void {
     if (!this.works || !this.alive) return;
     const { gl } = this;
-    this.work(cam.playing);
+    if (!this.eased) this.work(cam.playing);
     // From here on, wherever that work has taken us.
     const outside = this.place === 'arena' ? null : this.outside[this.place]!;
     const meshes = outside?.meshes ?? this.meshes;

@@ -205,6 +205,14 @@ export class Renderer {
   /** The sweaters on show, and when they were last changed. */
   private readonly worn: { now: string; at: number }[] = [];
   private touch = false;
+  /** Whether small letters would be hard to read at this size, so that they are drawn taller. */
+  private tall = false;
+  /** On devices that find it hard, the film behind the menus is drawn every other time, and the rest of the work is done in between. */
+  easy = false;
+  /** Whether the film was left as it was last time. */
+  private skipped = true;
+  /** Set by whoever did some of that work already. */
+  busy = false;
   /** The part of the screen showing the rink right now. */
   private view: Rect = { x: 0, y: 0, w: 0, h: 0 };
   private full: Rect = this.view;
@@ -293,6 +301,16 @@ export class Renderer {
     return kind === 'pond' || kind === 'classic' || kind === 'backyard' || kind === 'cup' ? this.stage.has(kind) : true;
   }
 
+  /** Whether the film will be left as it is next time, which is when there is time for other things. */
+  get between(): boolean {
+    return this.easy && !this.skipped;
+  }
+
+  /** Whether there are still models to be made. */
+  get wanting(): boolean {
+    return this.stage.wanting;
+  }
+
   /** Whether a menu hides the whole rink, once it has slid into place. */
   covered(o: Overlay): boolean {
     return (o.screen === 'teams' || o.screen === 'jerseys') && this.screen === o.screen && this.screenAge > SLIDE;
@@ -332,14 +350,18 @@ export class Renderer {
   setTouch(touch: boolean): void {
     if (touch === this.touch) return;
     this.touch = touch;
-    this.newsPicture = null;
     this.resize();
   }
 
   resize(): void {
     const box = this.canvas.getBoundingClientRect();
     this.layout = layoutFor(box.width || innerWidth, box.height || innerHeight, devicePixelRatio || 1, this.touch, safeArea());
-    const { width, height, detail, crisp } = this.layout;
+    const { width, height, detail, crisp, unit } = this.layout;
+    const tall = this.touch || 7 / unit < 10;
+    if (tall !== this.tall) this.newsPicture = null;
+    this.tall = tall;
+    // That empties the picture, so it can't be left as it was.
+    this.skipped = true;
     this.full = { x: 0, y: 0, w: width, h: height };
     this.canvas.width = width * detail;
     this.canvas.height = height * detail;
@@ -742,12 +764,16 @@ export class Renderer {
     this.effects.draw(this.stage.bits, this.stage.papers);
     // The teams and their jerseys fill the whole screen, so there is no rink to see behind them.
     const parade = o.shot?.kind === 'teams' || o.shot?.kind === 'jerseys';
-    if (this.covered(o)) this.stage.work(false);
-    else if (!parade) this.shoot(this.cam, view);
+    const skip = !!o.shot && this.between;
+    this.stage.eased = !!o.shot && this.easy && !skip;
+    if (this.covered(o) || (skip && !this.busy)) this.stage.work(false);
+    else if (!parade && !skip) this.shoot(this.cam, view);
+    this.stage.eased = this.busy = false;
+    this.skipped = skip;
 
     g.clearRect(0, 0, layout.width, layout.height);
     if (!menus && !film && o.screen === 'play' && this.stage.fancy) this.drawInset(w, m, spots, puck);
-    setTall(this.touch);
+    setTall(this.tall);
     if (!menus) {
       g.fillStyle = C.surround;
       if (view.y > 0) g.fillRect(0, 0, layout.width, view.y);
@@ -2442,8 +2468,10 @@ export class Renderer {
     const room = end - at - 4;
     const small = about && textWidth(about) <= room ? about : '';
     const tall = fitting(name, clamp(Math.round(h * (small ? 0.38 : 0.42)), 10, 20), room);
-    letter(g, name, at, mid - tall / 2 - (small ? this.touch ? 6 : 5 : 0), tall, { top: ink, low: on ? '#1c2c64' : '#d0dcf8' });
-    if (small) drawText(g, small, at, mid + tall / 2 + (this.touch ? 2 : 0), on ? B.soft : B.pale);
+    // Taller small letters need some of the room above, where the line is a low one.
+    const lift = this.tall && h < 40 ? 1 : 0;
+    letter(g, name, at, mid - tall / 2 - (small ? (this.tall ? 6 : 5) + lift : 0), tall, { top: ink, low: on ? '#1c2c64' : '#d0dcf8' });
+    if (small) drawText(g, small, at, mid + tall / 2 + (this.tall ? 2 - lift * 2 : 0), on ? B.soft : B.pale);
   }
 
   /** The heading of a screen. */
@@ -3048,7 +3076,7 @@ export class Renderer {
       else this.keycap(code, table, at, o.held.has(code));
       for (const [at2, [first, second]] of [[one, a], [both, b]] as const) {
         drawText(g, first, at2, at + 1, B.white);
-        drawText(g, second, at2, at + (o.touch ? 13 : 11), B.pale);
+        drawText(g, second, at2, at + (this.tall ? 13 : 11), B.pale);
       }
     };
     if (this.solo && o.touch) {
@@ -3062,7 +3090,7 @@ export class Renderer {
       return;
     }
     row(y + 15, k.b2, C.red, ['SHOOT', 'HOLD FOR POWER'], ['HIT', strict ? 'PUCK CARRIER ONLY' : 'BURST OF SPEED']);
-    row(y + (o.touch ? 45 : 42), k.b1, C.one, ['PASS', 'STEER TO AIM'], ['SWITCH PLAYER', 'POKE IF CLOSE']);
+    row(y + (this.tall ? 45 : 42), k.b1, C.one, ['PASS', 'STEER TO AIM'], ['SWITCH PLAYER', 'POKE IF CLOSE']);
   }
 
   /** The machine that cleans the ice, crossing a strip of it as time passes. */
@@ -3148,7 +3176,7 @@ export class Renderer {
     g.restore();
     slab(g, -12, y + 2, head + 6, 24, B.red, '');
     g.drawImage(logo(null, 18), layout.inset.left + 8, y + 4);
-    drawText(g, 'AROUND', layout.inset.left + 34, y + (this.touch ? 4 : 6), B.white);
+    drawText(g, 'AROUND', layout.inset.left + 34, y + (this.tall ? 4 : 6), B.white);
     drawText(g, 'THE RINKS', layout.inset.left + 34, y + 15, '#ffc8d0');
   }
   private newsPicture: HTMLCanvasElement | null = null;
@@ -3471,7 +3499,7 @@ export class Renderer {
       let ty = upright ? r.y + 37 : r.y + ph + 18;
       for (const line of about) {
         drawText(g, line, tx, ty, on ? B.white : B.pale);
-        ty += this.touch ? 13 : 10;
+        ty += this.tall ? 13 : 10;
       }
       g.restore();
       this.tappable(r, i, false);
@@ -3552,7 +3580,7 @@ export class Renderer {
         const words = textWidth(line) > r.w - 44 ? line.split(' ') : [line];
         const half = words.length > 1 ? Math.ceil(words.length / 2) : 1;
         const rows = words.length > 1 ? [words.slice(0, half).join(' '), words.slice(half).join(' ')] : words;
-        rows.forEach((text, i) => drawText(g, text, r.x + 32, y + 3 + (rows.length > 1 ? i * (this.touch ? 11 : 9) - 4 : 0), B.white));
+        rows.forEach((text, i) => drawText(g, text, r.x + 32, y + 3 + (rows.length > 1 ? i * (this.tall ? 11 : 9) - 4 : 0), B.white));
       });
       drawText(g, `AT ${kits[0].rink}`, mid, top + 77, B.gold, { align: 0.5 });
     }, this.needed('teams'));

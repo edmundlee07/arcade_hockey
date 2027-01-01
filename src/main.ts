@@ -10,7 +10,7 @@ import { ALL_WEARS, TEAM_IDS, WEARS, wearsFor } from './data/teams';
 import type { TeamId, Wear } from './data/teams';
 import { enlarge, LOADING, LOADING_AGAIN, ON_PHONES, STEP, TWO_PLAYERS } from './data/tuning';
 import type { Level } from './data/tuning';
-import { ACTIONS, canUse, changeKey, Keyboard, keyLabel, PLAYER_KEYS, setKeys } from './input/keyboard';
+import { ACTIONS, canUse, changeKey, isPassing, Keyboard, keyLabel, PLAYER_KEYS, setKeys } from './input/keyboard';
 import { Gamepads, PADS } from './input/gamepad';
 import type { PadPress } from './input/gamepad';
 import { Touch } from './input/touch';
@@ -163,17 +163,21 @@ function runReel(from: Reel, dt: number): void {
   else if (said === 'cut') {
     from.next(overlay.screen !== 'start');
     showShot(from);
-  } else getOn(from, 4);
+  } else if (!renderer.easy) getOn(from, 4);
+  // There is more time when the film isn't drawn, but the models of the players need some of it as well.
+  else if (renderer.between && ++gaps % (renderer.wanting ? 2 : 6)) getOn(from, 0);
 }
 
 /** Finding highlights and getting the rest of the game ready take turns, for so many milliseconds at a time. */
 const SPARE = 2.5;
 let turns = false;
 let rested = 0;
+let gaps = 0;
 /** Does a little of either, and then rests for `ease` times as long as it took, so that a slow phone still keeps up. */
 function getOn(from: Reel, ease: number): void {
   const now = performance.now();
   if (now < rested) return;
+  renderer.busy = true;
   if (renderer.hurried || !(turns = !turns) || from.scout(SPARE)) renderer.prepare(performance.now() + SPARE, overlay.screen === 'start' ? from.coming : [{ teams: picks, wears }, ...from.coming]);
   const done = performance.now();
   rested = done + (done - now) * ease;
@@ -312,6 +316,8 @@ function tell(): void {
     }
     if (button.textContent !== label) button.textContent = label;
   });
+  // Space shoots, so it mustn't be left on the button that pauses.
+  if (screen === 'play' && buttons.contains(document.activeElement)) canvas.focus();
 }
 
 function pickButton(i: number): void {
@@ -647,7 +653,7 @@ function skipLoading(): void {
 }
 
 function onKey(code: string): void {
-  if (!renderer.works) return;
+  if (!renderer.works || (overlay.screen === 'start' && isPassing(code))) return;
   overlay.pad = null;
   press(code);
 }
@@ -770,6 +776,12 @@ addEventListener('gamepaddisconnected', () => {
   if (overlay.pad && overlay.screen === 'play') go('paused');
 });
 addEventListener('resize', () => renderer.resize());
+
+// A line around the game for whoever gets to it with Tab, until they use it. From then on the lit line shows where they are.
+addEventListener('keyup', (e) => {
+  if (e.code === 'Tab' || !isPassing(e.code)) document.body.classList.toggle('tabbed', e.code === 'Tab' && document.activeElement === canvas);
+});
+for (const gone of ['blur', 'pointerdown']) canvas.addEventListener(gone, () => document.body.classList.remove('tabbed'));
 
 canvas.addEventListener('pointerdown', (e) => {
   canvas.focus();
@@ -1039,9 +1051,14 @@ function listen(dt: number): void {
   sound.scene(dt, live && me.down <= 0 ? Math.hypot(me.vx, me.vy) : 0, live && match ? clamp(1 - (away - 60) / 200, 0, 1) : 0, (puck.x + me.x) / 2, (puck.y + me.y) / 2);
 }
 
+/** Frames that took most of the time there is, and for how many seconds running that was a lot of them. */
+let heavy = 0;
+let hardSeconds = 0;
+
 function measure(now: number, ms: number): void {
   frames++;
   busy += ms;
+  if (ms > 11) heavy++;
   if (now - since < 1000) return;
   const fps = Math.round((frames * 1000) / (now - since));
   // Struggling for three seconds running: drop the extras, keep the speed.
@@ -1050,12 +1067,18 @@ function measure(now: number, ms: number): void {
   // The first screens never stop getting things ready, but in bits too small to matter after the first few seconds.
   const fair = reel ? now > 6000 : renderer.settled && sound.ready;
   slowSeconds = slow && fair && !document.hidden ? slowSeconds + 1 : 0;
+  // The film behind the menus is the hardest part, so it goes down to half speed before anything is left out.
+  hardSeconds = reel && !renderer.easy && now > 3000 && !document.hidden && (slow || heavy > frames / 6) ? hardSeconds + 1 : 0;
+  if (hardSeconds >= 2) {
+    renderer.easy = true;
+    hardSeconds = slowSeconds = 0;
+  }
   if (slowSeconds >= 3) {
     renderer.simplify();
     slowSeconds = 0;
   }
   if (overlay.stats) overlay.stats = { fps, ms: busy / frames };
-  frames = busy = 0;
+  frames = busy = heavy = 0;
   since = now;
 }
 

@@ -68,6 +68,10 @@ export const keyLabel = (code: string, short = false): string =>
   ?? ({ ArrowUp: '^', ArrowDown: '_', ArrowLeft: '<', ArrowRight: '>', Comma: ',', Period: '.', Slash: '/', Semicolon: ';', Quote: "'", Minus: '-' })[code]
   ?? code.replace(/^(Key|Digit)/, '').replace('Numpad', 'N');
 
+const PASSING = /^(Tab|CapsLock|NumLock|ScrollLock|ContextMenu|PrintScreen|Fn|F\d+|(Shift|Control|Alt|Meta|OS)(Left|Right)|(Audio|Media|Browser|Launch).*)$/;
+/** Whether a key is for getting around a page or a computer, and so not "any key" to start a game with. */
+export const isPassing = (code: string): boolean => PASSING.test(code);
+
 export class Keyboard {
   readonly held = new Set<string>();
   /** Keys pressed since the last step, so a very quick tap is never missed. */
@@ -77,6 +81,8 @@ export class Keyboard {
     addEventListener('keydown', (e) => {
       // Leave browser shortcuts alone.
       if (e.ctrlKey || e.metaKey || e.altKey) return;
+      // These press the button that they are on, which does the rest.
+      if (e.target instanceof HTMLButtonElement && /^(Enter|NumpadEnter|Space)$/.test(e.code)) return;
       if (e.code === 'Space' || PLAYER_KEYS.some((k) => ACTIONS.some((a) => k[a] === e.code))) e.preventDefault();
       if (e.repeat) return;
       this.held.add(e.code);

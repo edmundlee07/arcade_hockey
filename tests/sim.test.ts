@@ -2,7 +2,7 @@ import { HORNS, lengthOf } from '../src/audio/horns';
 import { make, rateOf, SAMPLE_NAMES } from '../src/audio/samples';
 import { Sticks } from '../src/audio/sticks';
 import { GOALS, notesOf, LOSE, REST, RIFFS, THEME, WIN } from '../src/audio/music';
-import { ACTIONS, canUse, changeKey, keyLabel, PLAYER_KEYS, setKeys } from '../src/input/keyboard';
+import { ACTIONS, canUse, changeKey, isPassing, keyLabel, PLAYER_KEYS, setKeys } from '../src/input/keyboard';
 import { Touch } from '../src/input/touch';
 import { kitOf, kitsFor, numberOf, plate, TEAM_IDS, TEAMS, WEARS, contrast, wearsFor } from '../src/data/teams';
 import { lookOf } from '../src/render/outfit';
@@ -479,6 +479,19 @@ describe('thumb controls', () => {
       // They are seven dots tall.
       expect(7 / layoutFor(w, h, ratio, true, none).unit, `${w}x${h}`).toBeGreaterThan(5.5);
     }
+  });
+
+  it('keeps small letters readable in a small frame on a computer', () => {
+    for (const [w, h] of [[640, 360], [800, 450], [960, 540], [1024, 576]] as const) for (const ratio of [1, 2]) {
+      // They are drawn nine dots tall instead of seven when seven would be too small.
+      const dots = 7 / layoutFor(w, h, ratio, false, none).unit;
+      expect(dots < 10 ? (dots * 9) / 7 : dots, `${w}x${h} at ${ratio}`).toBeGreaterThanOrEqual(8.9);
+    }
+  });
+
+  it('does not start a game for keys that only pass through', () => {
+    for (const code of ['Tab', 'ShiftLeft', 'CapsLock', 'F5', 'AudioVolumeUp', 'MetaRight']) expect(isPassing(code), code).toBe(true);
+    for (const code of ['KeyF', 'Space', 'Enter', 'Escape', 'ArrowUp', 'Digit5']) expect(isPassing(code), code).toBe(false);
   });
 
   it('steers, shoots and passes at the same time', () => {

@@ -27,7 +27,7 @@ export interface Layout {
 
 /** Roughly how many game pixels the score and menus are laid out for. */
 const VIEW_HEIGHT = 480;
-/** A phone on its side is small, so everything on it is drawn bigger. */
+/** A phone on its side is small, so everything on it is drawn bigger, and so it is in a small frame on a page. */
 const SIDEWAYS = 360;
 const VIEW_WIDTH = 384;
 /** Upright screens show a little less ice at the top, where the score box is. */
@@ -46,7 +46,7 @@ export function layoutFor(cssWidth: number, cssHeight: number, ratio: number, to
   const upright = pixelWidth < pixelHeight * 1.12;
   const ideal = upright
     ? Math.min(pixelWidth / VIEW_WIDTH, pixelHeight / 420)
-    : Math.min(pixelHeight / (touch && cssHeight < 480 ? SIDEWAYS : VIEW_HEIGHT), pixelWidth / 560);
+    : Math.min(pixelHeight / (cssHeight < (touch ? 480 : 420) ? SIDEWAYS : VIEW_HEIGHT), pixelWidth / 560);
   const whole = Math.max(1, Math.round(ideal));
   const crisp = Math.abs(whole / ideal - 1) < 0.13;
   const scale = crisp ? whole : ideal;
