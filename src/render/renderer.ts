@@ -33,7 +33,7 @@ import { anySeat, lampY, LAMP } from './arena';
 import { classicSeat } from './classic';
 import { banner } from './banner';
 import { Touches } from './touches';
-import { Ceremony, LIFTED, LIT, ROW, STEPS } from './ceremony';
+import { Ceremony, LIFTED, LINEUPS, LIT, OPENING, ROW, STEPS } from './ceremony';
 import type { Scene } from './ceremony';
 import { Camera, dotsFor, LENS } from './camera';
 import { Effects, paperFor } from './effects';
@@ -48,6 +48,7 @@ import { logo } from './logo';
 import { B, C, CAP, CLOTH, gleam, ICER, LOOK, over, PRIZE, SPLASH, veil } from './palette';
 import { BOX, goalBar, lineup, scoreBox } from './scoreboard';
 import { Show } from './show';
+import { sparing } from './slowly';
 import { Stage } from './stage';
 import { drawFlood, drawSurprises, glow } from './surprises';
 import { drawLabel, drawText, makeCanvas, setTall, textWidth } from './text';
@@ -283,12 +284,58 @@ export class Renderer {
 
   /** Whether the place is still being built. */
   get building(): boolean {
-    return this.stage.building;
+    return this.stage.building || !this.stage.hurry() || !this.stage.posed || !this.rehearsed;
   }
 
   /** Finishes the place at once, for anyone who skips the loading screen. */
   ready(): void {
     this.stage.finish();
+  }
+
+  /** Whether everything that is written over the start of a match has been drawn once, and what hasn't. */
+  private rehearsed = false;
+  private rehearsal: (() => void)[] | null = null;
+  private turns = false;
+
+  /**
+   * Draws whatever is about to be written over the start of a match where nobody
+   * can see it, a few pictures at a time. Then none have to be made in the
+   * first moments of play, which would stutter with all of them at once.
+   */
+  private rehearse(w: World, m: Match, o: Overlay, touch: Touch, until: number): void {
+    const { g, phaseAge, sweep, numbered, taps } = this;
+    const { phase } = w;
+    const { owner } = w.puck;
+    const play: Overlay = { ...o, screen: 'play' };
+    const me = m.control[0];
+    this.rehearsal ??= [
+      () => this.scoreboard(m),
+      ...[1, 0.02].map((age) => () => { this.phaseAge = age; this.announce(m, play); }),
+      ...(m.duel ? [] : [
+        ...([0, 1] as const).map((side) => () => this.lineUp(w, side)),
+        () => this.nameInset('FACE OFF'),
+        ...[0.02, 0.1, 0.3].map((age) => () => { [w.phase, this.phaseAge] = ['drop', age]; this.announce(m, play); }),
+      ]),
+      () => this.drawTags(w, m, w.skaters, play),
+      ...(this.layout.pads ? [-1, me].map((by) => () => { [w.phase, w.puck.owner] = ['play', by]; this.drawPads(w, m, touch); }) : []),
+      ...(!o.cup && (m.duel || !PLACES[this.place].full) ? [] : o.cup ? OPENING : LINEUPS).map((kind) => () => this.drawScene({ kind, winner: 0, mine: false, age: 9 }, o)),
+      () => { this.sweep = o.cup ? 'ice' : 'versus'; this.drawCurtain(0.5); },
+    ];
+    g.save();
+    g.beginPath();
+    g.rect(0, 0, 0, 0);
+    g.clip();
+    setTall(this.tall);
+    while (this.rehearsal.length) {
+      const done = sparing(until, this.rehearsal[0]!);
+      [w.phase, w.puck.owner] = [phase, owner];
+      [this.phaseAge, this.sweep, this.numbered, this.taps] = [phaseAge, sweep, numbered, taps];
+      if (done) this.rehearsal.shift();
+      if (performance.now() >= until) break;
+    }
+    setTall(false);
+    g.restore();
+    this.rehearsed = !this.rehearsal.length;
   }
 
   /** Gets a little more of everything else ready, until the clock says so. False once there is nothing left. `lines` is how long the main menu is. */
@@ -376,6 +423,9 @@ export class Renderer {
     const tall = this.touch || 7 / unit < 10;
     if (tall !== this.tall) this.newsPicture = null;
     this.tall = tall;
+    // Everything is another size now, and the thumb controls may have come or gone.
+    this.rehearsed = false;
+    this.rehearsal = null;
     // That empties the picture, so it can't be left as it was.
     this.skipped = true;
     this.full = { x: 0, y: 0, w: width, h: height };
@@ -441,6 +491,8 @@ export class Renderer {
   /** Forget the last game's effects when a new one starts. */
   reset(): void {
     this.wiping = 0;
+    this.rehearsed = false;
+    this.rehearsal = null;
     this.newShot();
   }
 
@@ -774,7 +826,8 @@ export class Renderer {
     this.stage.puckAt[1] = puck.y;
     if (scene) this.ceremony.act(scene, real, this.kits, this.calm.matches);
     else if (m?.flood) drawFlood(this.stage, m.flood, blend, this.clock, this.calm.matches);
-    else this.addPlayers(w, m, puck, spots, guards, film ? w.ref : mix(this.prevRef, w.ref, blend), dt, o);
+    // Nobody misses them behind the how-to-play, and they may still be getting dressed.
+    else if (o.screen !== 'loading' || (this.stage.hurry() && this.stage.posed)) this.addPlayers(w, m, puck, spots, guards, film ? w.ref : mix(this.prevRef, w.ref, blend), dt, o);
     this.fadeBoard([puck, spots[m ? Math.max(0, m.control[0]) : 0]!], !!m?.fight, dt);
     this.show.lay(this.stage.bits, film || over || m?.fight ? [] : w.skaters, !!film);
     this.effects.draw(this.stage.bits, this.stage.papers);
@@ -782,6 +835,11 @@ export class Renderer {
     const parade = o.shot?.kind === 'teams' || o.shot?.kind === 'jerseys';
     const skip = !!o.shot && this.between;
     this.stage.eased = !!o.shot && this.easy && !skip;
+    // The loading screen has time for a third of every frame, and for most of it once it is only waiting. One kind of work at a time.
+    const spend = o.screen !== 'loading' ? 0 : o.loaded < 1 ? clamp(real * 300, 4, 16) : clamp(real * 700, 11, 50);
+    const turn = spend > 0 && m !== null && !this.rehearsed && (this.turns = !this.turns);
+    this.stage.spend = turn ? 0.01 : spend;
+    if (turn) this.rehearse(w, m, o, touch, performance.now() + spend);
     if (this.covered(o) || (skip && !this.busy)) this.stage.work(false);
     else if (!parade && !skip) this.shoot(this.cam, view);
     this.stage.eased = this.busy = false;
@@ -1163,6 +1221,8 @@ export class Renderer {
 
   /** The small framed close-up: the two centres before a face-off, or the scorer. */
   private drawInset(w: World, m: Match | null, spots: readonly Spot[], puck: Spot): void {
+    // On a slow phone they may still be getting dressed, and nobody misses a close-up.
+    if (!this.stage.hurry() || !this.stage.posed) return;
     const { closeCam } = this;
     const r = this.inset;
     let name = '';
@@ -1193,8 +1253,12 @@ export class Renderer {
       name = this.kits[q.side].players[3];
     } else return;
     this.shoot(closeCam, r);
-    const { g } = this;
     this.bevel(r);
+    this.nameInset(name);
+  }
+
+  private nameInset(name: string): void {
+    const { g, inset: r } = this;
     slab(g, r.x - 3, r.y + r.h - 13, textWidth(name) + 24, 15, B.navy, B.red);
     drawText(g, name, r.x + 13, r.y + r.h - 9, C.white);
   }
@@ -1977,11 +2041,7 @@ export class Renderer {
     } else if (w.phase === 'lineup' || w.phase === 'drop') {
       if (layout.upright ? !over : !layout.pads) {
         // Each team in turn.
-        const side: Side = Math.floor(this.clock / 2) % 2 ? 1 : 0;
-        const { view } = layout;
-        const out = w.skaters.findIndex((s) => s.side === side && s.out > 0) % 3;
-        const tall = view.w > 560 ? 34 : 24;
-        lineup(g, { x: view.x, y: view.y + view.h - tall, w: view.w, h: tall }, this.kits[side], [0, 1, 2, 3].map((i) => numberOf(this.kits[side], i)), out);
+        this.lineUp(w, Math.floor(this.clock / 2) % 2 ? 1 : 0);
       }
       const [one, two] = [label(PLAYER_KEYS[0].b1), label(PLAYER_KEYS[1].b1)];
       const keys = o.pad ? PADS[o.pad].b1 : m.people[1] && m.people[0] ? `${one} OR ${two}` : [one, two][m.people[0] ? o.soloSet : 1]!;
@@ -1996,6 +2056,14 @@ export class Renderer {
       if (w.phase === 'drop') letter(g, text, mid, y, size * 7, { top: B.flash, low: B.honey, edge: B.ink, thick: 2, side: B.maroon, deep: 3 }, 0.5);
       else drawText(g, text, mid, y, C.white, { align: 0.5 });
     }
+  }
+
+  /** Who is on the ice for a team, along the bottom. */
+  private lineUp(w: World, side: Side): void {
+    const { view } = this.layout;
+    const out = w.skaters.findIndex((s) => s.side === side && s.out > 0) % 3;
+    const tall = view.w > 560 ? 34 : 24;
+    lineup(this.g, { x: view.x, y: view.y + view.h - tall, w: view.w, h: tall }, this.kits[side], [0, 1, 2, 3].map((i) => numberOf(this.kits[side], i)), out);
   }
 
   /** What the penalty is, who it is for and what it costs. */

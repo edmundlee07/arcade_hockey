@@ -1,3 +1,5 @@
+import { nothing, spare } from './slowly';
+
 /** A 5 by 7 pixel font. Each letter is five columns, lowest bit at the top. */
 const FONT: Record<string, string> = {
   '0': '3E4141413E', '1': '00427F4000', '2': '4261514946', '3': '2141454B31', '4': '1814127F10',
@@ -39,6 +41,7 @@ function textImage(text: string, color: string, size: number, shadow: string): C
   const key = `${size}${rows.length}${color}${shadow}${text}`;
   const found = cache.get(key);
   if (found) return found;
+  if (!spare()) return nothing();
   if (cache.size > 300) cache.clear();
   const [c, g] = makeCanvas(textWidth(text, size) + size, (rows.length + 1) * size);
   const drop = Math.ceil(size / 3);

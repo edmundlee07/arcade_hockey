@@ -317,14 +317,16 @@ function* outfit(out: Uint8Array, kit: Kit): Generator<void, void> {
   const paint = function* ({ x: left, y: top, w, h }: Area, role: (x: number, y: number) => M | 0, light: (x: number, y: number, m: M | 0) => number, seam = 0.74): Generator<void, void> {
     const roles = new Uint8Array(w * h);
     for (let y = 0; y < h; y++) {
-      if (y % 80 === 0) yield;
+      if (y % 16 === 0) yield;
       for (let x = 0; x < w; x++) roles[y * w + x] = role(x, y);
     }
     for (let y = 0; y < h; y++) for (let x = 0; x < w; x++) {
-      if (x === 0 && y % 40 === 0) yield;
+      if (x === 0 && y % 10 === 0) yield;
       const m = roles[y * w + x]!;
       const edge = (x + 1 < w && roles[y * w + x + 1] !== m) || (y + 1 < h && roles[(y + 1) * w + x] !== m);
-      out.set([m, Math.max(0, Math.min(255, light(x, y, m) * (edge ? seam : 1) * 128))], ((top + y) * GEAR.wide + left + x) * 2);
+      const to = ((top + y) * GEAR.wide + left + x) * 2;
+      out[to] = m;
+      out[to + 1] = Math.max(0, Math.min(255, light(x, y, m) * (edge ? seam : 1) * 128));
     }
   };
   /** Letters with their middle at a place, turned by so many quarters. */

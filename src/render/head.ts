@@ -162,9 +162,10 @@ export function gridOf(across: number, down: number): Grid {
 export const HEAD = gridOf(WIDE, TALL);
 
 /** How far out the surface is along every ray, for one half. The other half is the same. */
-function cast(b: Required<Face>, m: Mood): Float32Array {
+function* cast(b: Required<Face>, m: Mood): Generator<void, Float32Array> {
   const out = new Float32Array(TALL * (AROUND + 1));
   for (let y = 0; y < TALL; y++) {
+    if (y % 4 === 3) yield;
     const [level, tilt] = ROWS[y]!;
     const [flat, rise] = [Math.cos(tilt), Math.sin(tilt)];
     let near = 6;
@@ -193,12 +194,15 @@ function scalp(f: number, r: number, u: number): number {
 
 const heads = new Map<string, Surface>();
 /** One player's head in one mood. `wears` a helmet presses the hair flat. */
-export function headOf(skin: Skin, mood: number, wears: Wears): Surface {
+export const headOf = (skin: Skin, mood: number, wears: Wears): Surface => atOnce(heading(skin, mood, wears));
+/** The same, a little at a time. */
+export function* heading(skin: Skin, mood: number, wears: Wears): Generator<void, Surface> {
   const bare = wears === 'hair';
   const key = `${JSON.stringify(skin.face ?? {})}${skin.hairy ?? 0.6}/${mood}${bare}`;
   let made = heads.get(key);
   if (made) return made;
-  const out = cast({ ...PLAIN, ...skin.face }, MOODS[mood]!);
+  const out = yield* cast({ ...PLAIN, ...skin.face }, MOODS[mood]!);
+  yield;
   const wide = 1 + (skin.face?.wide ?? 0) * 0.045;
   const hairy = skin.hairy ?? 0.6;
   made = new Float32Array(WIDE * TALL * 6);
@@ -215,6 +219,7 @@ export function headOf(skin: Skin, mood: number, wears: Wears): Surface {
     t += grown * (bare ? hairy * (0.12 + rise * 0.42 + tuft * (0.08 + rise * 0.34)) : hairy * 0.1);
     made.set([MIDDLE + c * t, s * t * wide, level + rise * t], (y * WIDE + x) * 6);
   }
+  yield;
   face(made, WIDE, TALL);
   heads.set(key, made);
   return made;
@@ -242,12 +247,11 @@ export const PAINT = { wide: 128, tall: 64 } as const;
 type Dot = (at: P3, n: P3, hollow: number) => readonly number[];
 
 /** Colours a mesh dot by dot, by asking `dot` about the place on it. */
-export const wrap = (s: Surface, grid: Grid, tall: number, dot: Dot, wide: number = PAINT.wide): Uint8ClampedArray => atOnce(wrapping(s, grid, tall, dot, wide));
-export function* wrapping(s: Surface, { across, down }: Grid, tall: number, dot: Dot, wide: number): Generator<void, Uint8ClampedArray> {
+export function* wrapping(s: Surface, { across, down }: Grid, tall: number, dot: Dot, wide: number = PAINT.wide): Generator<void, Uint8ClampedArray> {
   const out = new Uint8ClampedArray(wide * tall * 4);
   const [at, n]: [[number, number, number], [number, number, number]] = [[0, 0, 0], [0, 0, 0]];
   for (let py = 0; py < tall; py++) for (let px = 0; px < wide; px++) {
-    if (px === 0 && py % 12 === 11) yield;
+    if (px === 0 && py % 4 === 3) yield;
     const gx = (px / (wide - 1)) * (across - 1);
     const gy = (py / (tall - 1)) * (down - 1);
     const [x, y] = [Math.min(across - 2, Math.floor(gx)), Math.min(down - 2, Math.floor(gy))];
@@ -262,7 +266,11 @@ export function* wrapping(s: Surface, { across, down }: Grid, tall: number, dot:
     const cup = (s[i + 9]! - s[i + 3]!) * (s[i + 6]! - s[i]!) + (s[i + 10]! - s[i + 4]!) * (s[i + 7]! - s[i + 1]!) + (s[i + 11]! - s[i + 5]!) * (s[i + 8]! - s[i + 2]!)
       + (s[j + 3]! - s[i + 3]!) * (s[j]! - s[i]!) + (s[j + 4]! - s[i + 4]!) * (s[j + 1]! - s[i + 1]!) + (s[j + 5]! - s[i + 5]!) * (s[j + 2]! - s[i + 2]!);
     const [red, green, blue, solid = 255] = dot(at, n, Math.max(0, -cup)) as [number, number, number, number?];
-    out.set([red, green, blue, solid], (py * wide + px) * 4);
+    const to = (py * wide + px) * 4;
+    out[to] = red;
+    out[to + 1] = green;
+    out[to + 2] = blue;
+    out[to + 3] = solid;
   }
   return out;
 }
@@ -277,11 +285,18 @@ export function kept(key: string, paint: () => Uint8ClampedArray): Uint8ClampedA
   return made;
 }
 export const has = (key: string): boolean => painted.has(key);
-export const headPaint = (skin: Skin, mood: number): Uint8ClampedArray => kept(JSON.stringify([skin, mood]), () => paintHead(skin, mood));
-export const helmetPaint = (color: string, trim: string, number: string): Uint8ClampedArray => kept(color + trim + number, () => paintHelmet(color, trim, number));
+/** The same, a little at a time. */
+function* keeping(key: string, paint: () => Generator<void, Uint8ClampedArray>): Generator<void, Uint8ClampedArray> {
+  const made = has(key) ? null : yield* paint();
+  return kept(key, () => made!);
+}
+export const headPainting = (skin: Skin, mood: number): Generator<void, Uint8ClampedArray> => keeping(JSON.stringify([skin, mood]), () => paintHead(skin, mood));
+export const headPaint = (skin: Skin, mood: number): Uint8ClampedArray => atOnce(headPainting(skin, mood));
+export const helmetPainting = (color: string, trim: string, number: string): Generator<void, Uint8ClampedArray> => keeping(color + trim + number, () => paintHelmet(color, trim, number));
+export const helmetPaint = (color: string, trim: string, number: string): Uint8ClampedArray => atOnce(helmetPainting(color, trim, number));
 
 /** Paints skin, eyes, lips, brows, beard and hair onto a head. */
-function paintHead(skin: Skin, mood: number): Uint8ClampedArray {
+function* paintHead(skin: Skin, mood: number): Generator<void, Uint8ClampedArray> {
   const m = MOODS[mood]!;
   const b = { ...PLAIN, ...skin.face };
   const [base, hair, iris] = [rgb(skin.skin), rgb(skin.hair), rgb(skin.eyes)];
@@ -295,7 +310,7 @@ function paintHead(skin: Skin, mood: number): Uint8ClampedArray {
   const fuzz = skin.beard === 'stubble' ? mix(base, hair, 0.34) : mix(hair, base, 0.12);
   const wide = 1 + b.wide * 0.045;
   const corner = 0.98 + m.wide;
-  return wrap(headOf(skin, mood, 'helmet'), HEAD, PAINT.tall, ([f, side, u], [, , nu], hollow) => {
+  return yield* wrapping(yield* heading(skin, mood, 'helmet'), HEAD, PAINT.tall, ([f, side, u], [, , nu], hollow) => {
     const right = side / wide;
     const r = Math.abs(right);
     const noise = Math.abs(Math.sin(right * 91.7 + u * 57.3) * 43758.5) % 1;
@@ -431,7 +446,7 @@ let helmet: Surface | null = null;
 export const helmetMesh = (): Surface => (helmet ??= castShell(shell, edgeAt));
 
 /** The team's colour, the air holes, and the player's number above the brow. */
-function paintHelmet(color: string, trim: string, number: string): Uint8ClampedArray {
+function* paintHelmet(color: string, trim: string, number: string): Generator<void, Uint8ClampedArray> {
   const [base, mark, dark] = [rgb(color), rgb(trim), [16, 16, 22]];
   const [, g] = makeCanvas(12, 7);
   drawText(g, number, 0, 0, '#ffffff');
@@ -440,7 +455,7 @@ function paintHelmet(color: string, trim: string, number: string): Uint8ClampedA
   const slot = (x: number, y: number, ax: number, ay: number, bx: number, by: number, size: number): boolean => bar(x, y, 0, ax, ay, 0, bx, by, 0, size, size * 0.7) < 0;
   const rim = (LIP / (SHELL.down - 1)) * (SHELL_TALL - 1);
   let i = 0;
-  return wrap(helmetMesh(), HELMET, SHELL_TALL, ([f, r, u], _n, hollow) => {
+  return yield* wrapping(helmetMesh(), HELMET, SHELL_TALL, ([f, r, u], _n, hollow) => {
     const row = Math.floor(i++ / PAINT.wide);
     if (row > rim + 0.6) return dark;
     const side = Math.abs(r);

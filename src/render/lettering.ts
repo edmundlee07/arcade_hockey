@@ -1,4 +1,5 @@
 import { makeCanvas } from './text';
+import { nothing, spare } from './slowly';
 
 /**
  * The slanted sweater lettering that the logo, the menus and the big titles
@@ -144,6 +145,7 @@ function picture(text: string, tall: number, ink: Ink): HTMLCanvasElement {
   const key = [text, tall, top, low, edge, thick, side, deep].join();
   const found = done.get(key);
   if (found) return found;
+  if (!spare()) return nothing();
   if (done.size > 400) done.clear();
   const unit = tall / 12;
   const pad = edge ? thick : 0;
@@ -158,11 +160,17 @@ function picture(text: string, tall: number, ink: Ink): HTMLCanvasElement {
   if (deep) sheet.deepen(deep, SIDE);
   const [canvas, g] = makeCanvas(sheet.w, sheet.h);
   for (let y = 0; y < sheet.h; y++) {
-    for (let x = 0; x < sheet.w; x++) {
+    const color = (x: number): string => {
       const dot = sheet.dots[y * sheet.w + x];
-      if (!dot) continue;
-      g.fillStyle = dot === EDGE ? edge : dot === SIDE ? side : (y - pad) / tall + ((x + y) % 2 ? 0.05 : -0.05) < 0.52 ? top : low;
-      g.fillRect(x, y, 1, 1);
+      return !dot ? '' : dot === EDGE ? edge : dot === SIDE ? side : (y - pad) / tall + ((x + y) % 2 ? 0.05 : -0.05) < 0.52 ? top : low;
+    };
+    // Dots of one colour next to each other are one stroke.
+    for (let x = 0, from = 0; x < sheet.w; from = x) {
+      const ink = color(x);
+      while (++x < sheet.w && color(x) === ink);
+      if (!ink) continue;
+      g.fillStyle = ink;
+      g.fillRect(from, y, x - from, 1);
     }
   }
   done.set(key, canvas);

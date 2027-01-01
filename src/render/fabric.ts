@@ -182,6 +182,14 @@ export function smaller(from: Uint8Array, wide: number): Uint8Array {
   const out = new Uint8Array(across * down * 2);
   for (let y = 0; y < down; y++) for (let x = 0; x < across; x++) {
     const i = (y * wide + x) * 4;
+    const to = (y * across + x) * 2;
+    const [low, first] = [i + wide * 2, from[i]!];
+    // Mostly they are all the same.
+    if (from[i + 2] === first && from[low] === first && from[low + 2] === first) {
+      out[to] = first;
+      out[to + 1] = (from[i + 1]! + from[i + 3]! + from[low + 1]! + from[low + 3]!) / 4;
+      continue;
+    }
     let [most, votes, light] = [0, 0, 0];
     for (let a = 0; a < 4; a++) {
       const m = from[i + (a & 1) * 2 + (a >> 1) * wide * 2]!;
@@ -194,7 +202,8 @@ export function smaller(from: Uint8Array, wide: number): Uint8Array {
       }
       if (same > votes) [most, votes, light] = [m, same, sum / same];
     }
-    out.set([most, light], (y * across + x) * 2);
+    out[to] = most;
+    out[to + 1] = light;
   }
   return out;
 }
@@ -278,7 +287,7 @@ function* sew(kit: Kit, who: number): Generator<void, HTMLCanvasElement> {
   };
   const { jersey, trim, third } = kit;
   for (const back of [false, true]) for (let y = 0; y < 128; y++) for (let x = 0; x < W; x++) {
-    if (x === 0 && y % 32 === 31) yield;
+    if (x === 0 && y % 12 === 11) yield;
     let c = pattern(kit, across(x), downTo(y), back);
     // Clear cloth round the crest and behind the number, so stripes don't run into them.
     const topped = kit.cut === 'yoke' || kit.cut === 'shoulders';

@@ -1,5 +1,6 @@
 import type { Kit } from '../data/teams';
 import { makeCanvas } from './text';
+import { nothing, spare } from './slowly';
 
 /**
  * Badges are shapes on a 32 by 32 square, painted in order, so the same drawing
@@ -124,6 +125,7 @@ export function logo(of: Kit | 'CUP' | null, size: number, edge = '#08080c'): HT
   const key = `${name}${size}${edge}`;
   const found = done.get(key);
   if (found) return found;
+  if (!spare()) return nothing();
   const parts = BADGES[name]!.filter((p) => !p.fine || size >= 26);
   const colors = ['', ...new Set(parts.map((p) => p.color))];
   // Painted four times as big, a row at a time. Each dot then takes the colour that covers most of it.

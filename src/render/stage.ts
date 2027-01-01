@@ -25,12 +25,13 @@ import { CLOTH_TOP, FACE_TOP, Figures, M, markOn, maskOf, MATERIALS, palettesOf,
 import type { Frame, Shape } from './figure';
 import { gearFor, gearing } from './goalie';
 import { atOnce } from './slowly';
-import { HEAD, headOf, headPaint, HELMET, helmetMesh, helmetPaint, PAINT } from './head';
+import { HEAD, heading, headOf, headPaint, headPainting, HELMET, helmetMesh, helmetPaint, helmetPainting, PAINT } from './head';
 import type { Grid, Skin, Surface, Wears } from './head';
 import type { Spot } from './mold';
 import { ATLAS, ATLAS_TALL, CELL, CLOTH, FACE, lookOf, Mood, paintOutfits, paintRelief, REFEREE, REFEREE_ROW, rowOf, STAFF_ROW, staffLook } from './outfit';
 import { MASK, MASK_CELLS, maskMesh, maskPaint, maskPainting } from './mask';
 import { GEAR, PER, SHIRT } from './weave';
+import type { Body } from './weave';
 
 /**
  * The rink and players, drawn by the graphics card with no 3D library.
@@ -814,11 +815,11 @@ function* dressUp(kit: Kit): Generator<void, void> {
     yield;
     if (who === 3) break;
     // Other moods can follow once they are on.
-    headOf(lookOf(kit, who), Mood.Calm, 'helmet');
+    yield* heading(lookOf(kit, who), Mood.Calm, 'helmet');
     yield;
-    headPaint(lookOf(kit, who), Mood.Calm);
+    yield* headPainting(lookOf(kit, who), Mood.Calm);
     yield;
-    helmetPaint(kit.helmet, markOn(kit), numberOf(kit, who));
+    yield* helmetPainting(kit.helmet, markOn(kit), numberOf(kit, who));
     yield;
   }
   yield* maskPainting(...maskOf(kit));
@@ -1193,12 +1194,16 @@ export class Stage {
     this.relieved = -1;
     this.waiting.length = 0;
     const faces = (mood: number) => { for (const kit of [0, 1] as const) for (const who of [0, 1, 2]) {
-      // The shape in one go and the paint in another.
-      this.waiting.push(() => { headOf(lookOf(kits[kit], who), mood, 'helmet'); }, () => { this.headFor(kit, who, mood, 'helmet'); });
+      this.waiting.push(this.meeting(kit, who, mood, lookOf(kits[kit], who)));
     } };
     for (const kit of kits) this.expect(kit);
+    const poses = (shapes: readonly Shape[]) => { for (const shape of shapes) if (shape.body && !this.bodies.has(shape)) this.waiting.push(this.posing(shape)); };
+    poses(this.figures.opening);
+    this.needed = this.waiting.length;
     faces(0);
-    for (const shape of [this.figures.benches[0]!, ...this.figures.usual]) if (shape.body && !this.bodies.has(shape)) this.waiting.push(() => { if (!this.bodies.has(shape)) this.bodyFor(shape); });
+    // The referee is in the picture as the puck drops.
+    this.waiting.push(this.meeting(2, REFEREE.who, Mood.Calm, REFEREE.look));
+    poses(this.figures.usual);
     for (const mood of [1, 2, 3]) faces(mood);
     this.picture(this.outfits, this.pictures.outfits);
     const look = lookFor(colours, season);
@@ -1221,6 +1226,21 @@ export class Stage {
     if (first) this.finish();
   }
 
+  /** Gets somebody's face ready, a little at a time. */
+  private *meeting(kit: 0 | 1 | 2, who: number, mood: number, look: Skin): Generator<void, void> {
+    yield* heading(look, mood, 'helmet');
+    yield;
+    yield* headPainting(look, mood);
+    yield;
+    this.headFor(kit, who, mood, 'helmet');
+  }
+  private *posing(shape: Shape): Generator<void, void> {
+    if (this.bodies.has(shape)) return;
+    const woven = yield* shape.body!();
+    yield;
+    this.bodyFor(shape, woven);
+  }
+
   /** Makes the cup and its winners. */
   private honour(): void {
     if (!this.figures.honour() || !this.works) return;
@@ -1231,14 +1251,7 @@ export class Stage {
   /** Does a little of the work for the next few shots, or for everywhere that might be shown `later`. False if it is all done. */
   prepare(later = false): boolean {
     if (!this.works || !this.alive || this.chores || !this.figures.tidy) return false;
-    const next = this.expected[0];
-    if (next) {
-      if (next.work.next().done) {
-        this.expected.shift();
-        this.known.set(next.name, true);
-      }
-      return true;
-    }
+    if (this.dressOne()) return true;
     if (!later) return false;
     if (this.fancy && this.waiting.length) {
       this.getReady();
@@ -1274,6 +1287,25 @@ export class Stage {
     }
     this.known.set(name, false);
     this.expected.push({ name, work: dressUp(kit) });
+  }
+  /** Does a little of what somebody will wear. False if everybody has everything. */
+  private dressOne(): boolean {
+    const next = this.expected[0];
+    if (!next) return false;
+    if (next.work.next().done) {
+      this.expected.shift();
+      this.known.set(next.name, true);
+    }
+    return true;
+  }
+  /** Puts the two teams that are about to play in front of any others. False while either has something missing. */
+  hurry(): boolean {
+    if (!this.works || !this.alive || !this.fancy) return true;
+    for (const kit of this.kits) this.expect(kit);
+    if (this.kits.every((kit) => this.dressed(kit))) return true;
+    const mine = ({ name }: { name: string }): number => +this.kits.some((kit) => name === [kit.name, kit.jersey].join());
+    this.expected.sort((a, b) => mine(b) - mine(a));
+    return false;
   }
   /** Whether nothing has to be painted before a team can be shown. */
   dressed(kit: Kit): boolean {
@@ -1501,21 +1533,32 @@ export class Stage {
     return !!this.chores || (this.fancy && this.waiting.length > 0);
   }
 
+  /** How many milliseconds of each frame can go on getting ready. That is most of it on the loading screen, and otherwise one step at a time. */
+  spend = 0;
+
   work(playing: boolean): void {
     if (!this.works || !this.alive) return;
-    const { gl } = this;
-    if (this.chores?.next().done) this.chores = null;
-    else if (!this.chores && this.figures.tidyOne()) {
-      gl.bindBuffer(gl.ARRAY_BUFFER, this.ballData);
-      gl.bufferSubData(gl.ARRAY_BUFFER, 0, this.figures.data);
-    } else if (!this.chores && !playing && this.fancy && this.waiting.length) {
-      const now = performance.now();
-      if (now < this.rest) return;
-      this.getReady();
-      // Slow phones get longer to recover.
+    const now = performance.now();
+    if (this.spend) {
+      while (performance.now() - now < this.spend && (this.workOne() || (!this.hurry() && this.dressOne()) || this.getReady()));
+    } else if (!this.workOne() && now >= this.rest && (this.hurry() ? !playing && this.getReady() : this.dressOne())) {
+      // Slow phones get longer to recover, and more so while somebody is playing.
       const done = performance.now();
-      this.rest = done + (done - now) * 5;
+      this.rest = done + (done - now) * (playing ? 12 : 5);
     }
+  }
+
+  /** Does a little of the place. False if it is finished. */
+  private workOne(): boolean {
+    const { gl } = this;
+    if (this.chores) {
+      if (this.chores.next().done) this.chores = null;
+      return true;
+    }
+    if (!this.figures.tidyOne()) return false;
+    gl.bindBuffer(gl.ARRAY_BUFFER, this.ballData);
+    gl.bufferSubData(gl.ARRAY_BUFFER, 0, this.figures.data);
+    return true;
   }
 
   /** Draws everything added since `begin` into part of the canvas (x, y from the bottom left). */
@@ -1685,7 +1728,8 @@ export class Stage {
       }
       this.lately.set(who, f.shape);
       if (who >= 0 && f.mood !== Mood.Calm && !this.faced(f.kit, f.who, f.mood) && this.faced(f.kit, f.who, Mood.Calm)) {
-        if (now < this.rest) f.mood = Mood.Calm;
+        // Those that are on the way come in smaller pieces.
+        if (now < this.rest || this.waiting.length) f.mood = Mood.Calm;
         else {
           this.gl.bindTexture(this.gl.TEXTURE_2D, this.pictures.heads);
           this.headFor(f.kit, f.who, f.mood, 'helmet');
@@ -1795,14 +1839,23 @@ export class Stage {
     return this.cells[cellOf(kit, who, mood)] === (kit > 1 ? 'staff' : this.kits[kit as 0 | 1].name);
   }
 
-  /** Gets faces and poses ready a few frames apart, while nobody is playing, so that nothing stops when they are first seen. */
-  private readonly waiting: (() => void)[] = [];
-  private getReady(): void {
-    if (!this.waiting.length) return;
+  /** Gets faces and poses ready a little at a time, so that nothing stops when they are first seen. False if they all are. */
+  private readonly waiting: Generator<void, void>[] = [];
+  /** How many of the first ones are poses that are seen as soon as a match starts. */
+  private needed = 0;
+  get posed(): boolean {
+    return !this.works || !this.alive || !this.fancy || !this.needed;
+  }
+  private getReady(): boolean {
+    if (!this.fancy || !this.waiting.length) return false;
     const { gl } = this;
     gl.bindTexture(gl.TEXTURE_2D, this.pictures.heads);
-    this.waiting.shift()!();
+    if (this.waiting[0]!.next().done) {
+      this.waiting.shift();
+      if (this.needed) this.needed--;
+    }
     gl.bindVertexArray(null);
+    return true;
   }
 
   /** Meshes of bodies on the graphics card, and what is painted on each layer of the sweaters. */
@@ -1840,7 +1893,7 @@ export class Stage {
   }
 
   /** The mesh of a pose, made the first time somebody sees it up close. Corners are packed small, as there are many. */
-  private bodyFor(shape: Shape): Dressed {
+  private bodyFor(shape: Shape, woven?: Body): Dressed {
     let made = this.bodies.get(shape);
     if (made) {
       // The last ones used stay at the end of the list.
@@ -1855,7 +1908,7 @@ export class Stage {
       for (const b of buffers) gl.deleteBuffer(b);
       this.bodies.delete(old);
     }
-    const { data, corners, heads } = shape.body!();
+    const { data, corners, heads } = woven ?? atOnce(shape.body!());
     const count = data.length / PER;
     const bytes = new ArrayBuffer(count * 24);
     const [far, near, small, wide] = [new Float32Array(bytes), new Int8Array(bytes), new Uint8Array(bytes), new Uint16Array(bytes)];
@@ -1916,8 +1969,7 @@ export class Stage {
     gl.activeTexture(gl.TEXTURE0);
     gl.bindTexture(gl.TEXTURE_2D, null);
     gl.bindTexture(gl.TEXTURE_2D_ARRAY, this.pictures.gear);
-    this.strapOn(0);
-    this.strapOn(1);
+    for (const side of [0, 1] as const) if (this.list.some((f, i) => i < this.used && f.seen && f.shape.body && f.kit === side)) this.strapOn(side);
     gl.activeTexture(gl.TEXTURE1);
     gl.bindTexture(gl.TEXTURE_2D, null);
     gl.bindTexture(gl.TEXTURE_2D_ARRAY, this.pictures.shirts);

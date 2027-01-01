@@ -4,7 +4,7 @@ import { BODY, drawBench, drawBottle, drawChampion, drawCup, drawDog, drawFighte
 import type { Frame } from './body';
 import { HEAD, headOf, headPaint, HELMET, helmetMesh, helmetPaint, PAINT } from './head';
 import type { Grid, Surface } from './head';
-import { drawReferee, DUTIES } from './official';
+import { drawReferee, DUTIES, Duty } from './official';
 import { lookOf, REFEREE, STAFF, worn } from './outfit';
 import { shirting } from './fabric';
 import { atOnce } from './slowly';
@@ -37,7 +37,7 @@ const STRIDES = 12;
 /** And in a crossover, or going backwards. */
 const TURNS = 8;
 /** Which part of the ball list a pose is, where its sweater and face go, and how to make its mesh for close-ups. */
-export interface Shape { first: number; count: number; chest: Frame; head: Frame; body: (() => Body) | null }
+export interface Shape { first: number; count: number; chest: Frame; head: Frame; body: (() => Generator<void, Body>) | null }
 
 /** Every pose in one list, five numbers per ball, ready for the graphics card. */
 export class Figures {
@@ -110,7 +110,7 @@ export class Figures {
       draw(s);
       const first = all.length / 5;
       for (const v of s.balls) all.push(v);
-      const shape: Shape = { first: from + first, count: all.length / 5 - first, chest: s.chest, head: s.head, body: close ? () => bodyOf(draw, FINE) : null };
+      const shape: Shape = { first: from + first, count: all.length / 5 - first, chest: s.chest, head: s.head, body: close ? () => weaving(draw, FINE) : null };
       if (trim) this.untidy.push(shape);
       return shape;
     };
@@ -179,6 +179,12 @@ export class Figures {
   /** What a replay is most likely to show, most likely first. */
   get usual(): Shape[] {
     return [...this.gaits[Gait.Both]!, ...this.goalies, ...Object.values(this.skaters), ...this.gaits.slice(1).flat(), ...Object.values(this.referee).flat()];
+  }
+
+  /** What everybody does from the first line-up until the puck drops. */
+  get opening(): Shape[] {
+    const { skaters, goalies, referee: { duties } } = this;
+    return [this.benches[0]!, skaters[Pose.Draw]!, skaters[Pose.Glide]!, goalies[Save.Ready]!, duties[Duty.Watch]!, duties[Duty.Drop]!, duties[Duty.Open]!, skaters[Pose.Rest]!, goalies[Save.Tall]!];
   }
 
   goalie(pose: number): Shape {
@@ -265,11 +271,14 @@ export const FACE_TOP = 3.2;
 /** How fine the meshes of players on the rink are, next to those on the cards. */
 const FINE = 0.5;
 /** The mesh of any figure at all. */
-export function bodyOf(draw: (s: Mold) => void, coarse = 1): Body {
+export const bodyOf = (draw: (s: Mold) => void, coarse = 1): Body => atOnce(weaving(draw, coarse));
+/** The same, a sheet at a time. */
+function* weaving(draw: (s: Mold) => void, coarse: number): Generator<void, Body> {
   const mold = new Mold();
-  mold.weave = new Weave(coarse);
+  const weave = (mold.weave = new Weave(coarse));
   draw(mold);
-  return mold.weave.done([...mold.heads]);
+  while (weave.next()) yield;
+  return weave.done([...mold.heads]);
 }
 const standing = new Map<number, Body>();
 function bodyFor(pose: number): Body {

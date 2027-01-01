@@ -102,11 +102,31 @@ export class Weave {
   }
 
   done(heads: readonly Spot[]): Body {
+    while (this.next());
     return { data: new Float32Array(this.out), corners: new Uint16Array(this.tris), heads };
   }
 
+  /** Sheets still to be made. Together they take a slow phone several frames. */
+  private readonly sheets: (() => void)[] = [];
+  /** Makes one more of the sheets. False once there are none. */
+  next(): boolean {
+    const sheet = this.sheets.shift();
+    sheet?.();
+    return !!sheet;
+  }
+
   /** A sheet of corners. `closed` sheets meet themselves at the ends of each row. */
-  grid(across: number, down: number, at: (x: number, y: number) => P3, m: M, place: (x: number, y: number) => readonly [Area, number, number], closed: boolean, facing?: P3): void {
+  grid(...sheet: Parameters<Weave['sheet']>): void {
+    this.later(() => this.sheet(...sheet));
+  }
+  private later(make: () => void): void {
+    const { seat } = this;
+    this.sheets.push(() => {
+      this.seat = seat;
+      make();
+    });
+  }
+  private sheet(across: number, down: number, at: (x: number, y: number) => P3, m: M, place: (x: number, y: number) => readonly [Area, number, number], closed: boolean, facing?: P3): void {
     const p = new Float64Array(across * down * 3);
     for (let y = 0; y < down; y++) for (let x = 0; x < across; x++) p.set(at(x, y), (y * across + x) * 3);
     const n = new Float64Array(p.length);
@@ -179,7 +199,7 @@ export class Weave {
     }
     // One whole tube, so that its light is smooth across the sides, with a picture for each half.
     const [q, h] = [n / 4, n / 2];
-    this.halves(spots, n, m, (x, y) => (x >= q && x <= q + h ? [area, (x - q) / h, down(y)] : [behind, ((x + n - q - h) % n) / h, down(y)]), q, h);
+    this.later(() => this.halves(spots, n, m, (x, y) => (x >= q && x <= q + h ? [area, (x - q) / h, down(y)] : [behind, ((x + n - q - h) % n) / h, down(y)]), q, h));
   }
 
   /** The same grid twice over, keeping only the quads that belong to each half. */
@@ -187,7 +207,7 @@ export class Weave {
     const first = this.out.length / PER;
     const keep = this.tris.length;
     const rows = spots.length;
-    this.grid(n + 1, rows, (x, y) => spots[y]![x]!, m, place, true);
+    this.sheet(n + 1, rows, (x, y) => spots[y]![x]!, m, place, true);
     this.tris.length = keep;
     const again = (x: number, y: number, u: number): number => {
       const from = (first + y * (n + 1) + x) * PER;
@@ -249,7 +269,10 @@ export class Weave {
   }
 
   /** Something solid made earlier, put in place. `other` swaps one material for another. */
-  stamp({ data, corners }: Body, at: P3, x: P3, y: P3, z: P3, size = 1, other?: readonly [from: M, to: M]): void {
+  stamp(...made: Parameters<Weave['copy']>): void {
+    this.later(() => this.copy(...made));
+  }
+  private copy({ data, corners }: Body, at: P3, x: P3, y: P3, z: P3, size = 1, other?: readonly [from: M, to: M]): void {
     const first = this.out.length / PER;
     for (let i = 0; i < data.length; i += PER) {
       const [a, b, c, d, e, f] = [data[i]!, data[i + 1]!, data[i + 2]!, data[i + 3]!, data[i + 4]!, data[i + 5]!];

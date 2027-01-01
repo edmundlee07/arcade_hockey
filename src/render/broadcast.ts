@@ -1,6 +1,7 @@
 import { LEAN } from './lettering';
 import { B, PANEL, rgb, veil } from './palette';
 import { makeCanvas } from './text';
+import { nothing, spare } from './slowly';
 
 /**
  * The parts that every screen is put together from, in the style of a hockey
@@ -25,6 +26,7 @@ const done = new Map<string, HTMLCanvasElement>();
 function paint(key: string, w: number, h: number, make: () => (x: number, y: number) => string): HTMLCanvasElement {
   const found = done.get(key);
   if (found) return found;
+  if (!spare()) return nothing();
   if (done.size > 240) done.clear();
   const [canvas, g] = makeCanvas(w, h);
   const image = g.createImageData(canvas.width, canvas.height);

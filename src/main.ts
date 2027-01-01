@@ -575,8 +575,8 @@ function getReady(dt: number): void {
   if (!looking) return;
   const before = loading;
   loading -= dt;
-  // Building what is left all at once would be seen as a freeze. This is a few more frames.
-  if (loading <= WIPE && before > WIPE && renderer.building && (late += Math.min(dt, 0.1)) < 2) loading = WIPE + 0.001;
+  // Making what is left all at once would be seen as a freeze. This is a few more frames.
+  if (loading <= WIPE && before > WIPE && renderer.building && (late += Math.min(dt, 0.1)) < 7) loading = WIPE + 0.001;
   overlay.loaded = Math.min(1, 1 - (loading - WIPE) / (wait - WIPE));
   if (loading <= WIPE && before > WIPE) swipe(overlay.cup ? 'ice' : 'versus');
   if (loading > 0) return;
