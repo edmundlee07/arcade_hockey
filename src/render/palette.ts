@@ -38,7 +38,7 @@ export const B = {
   /** Blues from dark to light, for rows, rules, and whatever is switched off. */
   night: '#101a40', row: '#162250', blue: '#24387c', steel: '#34488c', wave: '#5068a4', haze: '#6c88d0', mist: '#b8c8e8', frost: '#c8d0e4',
   /** Reds and oranges that aren't the main red: a glow, a blush, a hot orange, and the shaded sides of big letters. */
-  hot: '#ff8060', pink: '#ffc8d0', blush: '#f08898', orange: '#f08020', flame: '#f06828', brick: '#a01024', wine: '#b01430', maroon: '#580818',
+  hot: '#ff8060', blush: '#f08898', orange: '#f08020', flame: '#f06828', brick: '#a01024', wine: '#b01430', maroon: '#580818',
 } as const;
 
 /** How big letters are painted. */
@@ -55,7 +55,7 @@ export const LOOK = {
 export const SCORE = {
   night: '#141a28', hot: '#ff5848', low: '#ccd8f8', rim: '#5c78c0', goal: '#d8a010', extra: '#c08c10', head: '#1c3c70',
   replay: '#b87c08', live: '#d01c30', badge: '#182450', puck: '#98a0b0', shots: '#242c3c', shotsLabel: '#101420',
-  label: '#a8b0c8', rule: '#34406c', off: '#707890', offRole: '#505868', role: '#98a8d4',
+  label: '#a8b0c8', rule: '#34406c', off: '#8c94ac', offRole: '#808aa8', role: '#98a8d4',
 } as const;
 
 /** The panels, tiles and strips that words are put on. */

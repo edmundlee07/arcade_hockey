@@ -3197,7 +3197,7 @@ export class Renderer {
     slab(g, -12, y + 2, head + 6, 24, B.red, '');
     g.drawImage(logo(null, 18), layout.inset.left + 8, y + 4);
     drawText(g, 'AROUND', layout.inset.left + 34, y + (this.tall ? 4 : 6), B.white);
-    drawText(g, 'THE RINKS', layout.inset.left + 34, y + 15, B.pink);
+    drawText(g, 'THE RINKS', layout.inset.left + 34, y + 15, B.white);
   }
   private newsPicture: HTMLCanvasElement | null = null;
 
@@ -3762,8 +3762,8 @@ export class Renderer {
       g.arc(Math.round(cx), Math.round(cy), r, 0, 7);
       g.fill();
     };
-    // Over the rink, they would cover a replay. The pause button stays.
-    const hidden = this.film && !layout.upright;
+    // Over the rink, they would cover a replay, or the score between periods, when there is nothing to steer. The pause button stays.
+    const hidden = (this.film || (w.phase === 'break' && !m?.flood)) && !layout.upright;
     if (!fight && !hidden) {
       disc(x, y, stick.r + 3, veil(0.6));
       disc(x, y, stick.r + 1, over(B.pale, 0.7));
