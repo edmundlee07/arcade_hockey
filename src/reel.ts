@@ -66,7 +66,7 @@ function filmed(teams: readonly [TeamId, TeamId]): Match {
 
 /** Finds to have in hand of each kind. */
 const SPARE = 2;
-const NOBODY: readonly [Input, Input] = [{ x: 0, y: 0, b1: false, b2: false }, { x: 0, y: 0, b1: false, b2: false }];
+const NOBODY: readonly [Input, Input] = [{ x: 0, y: 0, b1: false, b2: false, b3: false }, { x: 0, y: 0, b1: false, b2: false, b3: false }];
 
 /** How many seconds longer a shot can stay on while the next one is being got ready. */
 const HOLD = 6;

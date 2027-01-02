@@ -3,15 +3,15 @@ import type { Input } from '../sim/types';
 /** Whose letters to show. Anything unknown is treated as the most common kind. */
 export type Brand = 'xbox' | 'playstation' | 'nintendo';
 
-/** What is printed on the buttons: pass, shoot, pause, and yes in a menu. */
+/** What is printed on the buttons: pass, shoot, switch player, pause, and yes in a menu. */
 export const PADS: Record<Brand, {
-  b1: string; b2: string; pause: string; pick: string;
-  /** Colours of the pass and shoot buttons. */
-  colors: readonly [string, string];
+  b1: string; b2: string; b3: string; pause: string; pick: string;
+  /** Colours of those first three. */
+  colors: readonly [string, string, string];
 }> = {
-  xbox: { b1: 'A', b2: 'B', pause: 'THE MENU BUTTON', pick: 'A', colors: ['#38a048', '#c83040'] },
-  playstation: { b1: 'X', b2: 'O', pause: 'THE OPTIONS BUTTON', pick: 'X', colors: ['#4878d8', '#d04858'] },
-  nintendo: { b1: 'B', b2: 'A', pause: 'THE PLUS BUTTON', pick: 'A', colors: ['#585c6c', '#585c6c'] },
+  xbox: { b1: 'A', b2: 'B', b3: 'X', pause: 'THE MENU BUTTON', pick: 'A', colors: ['#38a048', '#c83040', '#2f6cc8'] },
+  playstation: { b1: 'X', b2: 'O', b3: 'SQUARE', pause: 'THE OPTIONS BUTTON', pick: 'X', colors: ['#4878d8', '#d04858', '#b8569c'] },
+  nintendo: { b1: 'B', b2: 'A', b3: 'Y', pause: 'THE PLUS BUTTON', pick: 'A', colors: ['#585c6c', '#585c6c', '#585c6c'] },
 };
 
 export type PadPress = 'up' | 'down' | 'left' | 'right' | 'yes' | 'no' | 'start';
@@ -54,8 +54,8 @@ const list = (): readonly (Pad | null)[] => {
 export class Gamepads {
   /** The one used last. */
   brand: Brand = 'xbox';
-  readonly held = { b1: false, b2: false };
-  private readonly tapped = { b1: false, b2: false };
+  readonly held = { b1: false, b2: false, b3: false };
+  private readonly tapped = { b1: false, b2: false, b3: false };
   private x = 0;
   private y = 0;
   private leaning = false;
@@ -71,7 +71,7 @@ export class Gamepads {
   poll(dt: number): void {
     const pads = this.read_();
     this.x = this.y = 0;
-    this.held.b1 = this.held.b2 = false;
+    this.held.b1 = this.held.b2 = this.held.b3 = false;
     const presses: PadPress[] = [];
     for (const pad of pads) {
       if (!pad?.connected) continue;
@@ -95,12 +95,14 @@ export class Gamepads {
       this.leaning = leaning;
       this.x = x;
       this.y = y;
-      // Pass with the bottom button and shoot with the one on the right. The other two, and the triggers, do the same.
-      const [pass, shoot] = [[B.bottom, B.top, B.lb, B.lt], [B.right, B.left, B.rb, B.rt]] as const;
+      // Pass with the bottom button, shoot with the one on the right, and switch player with the other two or the left bumper. The triggers pass and shoot as well.
+      const [pass, shoot, swap] = [[B.bottom, B.lt], [B.right, B.rb, B.rt], [B.left, B.top, B.lb]] as const;
       this.held.b1 ||= on(...pass);
       this.held.b2 ||= on(...shoot);
+      this.held.b3 ||= on(...swap);
       if (fresh(...pass)) this.tapped.b1 = true;
       if (fresh(...shoot)) this.tapped.b2 = true;
+      if (fresh(...swap)) this.tapped.b3 = true;
       // Nintendo says yes with the button on the right.
       const [yes, no] = this.brand === 'nintendo' ? [B.right, B.bottom] : [B.bottom, B.right];
       if (fresh(B.start)) presses.push('start');
@@ -133,11 +135,12 @@ export class Gamepads {
     }
     out.b1 ||= this.held.b1 || this.tapped.b1;
     out.b2 ||= this.held.b2 || this.tapped.b2;
+    out.b3 ||= this.held.b3 || this.tapped.b3;
   }
 
   /** Call after each simulation step has read it. */
   endStep(): void {
-    this.tapped.b1 = this.tapped.b2 = false;
+    this.tapped.b1 = this.tapped.b2 = this.tapped.b3 = false;
   }
 
   /** Shakes the one in use, where the browser and the controller can. */

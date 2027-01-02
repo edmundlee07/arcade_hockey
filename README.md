@@ -46,10 +46,10 @@ the odd fight. See [PLAN.md](PLAN.md) for the thinking behind it.
 
 | | Skate | With the puck | Without the puck |
 |---|---|---|---|
-| Main keys | W A S D | Space shoot (hold for power), N pass (hold to aim) | Space hit, N switch player or poke |
-| Spare keys | Arrow keys | L shoot (hold for power), K pass (hold to aim) | L hit, K switch player or poke |
-| Controller | Stick or D-pad | B shoot (hold for power), A pass (hold to aim) | B hit, A switch player or poke |
-| Phone | Left thumb | Red shoot (hold for power), blue pass (hold to aim) | Red hit, blue swap player or poke |
+| Main keys | W A S D | Space shoot (hold for power), N pass (hold to aim) | Space hit, N poke, B swap player |
+| Spare keys | Arrow keys | L shoot (hold for power), K pass (hold to aim) | L hit, K poke, J swap player |
+| Controller | Stick or D-pad | B shoot (hold for power), A pass (hold to aim) | B hit, A poke, X swap player |
+| Phone | Left thumb | Red shoot (hold for power), blue pass (hold to aim) | Red hit, blue poke, green swap player |
 
 - Plug in or pair an Xbox, PlayStation or Switch style controller and press a button. The game
   then shows that controller's own buttons. Start pauses, the menus work from it, and it rumbles

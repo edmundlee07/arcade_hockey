@@ -5,13 +5,15 @@ export interface Input {
   /** Direction, each from -1 to 1. Up the screen is -1 on y. */
   x: number;
   y: number;
-  /** Button 1: pass, or poke at a loose puck. */
+  /** Button 1: pass, or poke at the puck. */
   b1: boolean;
   /** Button 2: shoot, or a burst of speed. */
   b2: boolean;
+  /** Button 3: switch to another player, when your side doesn't have the puck. */
+  b3: boolean;
 }
 
-export const NO_INPUT: Readonly<Input> = { x: 0, y: 0, b1: false, b2: false };
+export const NO_INPUT: Readonly<Input> = { x: 0, y: 0, b1: false, b2: false, b3: false };
 
 /** 0 defends the bottom net and attacks up. 1 is the other way round. */
 export type Side = 0 | 1;
@@ -72,6 +74,7 @@ export interface Skater {
   foe: number;
   prevB1: boolean;
   prevB2: boolean;
+  prevB3: boolean;
 }
 
 export interface Goalie {

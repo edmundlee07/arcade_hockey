@@ -11,7 +11,7 @@ import { CENTER_X, CENTER_Y, goalLineY } from '../src/sim/rink';
 import { startDuel } from '../src/sim/shootout';
 import type { GameEvent, Input } from '../src/sim/types';
 
-const still = (): Input => ({ x: 0, y: 0, b1: false, b2: false });
+const still = (): Input => ({ x: 0, y: 0, b1: false, b2: false, b3: false });
 const steps = (m: Match, n: number, input = still()): GameEvent[] => {
   const seen: GameEvent[] = [];
   for (let i = 0; i < n; i++) {

@@ -17,8 +17,9 @@ describe('what a screen reader says', () => {
   });
 
   it('calls keys by their names, not by what is printed on them', () => {
-    const o = on('keys', Array<string>(13).fill(''));
-    expect(speech.lineOf(o, 12)).toBe('Mute: M');
+    const o = on('keys', Array<string>(15).fill(''));
+    expect(speech.lineOf(o, 14)).toBe('Mute: M');
+    expect(speech.lineOf(o, 12)).toBe('Main Keys, Swap Player: B');
     const said = Array.from({ length: 13 }, (_, i) => speech.lineOf(o, i).split(': ')[1]);
     expect(said).toContain('Up Arrow');
     expect(said).toContain('Down Arrow');
@@ -34,7 +35,7 @@ describe('what a screen reader says', () => {
     // What they really wear, and not what was asked for.
     expect(speech.lineOf(jerseys, 1)).toContain('home, Skyline Blue');
     expect(speech.lineOf(jerseys, 7)).toContain('win the cup final');
-    const keys = on('keys', [...Array<string>(13).fill(''), 'BACK', 'RESET TO DEFAULT']);
+    const keys = on('keys', [...Array<string>(15).fill(''), 'BACK', 'RESET TO DEFAULT']);
     for (let i = 0; i < 15; i++) expect(speech.lineOf(keys, i), `key ${i}`).not.toMatch(/undefined|^$/);
   });
 

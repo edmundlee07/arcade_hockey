@@ -6,7 +6,7 @@
 import { TEAM_IDS } from '../src/data/teams';
 import { createMatch, stepMatch } from '../src/sim/match';
 
-const idle = { x: 0, y: 0, b1: false, b2: false };
+const idle = { x: 0, y: 0, b1: false, b2: false, b3: false };
 const ROUNDS = Number(process.argv[3] ?? 8);
 const [part, parts] = (process.argv[2] ?? '1/1').split('/').map(Number) as [number, number];
 const table = new Map(TEAM_IDS.map((id) => [id, { played: 0, won: 0, scored: 0, let: 0 }]));

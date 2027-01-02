@@ -6,7 +6,7 @@ import type { Level } from '../src/data/tuning';
 import { RINK, STEP } from '../src/data/tuning';
 import { createMatch, stepMatch } from '../src/sim/match';
 
-const idle = { x: 0, y: 0, b1: false, b2: false };
+const idle = { x: 0, y: 0, b1: false, b2: false, b3: false };
 const GAMES = 40;
 const ALL: [Level, Level][] = [['normal', 'normal'], ['easy', 'easy'], ['hard', 'hard'], ['normal', 'easy'], ['normal', 'hard']];
 /** Pass a row number to run just that one, so rows can run side by side. */

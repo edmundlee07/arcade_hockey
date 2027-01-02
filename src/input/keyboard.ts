@@ -8,15 +8,16 @@ export interface KeySet {
   right: string;
   b1: string;
   b2: string;
+  b3: string;
 }
 
-export const ACTIONS = ['up', 'left', 'down', 'right', 'b2', 'b1'] as const;
+export const ACTIONS = ['up', 'left', 'down', 'right', 'b2', 'b1', 'b3'] as const;
 export type Action = (typeof ACTIONS)[number];
 
 /** Physical key positions, so the layout holds on any language keyboard. */
 const DEFAULTS: readonly [KeySet, KeySet] = [
-  { up: 'KeyW', down: 'KeyS', left: 'KeyA', right: 'KeyD', b1: 'KeyN', b2: 'Space' },
-  { up: 'ArrowUp', down: 'ArrowDown', left: 'ArrowLeft', right: 'ArrowRight', b1: 'KeyK', b2: 'KeyL' },
+  { up: 'KeyW', down: 'KeyS', left: 'KeyA', right: 'KeyD', b1: 'KeyN', b2: 'Space', b3: 'KeyB' },
+  { up: 'ArrowUp', down: 'ArrowDown', left: 'ArrowLeft', right: 'ArrowRight', b1: 'KeyK', b2: 'KeyL', b3: 'KeyJ' },
 ];
 
 export const PLAYER_KEYS: readonly [KeySet, KeySet] = [{ ...DEFAULTS[0] }, { ...DEFAULTS[1] }];
@@ -57,8 +58,18 @@ export function changeKey(square: number, code: string): number | null {
   return null;
 }
 
+/** Keys chosen before switching players had one of its own: it gets the usual one, or else the first that is free. */
+export function addSwap(sets: readonly KeySet[], mute: string): void {
+  sets.forEach((set, i) => {
+    if (set.b3) return;
+    const taken = new Set([mute, ...sets.flatMap((k) => ACTIONS.map((a) => k[a]))]);
+    set.b3 = [DEFAULTS[i as 0 | 1].b3, 'KeyB', 'KeyJ', 'KeyH', 'KeyG', 'KeyV', 'KeyU', 'KeyY', 'KeyT', 'KeyC', 'KeyX', 'KeyZ', 'KeyF', 'KeyR', 'KeyO'].find((code) => !taken.has(code))!;
+  });
+}
+
 try {
   const saved = JSON.parse(load('keys') || 'null') as [KeySet, KeySet] | null;
+  if (saved?.length === 2) addSwap(saved, load('mute-key') || MUTE_KEY);
   if (saved?.length === 2 && saved.every((k) => ACTIONS.every((a) => canUse(k[a])))) for (const i of [0, 1] as const) Object.assign(PLAYER_KEYS[i], saved[i]);
   const mute = load('mute-key') || MUTE_KEY;
   if (canUse(mute, MUTE)) muteKey = mute;
@@ -128,6 +139,7 @@ export class Keyboard {
     out.y = (down('down') ? 1 : 0) - (down('up') ? 1 : 0);
     out.b1 = down('b1');
     out.b2 = down('b2');
+    out.b3 = down('b3');
   }
 
   /** Call after each simulation step has read the keys. */

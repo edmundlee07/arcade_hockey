@@ -6,14 +6,16 @@ const DEAD = 0.2;
 
 /**
  * Thumb controls. The left half of the screen is a stick that appears under
- * the thumb. The right half is two buttons, and whichever is nearer wins, so
+ * the thumb. The right half is the buttons, and whichever is nearest wins, so
  * nobody has to look down to hit one.
  */
 export class Touch {
   /** Where the stick is, and how far the thumb has moved it (-1 to 1). */
   readonly stick = { x: 0, y: 0, dx: 0, dy: 0, id: -1 };
-  private readonly fingers = new Map<number, 1 | 2>();
-  private readonly tapped = { 1: false, 2: false };
+  private readonly fingers = new Map<number, Button>();
+  private readonly tapped = { 1: false, 2: false, 3: false };
+  /** Whether the third one is there, for switching players. Otherwise its place belongs to the other two. */
+  swaps = false;
 
   down(id: number, x: number, y: number, pads: Pads, half: number): void {
     if (x < half) {
@@ -21,9 +23,14 @@ export class Touch {
       Object.assign(this.stick, { id, x, y, dx: 0, dy: 0 });
       return;
     }
-    const button = near(pads.b1, x, y) < near(pads.b2, x, y) ? 1 : 2;
+    const button = this.nearest(x, y, pads);
     this.fingers.set(id, button);
     this.tapped[button] = true;
+  }
+
+  private nearest(x: number, y: number, pads: Pads): Button {
+    const [one, two, three] = [near(pads.b1, x, y), near(pads.b2, x, y), this.swaps ? near(pads.b3, x, y) : Infinity];
+    return three < one && three < two ? 3 : one < two ? 1 : 2;
   }
 
   move(id: number, x: number, y: number, pads: Pads): void {
@@ -43,8 +50,8 @@ export class Touch {
       s.dx = dx / reach;
       s.dy = dy / reach;
     } else if (this.fingers.has(id)) {
-      // Rolling the thumb from one button to the other works too.
-      const button = near(pads.b1, x, y) < near(pads.b2, x, y) ? 1 : 2;
+      // Rolling the thumb from one button to another works too.
+      const button = this.nearest(x, y, pads);
       if (button !== this.fingers.get(id)) this.tapped[button] = true;
       this.fingers.set(id, button);
     }
@@ -61,7 +68,7 @@ export class Touch {
     this.endStep();
   }
 
-  holding(button: 1 | 2): boolean {
+  holding(button: Button): boolean {
     if (this.tapped[button]) return true;
     for (const b of this.fingers.values()) if (b === button) return true;
     return false;
@@ -77,11 +84,13 @@ export class Touch {
     }
     out.b1 ||= this.holding(1);
     out.b2 ||= this.holding(2);
+    out.b3 ||= this.holding(3);
   }
 
   endStep(): void {
-    this.tapped[1] = this.tapped[2] = false;
+    this.tapped[1] = this.tapped[2] = this.tapped[3] = false;
   }
 }
 
+type Button = 1 | 2 | 3;
 const near = (c: Circle, x: number, y: number): number => Math.hypot(c.x - x, c.y - y) - c.r;

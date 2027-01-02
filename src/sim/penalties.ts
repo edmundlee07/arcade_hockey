@@ -8,7 +8,7 @@ import type { FoulKind, Side, World } from './types';
 import { active, emit, random, step } from './world';
 
 /**
- * Penalties. They come from the two buttons everybody already has: hitting
+ * Penalties. They come from the buttons everybody already has: hitting
  * somebody who doesn't have the puck, hitting somebody from behind into the
  * boards, or poking at a puck carrier's skates. They are only ever called in
  * proper rinks, and never more than one a side each period.

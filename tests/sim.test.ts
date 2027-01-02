@@ -1,7 +1,7 @@
 import { HORNS, lengthOf } from '../src/audio/horns';
 import { make, rateOf, SAMPLE_NAMES } from '../src/audio/samples';
 import { GOALS, notesOf, LOSE, REST, RIFFS, THEME, WIN } from '../src/audio/music';
-import { canUse, changeKey, FIXED, isPassing, keyAt, keyLabel, MUTE, PLAYER_KEYS, resetKeys, squareOf } from '../src/input/keyboard';
+import { addSwap, canUse, changeKey, FIXED, isPassing, keyAt, keyLabel, MUTE, PLAYER_KEYS, resetKeys, squareOf } from '../src/input/keyboard';
 import { Touch } from '../src/input/touch';
 import { kitOf, kitsFor, numberOf, plate, TEAM_IDS, TEAMS, WEARS, contrast, wearsFor } from '../src/data/teams';
 import { lookOf } from '../src/render/outfit';
@@ -264,17 +264,43 @@ describe('a match', () => {
       expect(m.control[0]).toBe(0);
     }
     setUp();
-    stepMatch(m, [input(0, 0, true), none]);
+    stepMatch(m, [input(0, 0, false, false, true), none]);
     expect(m.control[0]).toBe(1);
     // Holding the button doesn't keep switching.
-    stepMatch(m, [input(0, 0, true), none]);
+    stepMatch(m, [input(0, 0, false, false, true), none]);
     expect(m.control[0]).toBe(1);
     // With the nearest one sitting out, it goes to the next.
     setUp();
     stepMatch(m, [none, none]);
     w.skaters[1]!.out = 5;
-    stepMatch(m, [input(0, 0, true), none]);
+    stepMatch(m, [input(0, 0, false, false, true), none]);
     expect(m.control[0]).toBe(2);
+  });
+
+  it('pokes with one button and switches with another, however close the puck is', () => {
+    for (const [near, which] of [[true, 'poke'], [false, 'poke'], [true, 'swap'], [false, 'swap']] as const) {
+      const m = createMatch([true, false], 'easy', 3);
+      const w = m.world;
+      w.phase = 'play';
+      m.control[0] = 0;
+      [[240, near ? 250 : 600], [330, 260], [300, 700], [240, 240], [100, 200], [380, 200]].forEach(([x, y], i) => Object.assign(w.skaters[i]!, { x, y, vx: 0, vy: 0, down: 0 }));
+      Object.assign(w.puck, { x: 240, y: 226, vx: 0, vy: 0, owner: 3, passTo: -1 });
+      w.skaters[3]!.safe = 99;
+      stepMatch(m, [input(0, 0, which === 'poke', false, which === 'swap'), input()]);
+      expect(m.control[0], `${which} ${near}`).toBe(which === 'swap' ? 1 : 0);
+      expect(w.skaters[0]!.poke > 0).toBe(which === 'poke');
+    }
+  });
+
+  it('does nothing with the swap button while you have the puck', () => {
+    const m = createMatch([true, false], 'easy', 3);
+    const w = m.world;
+    w.phase = 'play';
+    Object.assign(w.skaters[1]!, { x: 240, y: 600 });
+    Object.assign(w.puck, { owner: 1, z: 0 });
+    stepMatch(m, [input(), input()]);
+    for (let i = 0; i < 6; i++) stepMatch(m, [input(0, 0, false, false, i % 2 === 0), input()]);
+    expect([m.control[0], w.puck.owner]).toEqual([1, 1]);
   });
 
   it('shoots a one-timer when shoot is pressed while a pass is coming', () => {
@@ -493,29 +519,41 @@ describe('keys', () => {
   const [shoot, pass, theirs] = [squareOf('Space'), squareOf('KeyN'), squareOf('KeyK')];
 
   it('shoots with space, passes with N and mutes with M', () => {
-    expect(PLAYER_KEYS[0]).toMatchObject({ up: 'KeyW', left: 'KeyA', down: 'KeyS', right: 'KeyD', b2: 'Space', b1: 'KeyN' });
+    expect(PLAYER_KEYS[0]).toMatchObject({ up: 'KeyW', left: 'KeyA', down: 'KeyS', right: 'KeyD', b2: 'Space', b1: 'KeyN', b3: 'KeyB' });
     expect(keyAt(MUTE)).toBe('KeyM');
     expect(all().every((code, i) => canUse(code, i))).toBe(true);
   });
 
   it('never lets one key do two things', () => {
-    expect(changeKey(pass, 'KeyJ')).toBeNull();
-    expect(PLAYER_KEYS[0].b1).toBe('KeyJ');
+    expect(changeKey(pass, 'KeyH')).toBeNull();
+    expect(PLAYER_KEYS[0].b1).toBe('KeyH');
     // One that is taken is turned down, and it says by what.
     const before = all();
     expect(changeKey(pass, 'KeyK')).toBe(theirs);
     expect(changeKey(shoot, 'KeyM')).toBe(MUTE);
-    expect(changeKey(MUTE, 'KeyJ')).toBe(pass);
+    expect(changeKey(MUTE, 'KeyH')).toBe(pass);
     expect(all()).toEqual(before);
     // The one it has already is fine.
-    expect(changeKey(pass, 'KeyJ')).toBeNull();
+    expect(changeKey(pass, 'KeyH')).toBeNull();
     // A key that has been given up is free again.
     expect(changeKey(MUTE, 'KeyN')).toBeNull();
     expect(changeKey(shoot, 'KeyM')).toBeNull();
-    expect(new Set(all()).size).toBe(13);
+    expect(new Set(all()).size).toBe(15);
     resetKeys();
     expect(keyAt(MUTE)).toBe('KeyM');
     expect([PLAYER_KEYS[0].b1, PLAYER_KEYS[0].b2, PLAYER_KEYS[1].b1]).toEqual(['KeyN', 'Space', 'KeyK']);
+  });
+
+  it('finds a key for swapping players for people who chose theirs before it had one', () => {
+    const old = [
+      { up: 'KeyW', down: 'KeyS', left: 'KeyA', right: 'KeyD', b1: 'KeyB', b2: 'Space' },
+      { up: 'ArrowUp', down: 'ArrowDown', left: 'ArrowLeft', right: 'ArrowRight', b1: 'KeyK', b2: 'KeyL' },
+    ] as unknown as Parameters<typeof addSwap>[0];
+    addSwap(old, 'KeyJ');
+    const every = ['KeyJ', ...old.flatMap((k) => Object.values(k))];
+    expect(every.every((c) => typeof c === 'string' && canUse(c))).toBe(true);
+    expect(new Set(every).size).toBe(15);
+    expect(old[0]!.b1).toBe('KeyB');
   });
 
   it('leaves the menu keys alone, and fits every label in a square when asked', () => {
@@ -533,7 +571,7 @@ describe('thumb controls', () => {
   it('fits big, separate buttons on every phone', () => {
     for (const [w, h, ratio] of sizes) {
       const l = layoutFor(w, h, ratio, true, { top: 47, right: 0, bottom: 34, left: 0 });
-      const { b1, b2, stick, pause } = l.pads!;
+      const { b1, b2, b3, stick, pause } = l.pads!;
       const name = `${w}x${h}`;
       for (const c of [b1, b2, stick]) {
         expect(c.x - c.r, name).toBeGreaterThanOrEqual(0);
@@ -541,7 +579,8 @@ describe('thumb controls', () => {
         expect(c.y + c.r, name).toBeLessThanOrEqual(l.height);
         expect((c.r * 2) / l.unit, name).toBeGreaterThan(70);
       }
-      expect(Math.hypot(b1.x - b2.x, b1.y - b2.y), name).toBeGreaterThan(b1.r + b2.r);
+      expect((b3.r * 2) / l.unit, name).toBeGreaterThan(48);
+      for (const [a, b] of [[b1, b2], [b1, b3], [b2, b3], [stick, b3]] as const) expect(Math.hypot(a.x - b.x, a.y - b.y), name).toBeGreaterThan(a.r + b.r);
       expect(stick.x + stick.r, name).toBeLessThan(b1.x - b1.r);
       expect(pause.w / l.unit, name).toBeGreaterThan(43);
     }
@@ -571,7 +610,7 @@ describe('thumb controls', () => {
     const l = layoutFor(390, 844, 3, true, none);
     const pads = l.pads!;
     const t = new Touch();
-    const out = { x: 0, y: 0, b1: false, b2: false };
+    const out = { x: 0, y: 0, b1: false, b2: false, b3: false };
     t.down(1, 80, 700, pads, l.width / 2);
     t.move(1, 80, 600, pads);
     t.down(2, pads.b2.x, pads.b2.y, pads, l.width / 2);
@@ -584,11 +623,19 @@ describe('thumb controls', () => {
     t.up(2);
     t.down(3, pads.b1.x, pads.b1.y, pads, l.width / 2);
     t.up(3);
-    Object.assign(out, { b1: false, b2: false });
+    Object.assign(out, { b1: false, b2: false, b3: false });
     t.read(out);
     expect([out.b1, out.b2]).toEqual([true, false]);
     t.endStep();
     expect(t.holding(1)).toBe(false);
+    // The place above the pass button swaps players, when there is anybody to swap with.
+    for (const swaps of [false, true]) {
+      t.swaps = swaps;
+      t.down(4, pads.b3.x, pads.b3.y, pads, l.width / 2);
+      t.up(4);
+      expect([t.holding(1), t.holding(3)]).toEqual([!swaps, swaps]);
+      t.endStep();
+    }
     // Turning right round needs only a short move, because the stick follows.
     t.move(1, 80, 670, pads);
     t.read(out);

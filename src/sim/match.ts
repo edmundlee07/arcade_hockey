@@ -102,7 +102,7 @@ export function createMatch(
     strict: false, foul: null, calls: [0, 0], warned: [false, false], serving: -1,
     styles: [STYLES[teams[0]], STYLES[teams[1]]], empty: -1,
     gilded: false, chores: false, flood: null, fresh: 0,
-    inputs: world.skaters.map(() => ({ x: 0, y: 0, b1: false, b2: false })),
+    inputs: world.skaters.map(() => ({ x: 0, y: 0, b1: false, b2: false, b3: false })),
   };
   world.arcade = true;
   for (const s of world.skaters) s.speed = people[s.side] ? 1 : LEVELS[levels[s.side]].speed;
@@ -230,6 +230,7 @@ function faceoff(m: Match, players: readonly [Input, Input]): void {
       pressed[side] = players[side].b1 && !centre.prevB1;
       centre.prevB1 = players[side].b1;
       centre.prevB2 = players[side].b2;
+      centre.prevB3 = players[side].b3;
     } else if (w.phase === 'drop') {
       m.react[side] -= STEP;
       pressed[side] = m.react[side] <= 0;
@@ -294,7 +295,7 @@ function play(m: Match, players: readonly [Input, Input]): void {
   // A button held since the pass isn't a new press once the pass is over.
   for (const side of SIDES) {
     const me = w.skaters[m.control[side]];
-    if (me) [me.prevB1, me.prevB2] = [players[side].b1, players[side].b2];
+    if (me) [me.prevB1, me.prevB2, me.prevB3] = [players[side].b1, players[side].b2, players[side].b3];
   }
   if (ready >= 0 && w.puck.shot) m.oneTimers[ready as Side]++;
 
@@ -499,7 +500,7 @@ function finish(m: Match): void {
 /**
  * Decides which skater each person is controlling. Control moves to a teammate
  * once they have the puck, never while a pass is still on its way. Otherwise it
- * only changes when button 1 is pressed.
+ * only changes when button 3 is pressed.
  */
 function chooseControl(m: Match, players: readonly [Input, Input]): void {
   const w = m.world;
@@ -513,11 +514,11 @@ function chooseControl(m: Match, players: readonly [Input, Input]): void {
       continue;
     }
     const me = w.skaters[now]!;
-    // Tapping pass twice shouldn't jump ahead of the puck.
+    // Nobody jumps ahead of the puck.
     if (passComing(w, side) && me.out <= 0) continue;
     const distance = (i: number) => (active(w.skaters[i]!) ? 0 : 1000) + Math.hypot(w.skaters[i]!.x - p.x - p.vx * 0.2, w.skaters[i]!.y - p.y - p.vy * 0.2);
-    // Close to the puck, button 1 pokes at it instead. Nobody can play from the penalty box.
-    const asked = input.b1 && !me.prevB1 && (distance(now) > 34 * bulk || !active(me));
+    const asked = input.b3 && !me.prevB3;
+    // Nobody can play from the penalty box.
     if (!asked && me.out <= 0) continue;
     // The teammate nearest the puck. If that's already you, the next nearest.
     let nearest = -1;
@@ -541,6 +542,7 @@ function take(m: Match, side: Side, index: number, input: Input): void {
   // A button already down shouldn't count as a new press for the new player.
   s.prevB1 = input.b1;
   s.prevB2 = input.b2;
+  s.prevB3 = input.b3;
   s.hold = 0;
   s.charge = -1;
   m.control[side] = index;

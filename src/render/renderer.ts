@@ -114,9 +114,9 @@ export interface Overlay {
   scene: Scene | null;
   /** The place being picked. */
   place: Place;
-  /** The kind of controller in use, if that is what was used last, and which of its two main buttons are down. */
+  /** The kind of controller in use, if that is what was used last, and which of its three main buttons are down. */
   pad: Brand | null;
-  buttons: Readonly<{ b1: boolean; b2: boolean }>;
+  buttons: Readonly<{ b1: boolean; b2: boolean; b3: boolean }>;
   /** Set while the browser won't allow any sound yet. */
   quiet: boolean;
   /** For the opening screen: whether there is sound, or it has to be asked for first. */
@@ -131,7 +131,7 @@ export type Sweep = 'slant' | 'versus' | 'ice';
 interface Spot { x: number; y: number }
 
 export const ACTION_NAMES: Record<Action, string> = {
-  up: 'SKATE UP', left: 'SKATE LEFT', down: 'SKATE DOWN', right: 'SKATE RIGHT', b2: 'SHOOT / HIT', b1: 'PASS / SWITCH',
+  up: 'SKATE UP', left: 'SKATE LEFT', down: 'SKATE DOWN', right: 'SKATE RIGHT', b2: 'SHOOT / HIT', b1: 'PASS / POKE', b3: 'SWAP PLAYER',
 };
 
 /** What a square of the controls screen is for. */
@@ -2079,7 +2079,7 @@ export class Renderer {
   }
 
   /** A round button with its own letter or shape on it, pushed in while it is held. */
-  private padButton(pad: Brand, which: 'b1' | 'b2', x: number, y: number, on: boolean): void {
+  private padButton(pad: Brand, which: 'b1' | 'b2' | 'b3', x: number, y: number, on: boolean): void {
     const { g } = this;
     const disc = (dy: number, r: number, color: string) => {
       g.fillStyle = color;
@@ -2089,7 +2089,7 @@ export class Renderer {
     };
     const down = on ? 1 : 0;
     disc(1, 10, C.ink);
-    disc(down, 9, PADS[pad].colors[which === 'b1' ? 0 : 1]);
+    disc(down, 9, PADS[pad].colors[which === 'b1' ? 0 : which === 'b2' ? 1 : 2]);
     g.fillStyle = gleam(0.25);
     if (!on) g.fillRect(x - 4, y - 7, 8, 2);
     if (pad === 'playstation') {
@@ -2101,6 +2101,11 @@ export class Renderer {
       if (which === 'b2') {
         disc(down, 5, C.white);
         disc(down, 3.2, PADS[pad].colors[1]);
+      }
+      if (which === 'b3') {
+        g.fillRect(x - 4, y - 4 + down, 8, 8);
+        g.fillStyle = PADS[pad].colors[2];
+        g.fillRect(x - 2.5, y - 2.5 + down, 5, 5);
       }
       return;
     }
@@ -2141,7 +2146,7 @@ export class Renderer {
     const over = layout.upright && layout.pads && layout.view.h === layout.height ? layout.pads : null;
     // And clear of everybody's numbers.
     if (this.numbered && (w.phase === 'lineup' || w.phase === 'drop')) y = Math.min(Math.max(y, this.numbered + 50), layout.height - layout.inset.bottom - 18);
-    if (over) y = Math.min(y, over.b2.y - over.b2.r - 20);
+    if (over) y = Math.min(y, over.b2.y - over.b2.r - 20, over.b3.y - over.b3.r - 20);
     if (w.phase === 'play' && !isOvertime(m) && m.clock <= (m.duel ? 3 : 5) && m.clock > 0) this.countdown(m.clock);
     if (m.empty >= 0 && this.pulledFor > 0 && w.phase === 'play') {
       const kit = this.kits[m.empty as Side];
@@ -3244,13 +3249,13 @@ export class Renderer {
     const mid = Math.round(width / 2);
     const wide = Math.min(width - 16, beside ? 700 : 460);
     const left = Math.round(mid - wide / 2);
-    const block = two ? 96 : 82;
+    // A short screen does without the name of the rink, and puts everything closer together.
+    const short = height - inset.top - inset.bottom < (m.duel ? 312 : 334);
+    const block = (two ? 96 : 82) + (m.duel ? 0 : short ? 6 : this.tall ? 20 : 14);
     const panel = 34 + block * (two && !beside ? 2 : 1) + 56;
     // Three different ones each time.
     const from = Math.floor(m.world.seed % 97);
     const waiting = [0, 1, 2].map((i) => pick(WAITING[this.place], from + i));
-    // A short screen does without the name of the rink, and puts everything closer together.
-    const short = height - inset.top - inset.bottom < 312;
     const under = short ? 0 : 19;
     const gap = short ? 8 : 14;
     const total = 58 + under + (short ? 2 : 10) + panel + gap + 38;
@@ -3293,9 +3298,9 @@ export class Renderer {
     const top = y + 36;
     if (two) {
       const across = beside ? wide / 2 : 0;
-      this.howTo(left, top, beside ? across : wide, 0, 'PLAYER 1', o, m.strict);
-      this.howTo(left + across, beside ? top : top + block, beside ? across : wide, 1, 'PLAYER 2', o, m.strict);
-    } else this.howTo(left, top, wide, m.people[0] ? o.soloSet : 1, '', o, m.strict);
+      this.howTo(left, top, beside ? across : wide, 0, 'PLAYER 1', o, m.strict, short);
+      this.howTo(left + across, beside ? top : top + block, beside ? across : wide, 1, 'PLAYER 2', o, m.strict, short);
+    } else this.howTo(left, top, wide, m.people[0] ? o.soloSet : 1, '', o, m.strict, short);
     const keys = PLAYER_KEYS[two ? 0 : o.soloSet];
     const foot = y + panel - 48;
     g.fillStyle = B.steel;
@@ -3307,7 +3312,7 @@ export class Renderer {
     const spare = PLAYER_KEYS[o.soloSet === 0 ? 1 : 0];
     const arrows = spare.up === 'ArrowUp' ? 'THE ARROWS' : [spare.up, spare.left, spare.down, spare.right].map((c) => label(c, true)).join('');
     const third = [o.touch || o.pad ? 'PAUSE' : two ? 'ALSO' : 'OR USE',
-      o.pad ? PADS[o.pad].pause : o.touch ? 'THE BUTTON IN THE TOP CORNER' : two ? `P PAUSE   ${label(keyAt(MUTE))} MUTE` : `${arrows}, ${label(spare.b2)} AND ${label(spare.b1)}     P PAUSES     ${label(keyAt(MUTE))} MUTES`] as const;
+      o.pad ? PADS[o.pad].pause : o.touch ? 'THE BUTTON IN THE TOP CORNER' : two ? `P PAUSE   ${label(keyAt(MUTE))} MUTE` : `${arrows}, ${[spare.b2, spare.b1, ...(m.duel ? [] : [spare.b3])].map((c) => label(c)).join(' ')}     P PAUSES     ${label(keyAt(MUTE))} MUTES`] as const;
     [first, second, third].forEach(([name, text], i) => {
       g.fillStyle = B.red;
       g.fillRect(left + 16, foot + 3 + i * 13, 3, 5);
@@ -3321,7 +3326,7 @@ export class Renderer {
   }
 
   /** One player's controls: how to skate, then what each button does. */
-  private howTo(x: number, y: number, wide: number, set: 0 | 1, title: string, o: Overlay, strict: boolean): void {
+  private howTo(x: number, y: number, wide: number, set: 0 | 1, title: string, o: Overlay, strict: boolean, short: boolean): void {
     const { g } = this;
     if (title) {
       g.fillStyle = plate(this.kits[set]);
@@ -3351,33 +3356,36 @@ export class Renderer {
     }
     drawText(g, 'SKATE', x + 26, y + 58, B.white, { align: 0.5 });
     const table = x + 74;
-    const cap = o.touch || o.pad ? 15 : Math.max(capWidth(k.b1), capWidth(k.b2));
+    const cap = o.touch || o.pad ? 15 : Math.max(capWidth(k.b1), capWidth(k.b2), this.solo ? 0 : capWidth(k.b3));
     const [one, both] = [table + 11 + cap, table + 138 + (cap > 15 ? 10 : 0)];
     drawText(g, this.solo ? 'YOUR SHOTS' : 'WITH THE PUCK', one, y, B.gold);
     drawText(g, this.solo ? 'THEIR SHOTS' : 'WITHOUT IT', both, y, B.gold);
-    const row = (at: number, code: string, color: string, a: readonly [string, string], b: readonly [string, string]) => {
+    const row = (at: number, which: 'b1' | 'b2' | 'b3', color: string, a: readonly [string, string], b: readonly [string, string]) => {
+      const code = k[which];
       if (o.touch) {
         disc(table + 8, at + 9, 10, C.ink);
         disc(table + 8, at + 8, 9, color);
-      } else if (o.pad) this.padButton(o.pad, code === k.b2 ? 'b2' : 'b1', table + 8, at + 8, code === k.b2 ? o.buttons.b2 : o.buttons.b1);
+      } else if (o.pad) this.padButton(o.pad, which, table + 8, at + 8, o.buttons[which]);
       else this.keycap(code, table, at, o.held.has(code));
       for (const [at2, [first, second]] of [[one, a], [both, b]] as const) {
-        drawText(g, first, at2, at + 1, B.white);
+        drawText(g, first, at2, at + (second ? 1 : this.tall ? 4 : 5), B.white);
         drawText(g, second, at2, at + (this.tall ? 13 : 11), B.pale);
       }
     };
     if (this.solo && o.touch) {
-      row(y + 20, k.b2, C.red, ['SHOOT', 'HOLD FOR POWER'], ['DIVE', 'WHILE MOVING']);
+      row(y + 20, 'b2', C.red, ['SHOOT', 'HOLD FOR POWER'], ['DIVE', 'WHILE MOVING']);
       drawText(g, 'STEER TO AIM', one, y + 46, B.pale);
       return;
     }
     if (this.solo) {
-      row(y + 15, k.b2, C.red, ['SHOOT', 'HOLD FOR POWER'], ['DIVE', 'WHILE MOVING']);
-      row(y + 42, k.b1, C.one, ['SHOOT', 'STEER TO AIM'], ['DIVE', 'EITHER BUTTON']);
+      row(y + 15, 'b2', C.red, ['SHOOT', 'HOLD FOR POWER'], ['DIVE', 'WHILE MOVING']);
+      row(y + 42, 'b1', C.one, ['SHOOT', 'STEER TO AIM'], ['DIVE', 'EITHER BUTTON']);
       return;
     }
-    row(y + 15, k.b2, C.red, ['SHOOT', 'HOLD FOR POWER'], ['HIT', strict ? 'PUCK CARRIER ONLY' : 'BURST OF SPEED']);
-    row(y + (this.tall ? 45 : 42), k.b1, C.one, ['PASS', 'HOLD TO AIM IT'], ['SWITCH PLAYER', 'POKE IF CLOSE']);
+    const step = short ? 26 : this.tall ? 30 : 27;
+    row(y + 15, 'b2', C.red, ['SHOOT', 'HOLD FOR POWER'], ['HIT', strict ? 'PUCK CARRIER ONLY' : 'BURST OF SPEED']);
+    row(y + 15 + step, 'b1', C.one, ['PASS', 'HOLD TO AIM IT'], ['POKE', strict ? 'NOT FROM BEHIND' : 'KNOCK THE PUCK AWAY']);
+    row(y + 15 + step * 2, 'b3', SWAP, ['', ''], ['SWAP PLAYER', short ? '' : 'TO THE NEAREST ONE']);
   }
 
   /** The machine that cleans the ice, crossing a strip of it as time passes. */
@@ -4079,7 +4087,7 @@ export class Renderer {
   /** Thumb controls. The buttons say what they will do right now. */
   private drawPads(w: World, m: Match | null, touch: Touch): void {
     const { g, layout } = this;
-    const { stick, b1, b2, pause } = layout.pads!;
+    const { stick, b1, b2, b3, pause } = layout.pads!;
     const me = w.skaters[m ? m.control[0] : 0];
     const has = me !== undefined && w.puck.owner === w.skaters.indexOf(me);
     const facing = w.phase === 'lineup' || w.phase === 'drop';
@@ -4145,7 +4153,9 @@ export class Renderer {
     else if (!hidden) {
       // There is nobody to pass to in a shootout, so there is one button, and all of that side presses it.
       button(b2, lone || (has ? 'SHOOT' : 'HIT'), C.red, touch.holding(2) || (!!lone && touch.holding(1)), !!lone || (!facing && (has || ready)));
-      if (!lone) button(b1, has || facing ? 'PASS' : m ? 'SWAP' : 'POKE', C.blue, touch.holding(1), true);
+      if (!lone) button(b1, has || facing ? 'PASS' : 'POKE', C.blue, touch.holding(1), true);
+      // It stays where it is with the puck, so that nobody passes by mistake as they get it.
+      if (touch.swaps) button(b3, 'SWAP', SWAP, touch.holding(3), !has && !facing);
       if (me && me.charge > SHOT.tapTime) {
         g.strokeStyle = me.charge >= SHOT.chargeTime ? C.red : C.gold;
         g.lineWidth = 5;
@@ -4354,6 +4364,8 @@ const INSET = { w: 104, h: 80 };
 const WHITE = [1, 1, 1];
 const STEAM = [0.45, 0.47, 0.55];
 const GREY = [0.62, 0.7, 0.74];
+/** The button for switching players, on phones. */
+const SWAP = '#1c8060';
 /** The line of an aimed pass, and its dark edge, to show on ice and on paint. */
 const TRACER = [1, 0.5, 0.06];
 const NIGHT = [0.05, 0.07, 0.24];

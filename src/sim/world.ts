@@ -28,7 +28,7 @@ export function makeSkater(side: Side): Skater {
   return {
     side, x: CENTER_X, y: CENTER_Y, vx: 0, vy: 0, facing: side === 0 ? -Math.PI / 2 : Math.PI / 2,
     burst: 0, burstWait: 0, charge: -1, aim: -1, aimAt: 0, poke: 0, lock: 0, swing: 0, safe: 0, ready: 0, down: 0, guard: 0, out: 0, speed: 1, eager: false, shot: 1, might: 1, lane: 0, hold: 0,
-    fumble: 0, wild: 0, saw: -1, late: 0, lost: 0, mad: 0, foe: -1, since: 9, won: 0, prevB1: false, prevB2: false,
+    fumble: 0, wild: 0, saw: -1, late: 0, lost: 0, mad: 0, foe: -1, since: 9, won: 0, prevB1: false, prevB2: false, prevB3: false,
   };
 }
 
@@ -58,7 +58,7 @@ export function resetPositions(w: World): void {
   w.phase = 'play';
   w.phaseTime = 0;
   for (const s of w.skaters) {
-    const held = { prevB1: s.prevB1, prevB2: s.prevB2, speed: s.speed, eager: s.eager, lane: s.lane, out: s.out, shot: s.shot, might: s.might, fumble: s.fumble, wild: s.wild, mad: s.mad, foe: s.foe };
+    const held = { prevB1: s.prevB1, prevB2: s.prevB2, prevB3: s.prevB3, speed: s.speed, eager: s.eager, lane: s.lane, out: s.out, shot: s.shot, might: s.might, fumble: s.fumble, wild: s.wild, mad: s.mad, foe: s.foe };
     Object.assign(s, makeSkater(s.side), held);
     s.y = CENTER_Y + (s.side === 0 ? 34 : -34);
   }

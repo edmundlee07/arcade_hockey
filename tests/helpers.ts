@@ -3,7 +3,7 @@ import { CENTER_X, goalLineY } from '../src/sim/rink';
 import { createWorld, step } from '../src/sim/world';
 import type { EventType, Input, World } from '../src/sim/types';
 
-export const input = (x = 0, y = 0, b1 = false, b2 = false): Input => ({ x, y, b1, b2 });
+export const input = (x = 0, y = 0, b1 = false, b2 = false, b3 = false): Input => ({ x, y, b1, b2, b3 });
 
 /** A world with one skater attacking the top net, carrying the puck. */
 export function withPuck(x: number, y: number, seed = 1): World {

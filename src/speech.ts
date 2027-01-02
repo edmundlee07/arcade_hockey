@@ -63,8 +63,8 @@ export function headingOf(o: Overlay, teams: readonly [TeamId, TeamId], score: r
     case 'jerseys': return 'Pick your jersey. Left and right change it.';
     case 'loading': if (duel) return `Shootout. ${teams.map(team).join(' against ')}. ${o.touch ? 'Steer with your left thumb, and press on the right to shoot, or to dive when you are in goal.' : `Skate with ${skate}. ${spokenKey(keys.b2)} shoots, or dives when you are in goal.`}${press}`;
     return o.touch
-      ? `${teams.map(team).join(' against ')}. Steer with your left thumb. On the right are shoot, which also hits, and pass, which also switches player. Hold pass to aim it.`
-      : `${teams.map(team).join(' against ')}. Skate with ${skate}. ${spokenKey(keys.b2)} shoots or hits. ${spokenKey(keys.b1)} passes or switches player, and can be held to aim the pass.${press}`;
+      ? `${teams.map(team).join(' against ')}. Steer with your left thumb. On the right are shoot, which also hits, and pass, which also pokes the puck away. Hold pass to aim it. Above pass is swap, for switching player.`
+      : `${teams.map(team).join(' against ')}. Skate with ${skate}. ${spokenKey(keys.b2)} shoots or hits. ${spokenKey(keys.b1)} passes or pokes, and can be held to aim the pass. ${spokenKey(keys.b3)} switches player.${press}`;
     case 'scene': return `Ceremony.${press}`;
     case 'play': return 'Playing.';
     case 'paused': return `Paused. ${scoreLine(teams, score)}.`;
