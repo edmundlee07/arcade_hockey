@@ -55,7 +55,7 @@ export function headingOf(o: Overlay, teams: readonly [TeamId, TeamId], score: r
   const skate = [keys.up, keys.left, keys.down, keys.right].map(spokenKey).join(', ');
   const press = o.touch ? '' : ' Press Enter to skip.';
   switch (o.screen) {
-    case 'start': return `Coast to Coast, an arcade hockey game. ${o.touch ? 'Tap' : 'Press any key'} to start.`;
+    case 'start': return `Ed's Studio presents Coast to Coast, an arcade hockey game. ${o.touch ? 'Tap' : 'Press any key'} to start.`;
     case 'title': return 'Main menu.';
     case 'places': return 'Pick your ice.';
     case 'teams': return 'Pick your team. Left and right change it.';

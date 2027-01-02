@@ -13,6 +13,7 @@ import { ACTIONS, canUse, changeKey, FIXED, isPassing, keyAt, Keyboard, keyLabel
 import { Gamepads, PADS } from './input/gamepad';
 import type { PadPress } from './input/gamepad';
 import { Touch } from './input/touch';
+import { CLEAR, ROLL } from './render/credit';
 import { Renderer, SOUND_TAP, squareName } from './render/renderer';
 import type { Overlay, Sweep } from './render/renderer';
 import { HONOURS, LASTS, LIFTED, LINEUPS, LIT, OPENING, STARS, THEIRS } from './render/ceremony';
@@ -110,7 +111,7 @@ let looking = true;
 
 const overlay: Overlay = {
   screen: 'start', menu: null, touch: matchMedia('(pointer: coarse)').matches, hints: [null, null], soloSet: 0,
-  loaded: 0, stats: null, held: new Set(), picks, wears, two: false, asking: null, clash: null, note: '', shot: null, cup: '', scene: null, place, pad: null, buttons: { b1: false, b2: false }, quiet: false, hear: 'ask',
+  loaded: 0, stats: null, held: new Set(), picks, wears, two: false, asking: null, clash: null, note: '', shot: null, cup: '', scene: null, place, pad: null, buttons: { b1: false, b2: false }, quiet: false, hear: 'ask', credit: 0,
   retro: prizes.retro, prize: null, goldWon: prizes.gold,
 };
 renderer.setTouch(overlay.touch);
@@ -337,7 +338,10 @@ function pickButton(i: number): void {
   if (i < items.length) menuIndex = i;
   if (screen === 'start') {
     if (i) hear(waiting);
-    else enter();
+    else {
+      overlay.credit = null;
+      enter();
+    }
   } else if (screen === 'loading') skipLoading();
   else if (screen === 'scene') skipScenes();
   else if (screen === 'play') go('paused');
@@ -380,8 +384,12 @@ function hear(first: boolean): void {
   showMenu();
 }
 
-/** Leaves the opening screen. */
+/** Leaves the opening screen. While the credit is up, goes on to the film first. */
 function enter(): void {
+  if (overlay.credit !== null) {
+    overlay.credit = overlay.credit < ROLL ? ROLL : null;
+    if (overlay.credit !== null) return;
+  }
   yieldSwipes(false);
   sound.tick(true);
   go('title');
@@ -1106,6 +1114,7 @@ function frame(now: number): void {
   overlay.hear = sound.waiting ? 'ask' : sound.mode;
   if (overlay.screen === 'start' || overlay.screen === 'title' || overlay.screen === 'places' || overlay.screen === 'teams' || overlay.screen === 'jerseys' || overlay.screen === 'loading') sound.music(THEME, true);
   sound.update();
+  if (overlay.credit !== null && (overlay.credit += Math.min(dt, 0.05)) >= CLEAR) overlay.credit = null;
   listen(running ? dt : 0);
   if (reel && renderer.covered(overlay)) {
     // Nobody can see the highlights, so they wait, and there is more time for the two in front.

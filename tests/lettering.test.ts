@@ -1,4 +1,5 @@
 import { describe, expect, it } from 'vitest';
+import { CREDIT } from '../src/render/credit';
 import { iconFor } from '../src/render/broadcast';
 import { fitting, LETTERS, wideAt } from '../src/render/lettering';
 import { PLACES } from '../src/data/places';
@@ -9,7 +10,7 @@ const TITLES = [
   ...Object.keys(BLURBS), 'KEEP PLAYING', 'START AGAIN', 'MAIN MENU', 'REMATCH', 'CHANGE TEAMS', ...Object.values(PLACES).map((p) => p.name),
   ...TEAM_IDS.flatMap((id) => [TEAMS[id].name, TEAMS[id].short, TEAMS[id].spare, ...TEAMS[id].players]),
   ...[1, 2, 5].flatMap((by) => [0, 1, 2].map((turn) => lossLine(by, turn))),
-  'COAST TO COAST', 'FACE OFF!', 'PICK YOUR TEAM', 'TIMEOUT', 'GOAL!', '2026-27 CHAMPIONS CUP', '0123456789', '3:00', '< >',
+  CREDIT.who, CREDIT.does, 'COAST TO COAST', 'FACE OFF!', 'PICK YOUR TEAM', 'TIMEOUT', 'GOAL!', '2026-27 CHAMPIONS CUP', '0123456789', '3:00', '< >',
 ];
 
 describe('lettering', () => {

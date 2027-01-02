@@ -37,6 +37,7 @@ import { Ceremony, LIFTED, LINEUPS, LIT, OPENING, ROW, STEPS } from './ceremony'
 import type { Scene } from './ceremony';
 import { Camera, dotsFor, LENS } from './camera';
 import { Effects, paperFor } from './effects';
+import { drawCredit, ROLL } from './credit';
 import { Duty, HELD } from './official';
 import { handOf, Mood, REFEREE } from './outfit';
 import { BODY, Brawl, cardFoot, cardSize, CARRY, FOLK_EXTRAS, Gait, Glory, Pose, portrait, portraying, rgb, Save } from './figure';
@@ -118,6 +119,8 @@ export interface Overlay {
   quiet: boolean;
   /** For the opening screen: whether there is sound, or it has to be asked for first. */
   hear: 'ask' | 'on' | 'effects' | 'off';
+  /** Seconds since the card with who made it came up, or null once it has gone. */
+  credit: number | null;
 }
 
 /** A slanted sheet in one team's colours, both teams slamming together, or frost. */
@@ -395,7 +398,7 @@ export class Renderer {
 
   /** Whether a menu hides the whole rink, once it has slid into place. */
   covered(o: Overlay): boolean {
-    return (o.screen === 'teams' || o.screen === 'jerseys') && this.screen === o.screen && this.screenAge > SLIDE;
+    return (o.credit !== null && o.credit < ROLL) || (o.screen === 'teams' || o.screen === 'jerseys') && this.screen === o.screen && this.screenAge > SLIDE;
   }
 
   /** Whether somebody is looking at a player who is still being drawn. */
@@ -890,6 +893,9 @@ export class Renderer {
       g.fillStyle = gleam((this.goalFlash - 0.75) * 2);
       g.fillRect(view.x, view.y, view.w, view.h);
     }
+    const early = o.credit !== null && o.credit < ROLL;
+    if (o.credit !== null) drawCredit(g, layout.width, layout.height, o.credit, this.calm.matches);
+    if (early) return setTall(false);
     if (o.screen === 'start') this.drawStart(o);
     // The highlights change behind whatever there is to press.
     if (o.shot) this.drawWipe(real);
@@ -2626,17 +2632,17 @@ export class Renderer {
       const tall = 11;
       const loose = { top: on ? B.red : B.gold };
       const room = wide * 0.5;
-      const big = fitting(value, tall, room - (arrows ? 34 : 0));
+      // Made for the longest it can be set to, so that nothing changes size from one to the next.
+      const all = CHOICES[name] ?? SWITCHES[name] ?? [value];
+      const big = Math.min(...all.map((v) => fitting(v, tall, room - (arrows ? 34 : 0))));
+      const most = Math.max(...all.map((v) => wideAt(v, big)));
       if (arrows) {
         letter(g, '>', end, mid - 5, 11, loose, 1);
         end -= 14;
       }
       letter(g, value, end, mid - big / 2, big, value === 'OFF' ? { top: on ? B.soft : B.pale } : loose, 1);
-      end -= wideAt(value, big) + 5;
-      if (arrows) {
-        letter(g, '<', end, mid - 5, 11, loose, 1);
-        end -= 14;
-      }
+      if (arrows) letter(g, '<', end - wideAt(value, big) - 5, mid - 5, 11, loose, 1);
+      end -= most + (arrows ? 19 : 5);
     } else if (on && wide > 190) {
       // The room for them is kept, so that the words don't move when they turn up.
       if (how === 'aimed') chevrons(g, end - 20, mid - 3, this.calm.matches ? 0 : this.menuClock - this.lit.at, B.red, B.frost);
@@ -4219,6 +4225,8 @@ const PLATE = 44;
 const MENU_END: Partial<Record<Overlay['screen'], number>> = { jerseys: 4 };
 /** Settings that show everything they can be, as the menu spells them. */
 const CHOICES: Record<string, readonly string[]> = { DIFFICULTY: Object.values(LEVEL_NAMES), PUCK: ['BLACK', 'GOLD'] };
+/** The rest of the lines that can be set to something, which only show what it is now. */
+const SWITCHES: Record<string, readonly string[]> = { SOUND: ['ON', 'NO MUSIC', 'OFF'] };
 const PODIUM = [[-14, 6, -0.25], [-46, -26, -0.5], [2, -40, 0.1]] as const;
 
 /** Pictures in one turn of a player on a card. */
