@@ -137,7 +137,6 @@ export function drawSurprises(stage: Stage, w: World, clock: number, calm: boole
 export function glow(stage: Stage, x: number, y: number, z: number, clock: number, calm: boolean): void {
   const { marks, bits } = stage;
   const beat = calm ? 0.5 : (clock * 1.3) % 1;
-  marks.disc(x, y, 9 * bulk, GOLD, 0.6);
   marks.ring(x, y, (11 + beat * 12) * bulk, GOLD, 1 - beat * 0.6);
   for (let i = 0; i < 5; i++) {
     const t = calm ? i / 5 : (clock * 1.1 + i * 0.37) % 1;

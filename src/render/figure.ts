@@ -250,11 +250,11 @@ export const palettesOf = (kits: readonly [Kit, Kit]): Float32Array[][] => [
   [...FOLK.map(([coat, scarf, hat, trousers], who) => {
     const { look } = STAFF[who % STAFF.length]!;
     return packed({ ...SHARED, [M.Jersey]: coat, [M.Trim]: scarf, [M.Pants]: trousers, [M.Helmet]: hat, [M.Glove]: scarf, [M.Skin]: look.skin, [M.Face]: look.skin, [M.Hair]: look.hair });
-  }), packed({ ...SHARED, [M.Jersey]: '#d84868', [M.Trim]: '#f08898' }), packed({ ...SHARED, [M.Tape]: '#f8bc28' })],
+  }), packed({ ...SHARED, [M.Jersey]: '#d84868', [M.Trim]: '#f08898' })],
 ];
 
 /** Things that are nobody, after the people outside. */
-export const FOLK_EXTRAS = { octopus: FOLK.length, gold: FOLK.length + 1 };
+export const FOLK_EXTRAS = { octopus: FOLK.length };
 
 /** Size of a team card picture in dots, and where the feet are in it. */
 export const cardSize = (fine: number): number => fine * 64;

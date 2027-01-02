@@ -1,4 +1,5 @@
 import { PLACE_IDS, PLACES } from './data/places';
+import { closet } from './prizes';
 import { ALL_WEARS, kitOf, WEARS, wearsFor } from './data/teams';
 import type { TeamId, Wear } from './data/teams';
 import { keyAt, keyLabel, MUTE, PLAYER_KEYS } from './input/keyboard';
@@ -39,7 +40,9 @@ export function lineOf(o: Overlay, index: number): string {
     if (index < 2) return `${index ? 'Their jersey' : 'Your jersey'}: ${jersey(index, index && !free.includes(o.wears[1]) ? free[0]! : o.wears[index]!)}`;
     const side = index < 4 + ALL_WEARS.length ? 0 : 1;
     const wear = side ? WEARS[index - 4 - ALL_WEARS.length]! : ALL_WEARS[index - 4]!;
-    const locked = side ? !free.includes(wear) : wear === 'retro' && !o.retro.includes(o.picks[0]);
+    const locked = side ? !free.includes(wear) : !closet(o, o.picks[0]).includes(wear);
+    // What a secret one is called would give it away.
+    if (locked && wear === 'secret') return 'Your secret jersey, any cup final win might unlock it';
     return `${side ? 'Their' : 'Your'} ${jersey(side, wear)}${locked ? side ? ', too much like yours' : ', win the cup final to unlock' : ''}`;
   }
   if (o.screen === 'keys' && index <= MUTE) {
@@ -68,7 +71,7 @@ export function headingOf(o: Overlay, teams: readonly [TeamId, TeamId], score: r
     case 'play': return 'Playing.';
     case 'paused': return `Paused. ${scoreLine(teams, score)}.`;
     case 'keys': return 'Controls. Pick one to change its key.';
-    case 'prize': return o.prize?.kind === 'gold' ? 'Unlocked: the gold puck.' : `Unlocked: an old jersey${o.prize ? ` for the ${team(o.prize.team)}` : ''}.`;
+    case 'prize': return `Unlocked: ${o.prize?.kind === 'secret' ? 'the secret' : 'an old'} jersey${o.prize ? ` for the ${team(o.prize.team)}` : ''}.`;
     case 'over': return `Final score: ${scoreLine(teams, score)}.`;
   }
 }

@@ -21,7 +21,7 @@ the odd fight. See [PLAN.md](PLAN.md) for the thinking behind it.
 
 - **On fire:** score twice in a row with the same player and they are faster, with a harder shot, until
   the other team scores.
-- **Golden puck:** in the last 20 seconds the next goal counts double.
+- **Double up:** in the last 15 seconds the next goal counts double.
 - **A referee:** drops the puck, keeps up with the play from beside the boards, points at the net on a goal,
   waves off posts and hard, fair hits, and stands by when gloves come off. They never get in the way of anybody.
 - **Penalties:** in the arena and at the Outdoor Classic, hitting somebody who doesn't have the puck is interference,
@@ -40,7 +40,7 @@ the odd fight. See [PLAN.md](PLAN.md) for the thinking behind it.
 - **Breakable glass:** a big enough hit along the boards shatters the pane.
 - **Clean the ice:** drive the ice resurfacer between periods. The more snow you clear, the faster your
   team is in the next one. The pass button skips it and the shoot button honks.
-- **Prizes:** win the Cup Final with a team for its retro jersey, and win it on All-Star or Hall of Fame for a gold puck.
+- **Prizes:** win the Cup Final with a team for its retro jersey. Every cup won with it might also turn up its secret one.
 
 ## Controls
 
@@ -55,7 +55,7 @@ the odd fight. See [PLAN.md](PLAN.md) for the thinking behind it.
   then shows that controller's own buttons. Start pauses, the menus work from it, and it rumbles
   on hits and goals where the browser allows it.
 - Both sets of keys work at once, so use whichever feels better.
-- Pick a team, then its home, away or alternate jersey, or its retro one once you have won it. The computer's can be changed too,
+- Pick a team, then its home, away or alternate jersey, or its retro or secret one once you have won it. The computer's can be changed too,
   to anything that stands out from yours.
 - On phones the players, puck, goalies and nets are 30% bigger on the same rink, so they are easier
   to follow. Goalies are that much quicker too, so it is about as hard to score.

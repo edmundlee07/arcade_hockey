@@ -8,7 +8,7 @@ describe('what a screen reader says', () => {
     speech = await import('../src/speech');
   });
   const on = (screen: Overlay['screen'], items: string[], more: Partial<Overlay> = {}): Overlay =>
-    ({ screen, menu: { items, index: 0, main: -1, aimed: false }, picks: ['owls', 'beavers'], wears: ['home', 'alternate'], retro: [], soloSet: 0, touch: false, ...more }) as unknown as Overlay;
+    ({ screen, menu: { items, index: 0, main: -1, aimed: false }, picks: ['owls', 'beavers'], wears: ['home', 'alternate'], retro: [], secret: [], soloSet: 0, touch: false, ...more }) as unknown as Overlay;
 
   it('reads lines as words, not letters', () => {
     expect(speech.lineOf(on('title', ['QUICK MATCH']), 0)).toBe('Quick Match');
