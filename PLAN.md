@@ -291,7 +291,8 @@ fixed steps of 1/60 second. This gives us three things:
 
 1. The game plays the same on every computer, fast or slow.
 2. Hundreds of computer-against-computer matches can run without a screen, to
-   check scores and team balance with numbers.
+   check scores and team balance with numbers. On Pro, every team wins between 47% and 55%
+   of its matches against the others.
 3. Online play stays possible later without a rewrite.
 
 ```

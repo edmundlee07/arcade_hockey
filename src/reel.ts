@@ -71,12 +71,12 @@ function filmed(teams: readonly [TeamId, TeamId], from = seed()): Match {
  * goes another way, after a change to the game or in another browser, the search goes on.
  */
 export const STARTERS: Readonly<Record<TeamId, readonly (readonly [TeamId, number])[]>> = {
-  privateers: [['pigeons', 58], ['beavers', 139], ['motors', 676], ['hounds', 535]],
-  hounds: [['motors', 531], ['pigeons', 633], ['beavers', 414], ['owls', 467], ['privateers', 545]],
-  motors: [['owls', 612], ['hounds', 191], ['beavers', 719], ['pigeons', 178], ['privateers', 385]],
-  owls: [['motors', 522], ['privateers', 715], ['pigeons', 488], ['hounds', 211], ['beavers', 429]],
-  pigeons: [['motors', 682], ['owls', 618], ['beavers', 49], ['privateers', 115], ['hounds', 76]],
-  beavers: [['privateers', 365], ['motors', 912], ['owls', 398], ['pigeons', 114], ['hounds', 536]],
+  privateers: [['pigeons', 58], ['beavers', 12], ['motors', 1], ['hounds', 535]],
+  hounds: [['motors', 531], ['pigeons', 633], ['beavers', 414], ['owls', 467], ['privateers', 10]],
+  motors: [['owls', 612], ['hounds', 191], ['beavers', 719], ['pigeons', 178], ['privateers', 4]],
+  owls: [['motors', 522], ['privateers', 8], ['pigeons', 488], ['hounds', 211], ['beavers', 429]],
+  pigeons: [['motors', 682], ['owls', 618], ['beavers', 49], ['privateers', 2], ['hounds', 76]],
+  beavers: [['privateers', 9], ['motors', 912], ['owls', 398], ['pigeons', 114], ['hounds', 536]],
 };
 
 /** Finds to have in hand of each kind. */

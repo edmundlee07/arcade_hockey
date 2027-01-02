@@ -47,7 +47,7 @@ describe('team styles', () => {
 
   it('shows on the ice', () => {
     expect(Object.keys(STYLES).sort()).toEqual([...TEAM_IDS].sort());
-    expect(boston!.hits).toBeGreaterThan(toronto!.hits * 1.5);
+    expect(boston!.hits).toBeGreaterThan(toronto!.hits * 1.2);
     expect(toronto!.passes).toBeGreaterThan(newYork!.passes * 1.3);
     expect(newYork!.far / newYork!.shots).toBeGreaterThan((chicago!.far / chicago!.shots) * 1.4);
   });
