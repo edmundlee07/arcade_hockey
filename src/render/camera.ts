@@ -115,6 +115,17 @@ export class Camera {
   }
   private readonly middle: [number, number] = [0, 0];
 
+  /** What to follow across the ice for both of these to be seen, or as much as fits with the first of them still in the picture. */
+  across(keep: number, also: number, zoom: number): number {
+    const shape = this.width / this.height;
+    const tall = tallFor(shape);
+    const slide = CENTER_X + 30 - tall * shape * 0.86;
+    if (slide <= 0) return keep;
+    const half = tall * shape * 0.82 * (1 - zoom) - 24;
+    const mid = clamp((keep + also) / 2, keep - half, keep + half);
+    return clamp(CENTER_X + ((mid - CENTER_X) / slide) * CENTER_X, 0, CENTER_X * 2);
+  }
+
   /** Stops with a little of the crowd showing past either end. */
   within(y: number, zoom = 0): number {
     return clamp(y, Math.min(CENTER_Y, this.reach(1, 0, zoom) - 118), Math.max(CENTER_Y, RINK.height + 56 + this.reach(-1, 0, zoom)));

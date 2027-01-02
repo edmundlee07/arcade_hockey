@@ -46,10 +46,10 @@ the odd fight. See [PLAN.md](PLAN.md) for the thinking behind it.
 
 | | Skate | With the puck | Without the puck |
 |---|---|---|---|
-| Main keys | W A S D | Space shoot (hold for power), N pass | Space hit, N switch player or poke |
-| Spare keys | Arrow keys | L shoot (hold for power), K pass | L hit, K switch player or poke |
-| Controller | Stick or D-pad | B shoot (hold for power), A pass | B hit, A switch player or poke |
-| Phone | Left thumb | Red shoot (hold for power), blue pass | Red hit, blue swap player or poke |
+| Main keys | W A S D | Space shoot (hold for power), N pass (hold to aim) | Space hit, N switch player or poke |
+| Spare keys | Arrow keys | L shoot (hold for power), K pass (hold to aim) | L hit, K switch player or poke |
+| Controller | Stick or D-pad | B shoot (hold for power), A pass (hold to aim) | B hit, A switch player or poke |
+| Phone | Left thumb | Red shoot (hold for power), blue pass (hold to aim) | Red hit, blue swap player or poke |
 
 - Plug in or pair an Xbox, PlayStation or Switch style controller and press a button. The game
   then shows that controller's own buttons. Start pauses, the menus work from it, and it rumbles
@@ -60,6 +60,9 @@ the odd fight. See [PLAN.md](PLAN.md) for the thinking behind it.
 - On phones the players, puck, goalies and nets are 30% bigger on the same rink, so they are easier
   to follow. Goalies are that much quicker too, so it is about as hard to score.
 - Hold left or right while you shoot to pick a corner.
+- Tap pass and it goes to whoever is nearest the way you steer. Hold it and a dashed line shows where the
+  puck would go, off the boards and all. Steer the line, then let go. A ring marks the teammate who would get it.
+  Press shoot instead to turn it into a shot.
 - Press shoot while a pass is on its way for a one-timer, the best shot there is.
 - At a face-off, press pass as soon as the puck drops.
 - In a fight, press either button as fast as you can. The loser sits out for ten

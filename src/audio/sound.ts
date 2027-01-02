@@ -712,14 +712,7 @@ export class Sound {
         if (p === 1) this.react('ooh', 0.4);
         break;
       case 'glass':
-        this.sample('boards', 1.2, { wet: 0.5, rate: 0.8 });
-        this.hiss(0.09, 5200, 0.9, { wet: 0.4 });
-        this.hiss(0.5, 7200, 0.4, { at: 0.04, wet: 0.5 });
-        // Everything that hasn't landed yet.
-        for (let i = 0; i < 26; i++) {
-          const f = 2300 + Math.random() * 4600;
-          this.tone('sine', f, f * 0.97, 0.09 + Math.random() * 0.14, 0.13 * (1 - i / 34), { at: 0.05 + Math.random() ** 1.6 * 0.95, wet: 0.4 });
-        }
+        this.shatter();
         this.react('yeah', 0.7, 3);
         break;
       case 'swept':
@@ -796,6 +789,25 @@ export class Sound {
     this.side = 0;
     this.hiss(0.12, 1200, 0.16, { attack: 0.08 });
     this.tone('sine', 120, 50, 0.14, 0.4, { at: 0.1 });
+  }
+
+  /** A puck into a sheet of glass, which comes down `at` seconds later. */
+  private shatter(at = 0): void {
+    this.sample('boards', 1.2, { wet: 0.5, rate: 0.8 });
+    this.hiss(0.09, 5200, 0.9, { wet: 0.4 });
+    this.hiss(0.5, 7200, 0.4, { at: at + 0.04, wet: 0.5 });
+    // Everything that hasn't landed yet.
+    for (let i = 0; i < 26; i++) {
+      const f = 2300 + Math.random() * 4600;
+      this.tone('sine', f, f * 0.97, 0.09 + Math.random() * 0.14, 0.13 * (1 - i / 34), { at: at + 0.05 + Math.random() ** 1.6 * 0.95, wet: 0.4 });
+    }
+  }
+
+  /** The screen itself, at the very beginning. */
+  smash(at: number): void {
+    if (!this.ctx || this.muted) return;
+    this.side = 0;
+    this.shatter(at);
   }
 
   /** A stick breaking, fists on the glass, or a bottle knocked off a net. */

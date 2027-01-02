@@ -1,4 +1,5 @@
-import { BENCHES, bulk, DUEL, GOAL_PAUSE, GOALIE, GOLDEN, HAT_PAUSE, HOT, NET, PENALTY, PUCK, RINK, SHOT, SKATER, STEP, STICK } from '../data/tuning';
+import { BENCHES, bulk, DUEL, GOAL_PAUSE, GOALIE, GOLDEN, HAT_PAUSE, HOT, NET, PASS, PENALTY, PUCK, RINK, SHOT, SKATER, STEP, STICK } from '../data/tuning';
+import { aimed, PUCK_SUBSTEPS } from './aim';
 import {
   CENTER_X, CENTER_Y, clamp, collideBoards, collideNet, collideNetBox, crossesGoal, goalLineY,
   outward, touchesMesh,
@@ -11,8 +12,6 @@ import type { EventType, FoulKind, Goalie, Input, Side, Skater, World } from './
 
 const SIDES: readonly Side[] = [0, 1];
 const TRAIL_LENGTH = Math.round(GOALIE.reaction / STEP);
-/** The puck moves in smaller steps so a hard shot can't skip past a post. */
-const PUCK_SUBSTEPS = 6;
 
 /** On the ice and on their feet. */
 export const active = (s: Skater): boolean => s.out <= 0 && s.down <= 0;
@@ -28,7 +27,7 @@ const SOFT = 78;
 export function makeSkater(side: Side): Skater {
   return {
     side, x: CENTER_X, y: CENTER_Y, vx: 0, vy: 0, facing: side === 0 ? -Math.PI / 2 : Math.PI / 2,
-    burst: 0, burstWait: 0, charge: -1, poke: 0, lock: 0, swing: 0, safe: 0, ready: 0, down: 0, guard: 0, out: 0, speed: 1, eager: false, shot: 1, might: 1, lane: 0, hold: 0,
+    burst: 0, burstWait: 0, charge: -1, aim: -1, aimAt: 0, poke: 0, lock: 0, swing: 0, safe: 0, ready: 0, down: 0, guard: 0, out: 0, speed: 1, eager: false, shot: 1, might: 1, lane: 0, hold: 0,
     fumble: 0, wild: 0, saw: -1, late: 0, lost: 0, mad: 0, foe: -1, since: 9, won: 0, prevB1: false, prevB2: false,
   };
 }
@@ -44,7 +43,7 @@ export function createWorld(sides: readonly Side[], seed = 1): World {
     chain: [], last: [-1, -1], goal: { by: -1, assists: [], soft: false, empty: false, worth: 1, lit: false }, tally: sides.map(() => 0), helps: sides.map(() => 0),
     skaters: sides.map(makeSkater),
     goalies: [makeGoalie(0), makeGoalie(1)],
-    puck: { x: CENTER_X, y: CENTER_Y, vx: 0, vy: 0, z: 0, vz: 0, owner: -1, heldBy: -1, passTo: -1, shot: false, stopped: false, far: 0 },
+    puck: { x: CENTER_X, y: CENTER_Y, vx: 0, vy: 0, z: 0, vz: 0, owner: -1, heldBy: -1, passTo: -1, led: 0, meetX: 0, meetY: 0, shot: false, stopped: false, far: 0 },
     trail: [], seed: seed >>> 0, boards: { bounce: PUCK.boardBounce, rough: 0 }, events: [],
     goals: [0, 0], arcade: false, strict: [0, 0], hot: -1, streak: { by: -1, count: 0 }, golden: false,
     quirk: null, cracks: [], over: -1, dog: { ...NO_DOG }, ref: { ...NO_REFEREE }, squall: { wait: 0, left: 0, thick: 0, way: 1 },
@@ -64,7 +63,7 @@ export function resetPositions(w: World): void {
     s.y = CENTER_Y + (s.side === 0 ? 34 : -34);
   }
   for (const g of w.goalies) Object.assign(g, makeGoalie(g.side), { quick: g.quick });
-  Object.assign(w.puck, { x: CENTER_X, y: CENTER_Y, vx: 0, vy: 0, z: 14, vz: 0, owner: -1, heldBy: -1, passTo: -1, shot: false, stopped: false, far: 0 });
+  Object.assign(w.puck, { x: CENTER_X, y: CENTER_Y, vx: 0, vy: 0, z: 14, vz: 0, owner: -1, heldBy: -1, passTo: -1, led: 0, meetX: 0, meetY: 0, shot: false, stopped: false, far: 0 });
   w.chain = [];
   w.last = [-1, -1];
   w.trail = Array.from({ length: TRAIL_LENGTH }, () => ({ x: CENTER_X, y: CENTER_Y }));
@@ -153,6 +152,7 @@ function stepSkater(w: World, index: number, input: Input): void {
   s.safe = Math.max(0, s.safe - STEP);
   s.ready = Math.max(0, s.ready - STEP);
   s.won = Math.max(0, s.won - STEP);
+  if (!has || w.phase !== 'play') s.aim = -1;
   const receiving = puck.passTo === index && puck.owner < 0;
   if (!receiving && !has) s.ready = 0;
 
@@ -169,10 +169,19 @@ function stepSkater(w: World, index: number, input: Input): void {
     shoot(w, s, input, true);
   } else if (has) {
     // A check that lands a moment too late isn't a shot.
-    if (press2 && !(s.eager && s.won > 0)) s.charge = 0;
+    if (press2 && !(s.eager && s.won > 0)) {
+      s.charge = 0;
+      s.aim = -1;
+    }
     else if (s.charge >= 0 && input.b2) s.charge = Math.min(SHOT.chargeTime, s.charge + STEP);
     if (s.charge >= 0 && !input.b2) shoot(w, s, input, false);
-    else if (press1) pass(w, index, moving ? Math.atan2(dy, dx) : s.facing);
+    else if (press1 && !s.eager) pass(w, index, moving ? Math.atan2(dy, dx) : s.facing);
+    else if (press1) {
+      // A person's pass waits to see whether it is a tap or is being aimed.
+      s.charge = -1;
+      s.aim = 0;
+      s.aimAt = moving ? Math.atan2(dy, dx) : s.facing;
+    } else if (s.aim >= 0) takeAim(w, index, input.b1, moving ? Math.atan2(dy, dx) : null);
   } else {
     s.charge = -1;
     if (press1) {
@@ -200,7 +209,9 @@ function stepSkater(w: World, index: number, input: Input): void {
   if (puck.owner === index) push *= SKATER.withPuck;
   if (s.charge > SHOT.tapTime || s.ready > 0) push *= SKATER.charging;
   if (s.burst > 0) push *= SKATER.burstSpeed;
-  if (moving) {
+  const aiming = s.aim > PASS.tap && puck.owner === index;
+  if (aiming) s.facing += clamp(angleBetween(s.facing, s.aimAt), -SKATER.turnRate * 0.5 * STEP, SKATER.turnRate * 0.5 * STEP);
+  else if (moving) {
     if (s.vx * dx + s.vy * dy < 0) push *= SKATER.brakeBoost;
     s.vx += dx * push * STEP;
     s.vy += dy * push * STEP;
@@ -208,7 +219,7 @@ function stepSkater(w: World, index: number, input: Input): void {
     const turn = angleBetween(s.facing, want);
     s.facing += clamp(turn, -SKATER.turnRate * STEP, SKATER.turnRate * STEP);
   }
-  const keep = Math.exp(-(moving ? SKATER.drag : SKATER.glideDrag) * STEP);
+  const keep = Math.exp(-(aiming ? PASS.glide : moving ? SKATER.drag : SKATER.glideDrag) * STEP);
   s.vx *= keep;
   s.vy *= keep;
   s.x += s.vx * STEP;
@@ -233,10 +244,55 @@ function release(w: World, s: Skater, angle: number, speed: number): void {
   const p = w.puck;
   p.owner = -1;
   p.passTo = -1;
+  p.led = 0;
   p.vx = Math.cos(angle) * speed + s.vx * SHOT.carry;
   p.vy = Math.sin(angle) * speed + s.vy * SHOT.carry;
   s.lock = STICK.releaseLock;
   s.swing = 0.22;
+}
+
+/** The pass button is being held, or has just been let go. `want` is the direction held, if any. */
+function takeAim(w: World, index: number, held: boolean, want: number | null): void {
+  const s = w.skaters[index]!;
+  const tap = s.aim < PASS.tap;
+  if (want !== null) {
+    // Straight there at first, and after that it swings round, so that it can stop anywhere in between.
+    const turn = angleBetween(s.aimAt, want);
+    s.aimAt += tap ? turn : clamp(turn * PASS.ease, -PASS.turn, PASS.turn) * STEP;
+  }
+  if (held) {
+    s.aim += STEP;
+    return;
+  }
+  if (tap) return pass(w, index, s.aimAt);
+  const { spots, net, mate, meet } = aimed(w, index);
+  const { vx, vy } = s;
+  // Exactly along the line that was shown.
+  s.vx = s.vy = 0;
+  release(w, s, s.aimAt, PASS.speed);
+  [s.vx, s.vy] = [vx, vy];
+  s.aim = -1;
+  const p = w.puck;
+  if (mate >= 0) {
+    p.passTo = mate;
+    p.led = meet * STEP;
+    ({ x: p.meetX, y: p.meetY } = spots[meet]!);
+  } else if (net === other(s.side)) {
+    // Straight at the net is a shot, whatever anybody calls it.
+    p.shot = true;
+    p.stopped = false;
+    p.far = Math.hypot(p.x - CENTER_X, p.y - goalLineY(net));
+    unsettle(w, 0);
+  }
+  emit(w, 'pass', p.x, p.y, 0.6);
+}
+
+/** How badly each goalie reads the shot that has just been taken. */
+function unsettle(w: World, more: number): void {
+  for (const g of w.goalies) {
+    g.hesitate = random(w) * GOALIE.hesitation + more;
+    g.misread = (random(w) + random(w) - 1) * GOALIE.misread;
+  }
 }
 
 /** Passes to the teammate nearest the direction held, leading their run. */
@@ -254,7 +310,7 @@ function pass(w: World, index: number, direction: number): void {
       bestCost = cost;
     }
   });
-  s.charge = -1;
+  s.charge = s.aim = -1;
   if (best < 0) {
     release(w, s, s.facing, SHOT.passSpeed);
   } else {
@@ -422,10 +478,7 @@ function shoot(w: World, s: Skater, input: Input, oneTimer: boolean): void {
   p.shot = true;
   p.stopped = false;
   p.far = Math.hypot(p.x - CENTER_X, p.y - line);
-  for (const g of w.goalies) {
-    g.hesitate = random(w) * GOALIE.hesitation + (oneTimer ? GOALIE.oneTimerDelay : 0);
-    g.misread = (random(w) + random(w) - 1) * GOALIE.misread;
-  }
+  unsettle(w, oneTimer ? GOALIE.oneTimerDelay : 0);
   p.vz = 22 + power * 30;
   emit(w, 'shot', p.x, p.y, oneTimer ? 1 : 0.35 + power * 0.65);
 }
@@ -621,6 +674,7 @@ function carry(w: World, s: Skater): void {
 
 function slide(w: World): void {
   const p = w.puck;
+  p.led = Math.max(0, p.led - STEP);
   const keep = Math.exp(-(PUCK.drag + drag(w)) * STEP);
   p.vx *= keep;
   p.vy *= keep;

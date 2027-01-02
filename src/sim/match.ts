@@ -530,9 +530,9 @@ function chooseControl(m: Match, players: readonly [Input, Input]): void {
 
 /** Whether a pass is on its way to someone on this side. Not once it has gone past them. */
 export function passComing(w: World, side: Side): boolean {
-  const { owner, passTo, x, y, vx, vy } = w.puck;
+  const { owner, passTo, led, x, y, vx, vy } = w.puck;
   const to = w.skaters[passTo];
-  return owner < 0 && to?.side === side && (to.x - x) * vx + (to.y - y) * vy > 0;
+  return owner < 0 && to?.side === side && (led > 0 || (to.x - x) * vx + (to.y - y) * vy > 0);
 }
 
 function take(m: Match, side: Side, index: number, input: Input): void {

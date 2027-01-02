@@ -252,7 +252,9 @@ function receive(w: World, me: Skater, level: Skill, input: Input): void {
   const target = other(me.side);
   const line = goalLineY(target);
   const depth = (me.y - line) * outward(target);
-  head(input, me, p.x + p.vx * t, p.y + p.vy * t, 14);
+  // One that was aimed may be going the other way for now, to come back off the boards.
+  if (p.led > 0.15) head(input, me, p.meetX, p.meetY, 10);
+  else head(input, me, p.x + p.vx * t, p.y + p.vy * t, 14);
   if (me.ready > 0) {
     input.x = w.goalies[target].x > CENTER_X ? -1 : 1;
     return;

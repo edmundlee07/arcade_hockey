@@ -2,7 +2,7 @@ import { ROLES, STYLES } from '../data/styles';
 import { ALL_WEARS, coloursFor, dressed, kitOf, kitsFor, nameOf, numberOf, edgeOf, isDark, plate, shirtOf, slotOf, TEAM_IDS, WEARS, wearsFor } from '../data/teams';
 import type { Kit, TeamId, Wear } from '../data/teams';
 import { BLURBS, EMPTY, FOULS, GOALS, lossLine, NEWS, pick, RESULTS, SOFT, WAITING, WINS } from '../data/words';
-import { bulk, DUEL, FIGHT, FLOOD, GOAL_PAUSE, LEVEL_NAMES, LOADING, MATCH, NET, PENALTY, RINK, SHOT, SKATER, STEP, TWO_PLAYERS } from '../data/tuning';
+import { bulk, DUEL, FIGHT, FLOOD, GOAL_PAUSE, LEVEL_NAMES, LOADING, MATCH, NET, PASS, PENALTY, RINK, SHOT, SKATER, STEP, TWO_PLAYERS } from '../data/tuning';
 import { ACTIONS, keyAt, keyLabel as label, MUTE, PLAYER_KEYS } from '../input/keyboard';
 import type { Action } from '../input/keyboard';
 import type { Touch } from '../input/touch';
@@ -16,6 +16,8 @@ import type { Fight, Match } from '../sim/match';
 import type { Foul } from '../sim/penalties';
 import { isSudden } from '../sim/shootout';
 import type { Duel } from '../sim/shootout';
+import { aimed } from '../sim/aim';
+import type { Trace } from '../sim/aim';
 import { Call } from '../sim/referee';
 import { CENTER_X, CENTER_Y, clamp, goalLineY, outward } from '../sim/rink';
 import { PADS } from '../input/gamepad';
@@ -840,6 +842,8 @@ export class Renderer {
 
     const spots = film ? w.skaters : w.skaters.map((s, i) => mix(this.prevSkaters[i] ?? s, s, blend));
     const guards = film ? w.goalies : w.goalies.map((q, i) => mix(this.prevGoalies[i]!, q, blend));
+    const aiming = film || scene || w.phase !== 'play' || m?.duel || o.shot ? -1 : w.skaters.findIndex((s) => s.aim > PASS.tap);
+    this.passing = aiming >= 0 && w.puck.owner === aiming ? aimed(w, aiming) : null;
     if (scene) {
       this.ceremony.look(scene, this.calm.matches, this.beside);
       if (scene.mine && scene.kind !== 'lift' || scene.age > LIFTED && scene.mine) this.cheer = Math.max(this.cheer, 0.6);
@@ -863,7 +867,10 @@ export class Renderer {
     else if (m?.flood) drawFlood(this.stage, m.flood, blend, this.clock, this.calm.matches);
     // Nobody misses them behind the how-to-play, and they may still be getting dressed.
     else if (o.screen !== 'loading' || (this.stage.hurry() && this.stage.posed)) this.addPlayers(w, m, puck, spots, guards, film ? w.ref : mix(this.prevRef, w.ref, blend), dt, o);
-    this.fadeBoard([puck, spots[m ? Math.max(0, m.control[0]) : 0]!], !!m?.fight, dt);
+    const seen = [puck, spots[m ? Math.max(0, m.control[0]) : 0]!];
+    // The same goes for where a pass is being aimed.
+    if (this.passing) seen.push(...this.passing.banks.map((n) => this.passing!.spots[n]!), this.passing.spots.at(this.passing.meet)!);
+    this.fadeBoard(seen, !!m?.fight, dt);
     this.show.lay(this.stage.bits, film || over || m?.fight ? [] : w.skaters, !!film);
     this.effects.draw(this.stage.bits, this.stage.papers);
     // The teams and their jerseys fill the whole screen, so there is no rink to see behind them.
@@ -904,6 +911,12 @@ export class Renderer {
     if (this.goalFlash > 0.75 && !this.calm.matches) {
       g.fillStyle = gleam((this.goalFlash - 0.75) * 2);
       g.fillRect(view.x, view.y, view.w, view.h);
+    }
+    // What is in front of it is painted for the first time then too, under the card.
+    if (first) {
+      wordmark(this.nameWide);
+      this.drawStartBar(o);
+      this.startSound(o);
     }
     if (o.credit !== null) drawCredit(g, layout.width, layout.height, o.credit, this.calm.matches);
     if (early) return setTall(false);
@@ -1169,8 +1182,36 @@ export class Renderer {
       const [low, high] = cam.between(line, GOALIE_TALL, this.clearTop(false), puck.y + STICK, this.clearLow());
       aim += (Math.max(Math.min(aim, high), Math.min(aim, low)) - aim) * near;
     }
-    cam.track(puck.x + (me.x - puck.x) * share, aim, 4.5, dt, dx, dy, true);
+    const across = puck.x + (me.x - puck.x) * share;
+    const path = this.passing;
+    if (!path) {
+      this.leaning += (0 - this.leaning) * (1 - Math.exp(-4 * dt));
+      cam.zoom += this.leaning;
+      return cam.track(across, aim, 4.5, dt, dx, dy, true);
+    }
+    // Somebody is aiming a pass: lean over, and back a little, to see where it would end up.
+    const last = path.meet >= 0 ? path.meet : path.spots.length - 1;
+    let [far, close, side] = [puck.y, puck.y, puck.x];
+    for (let i = 0; i <= last; i += 2) {
+      const spot = path.spots[i]!;
+      far = Math.min(far, spot.y);
+      close = Math.max(close, spot.y);
+      if (Math.abs(spot.x - puck.x) > Math.abs(side - puck.x)) side = spot.x;
+    }
+    const [top, low] = [this.clearTop(false), this.clearLow()];
+    const room = cam.fitting(far - 12, STICK, top, close + 12, low);
+    const want = clamp(room, this.layout.upright ? -0.34 : -0.2, 0);
+    this.leaning += (want - this.leaning) * (1 - Math.exp(-5 * dt));
+    cam.zoom += this.leaning;
+    const [from, to] = cam.between(far - 12, STICK, top, close + 12, low, this.leaning);
+    // If there is no room for all of it, whoever is passing stays in.
+    const [a, b] = cam.between(puck.y - 12, STICK, top, puck.y + 12, low, this.leaning);
+    const best = from <= to ? clamp(aim, from, to) : (from + to) / 2;
+    cam.track(cam.across(puck.x, side, this.leaning), cam.within(clamp(best, a, Math.max(a, b)), this.leaning), 5, dt, dx, dy, true);
   }
+  /** Where the pass being aimed would go, and how far back the camera has leaned for it. */
+  private passing: Trace | null = null;
+  private leaning = 0;
 
   /** How far up the picture, from -1 to 1, a goalie in the far net can be without the score box in the way. */
   private clearTop(duel: boolean): number {
@@ -1417,6 +1458,7 @@ export class Renderer {
       if (control[s.side] === i && active(s) && !this.menus && !at) {
         marks.star(x, y, 19 * bulk, s.burstWait > 0 ? GREY : unit(s.side ? C.two : C.one));
         if (s.charge > SHOT.tapTime) this.markAim(s, puck, this.aim[s.side]!);
+        else if (this.passing && w.puck.owner === i) this.markPass(this.passing, spots);
       }
     });
     // Nothing else is in that picture, not even the puck.
@@ -1662,6 +1704,49 @@ export class Renderer {
     }
     this.stage.bits.dot(x, line, 9, 4, color, 1);
     this.stage.bits.dot(x, line + 0.5, 9, 2, WHITE, 1);
+  }
+
+  /** Where a pass that is being aimed would go: dashes off every board on the way, to whoever would get it. */
+  private markPass(path: Trace, spots: readonly Spot[]): void {
+    const { marks } = this.stage;
+    const last = path.meet >= 0 ? path.meet : path.spots.length - 1;
+    const [gap, long, thick] = [13 * bulk, 3.6 * bulk, 1.25 * bulk];
+    // The dashes run along it, towards where it is going.
+    let next = 11 * bulk + (this.calm.matches ? 0 : (this.clock * 46) % gap);
+    let gone = 0;
+    const dash = (x: number, y: number, turn: number, alpha: number, size = long) => {
+      marks.tile(x, y, size + 1.1, thick + 1.1, turn, NIGHT, alpha);
+      marks.tile(x, y, size, thick, turn, TRACER, alpha, 0.7);
+    };
+    for (let n = 1; n <= last; n++) {
+      const [a, b] = [path.spots[n - 1]!, path.spots[n]!];
+      const [dx, dy] = [b.x - a.x, b.y - a.y];
+      const far = Math.hypot(dx, dy);
+      for (; next <= gone + far; next += gap) {
+        const t = (next - gone) / far;
+        // With nobody at the end of it, it fades away.
+        dash(a.x + dx * t, a.y + dy * t, Math.atan2(dy, dx), path.mate < 0 && path.net < 0 ? clamp(2.4 - (n / last) * 2, 0.3, 1) : 1);
+      }
+      gone += far;
+      if (path.banks.includes(n)) {
+        marks.disc(b.x, b.y, 8 * bulk, NIGHT, 1, 0.8);
+        marks.disc(b.x, b.y, 5.4 * bulk, TRACER, 1, 0.9);
+      }
+    }
+    const beat = this.calm.matches ? 0 : Math.sin(this.clock * 9) * 1.4;
+    const end = path.spots[last]!;
+    const mate = spots[path.mate];
+    if (mate) {
+      marks.ring(mate.x, mate.y, (18.5 + beat) * bulk, NIGHT, 1);
+      marks.ring(mate.x, mate.y, (17 + beat) * bulk, TRACER, 1);
+    }
+    // The point of an arrow.
+    const from = path.spots[Math.max(0, last - 2)]!;
+    const turn = Math.atan2(end.y - from.y, end.x - from.x);
+    for (const way of [1, -1]) {
+      const a = turn + way * 2.5;
+      dash(end.x + Math.cos(a) * long * 1.3, end.y + Math.sin(a) * long * 1.3, a, 1, long * 1.5);
+    }
   }
 
   /** Where a point on the rink is on the screen, in game pixels. */
@@ -1983,7 +2068,7 @@ export class Renderer {
     const r = { x: layout.width - 12 - 118, y: 12, w: 118, h: 122 };
     board(g, r.x, r.y, r.w, r.h, 19, plate(this.kits[0]));
     drawText(g, 'YOUR BUTTONS', r.x + r.w / 2, r.y + 7, C.white, { align: 0.5, shadow: C.ink });
-    ([['b2', 'SHOOT', 'OR HIT'], ['b1', 'PASS', 'OR SWITCH']] as const).forEach(([which, first, second], i) => {
+    ([['b2', 'SHOOT', 'OR HIT'], ['b1', 'PASS', 'HOLD TO AIM']] as const).forEach(([which, first, second], i) => {
       const y = r.y + 28 + i * 28;
       this.padButton(pad, which, r.x + 19, y + 9, o.buttons[which]);
       drawText(g, first, r.x + 38, y, C.white, { shadow: C.ink });
@@ -2041,7 +2126,7 @@ export class Renderer {
       drawText(g, second, words, r.y + dy + 11, B.pale, { shadow: C.ink });
     };
     row(80, k.b2, 'SHOOT', 'OR HIT');
-    row(108, k.b1, 'PASS', 'OR SWITCH');
+    row(108, k.b1, 'PASS', 'HOLD TO AIM');
     drawText(g, 'P  PAUSE', cx, r.y + r.h - 24, B.gold, { align: 0.5, shadow: C.ink });
   }
 
@@ -2717,8 +2802,13 @@ export class Renderer {
     // Drops in from above, unless movement is unwelcome.
     const age = shot ? shot.age : this.menuClock;
     const fall = this.calm.matches ? 0 : Math.max(0, 1 - age * 2.8) ** 2;
-    const big = height > width * 1.4;
-    this.name(mid, inset.top + Math.round(height * (big ? 0.09 : 0.035) - fall * height * 0.6), Math.min(width * 0.88, big ? 460 : height * 0.86));
+    this.name(mid, inset.top + Math.round(height * (height > width * 1.4 ? 0.09 : 0.035) - fall * height * 0.6), this.nameWide);
+  }
+
+  /** How wide the name of the game is on the opening screen. */
+  private get nameWide(): number {
+    const { width, height } = this.layout;
+    return Math.min(width * 0.88, height > width * 1.4 ? 460 : height * 0.86);
   }
 
   private name(mid: number, y: number, wide: number): void {
@@ -3287,7 +3377,7 @@ export class Renderer {
       return;
     }
     row(y + 15, k.b2, C.red, ['SHOOT', 'HOLD FOR POWER'], ['HIT', strict ? 'PUCK CARRIER ONLY' : 'BURST OF SPEED']);
-    row(y + (this.tall ? 45 : 42), k.b1, C.one, ['PASS', 'STEER TO AIM'], ['SWITCH PLAYER', 'POKE IF CLOSE']);
+    row(y + (this.tall ? 45 : 42), k.b1, C.one, ['PASS', 'HOLD TO AIM IT'], ['SWITCH PLAYER', 'POKE IF CLOSE']);
   }
 
   /** The machine that cleans the ice, crossing a strip of it as time passes. */
@@ -4264,6 +4354,9 @@ const INSET = { w: 104, h: 80 };
 const WHITE = [1, 1, 1];
 const STEAM = [0.45, 0.47, 0.55];
 const GREY = [0.62, 0.7, 0.74];
+/** The line of an aimed pass, and its dark edge, to show on ice and on paint. */
+const TRACER = [1, 0.5, 0.06];
+const NIGHT = [0.05, 0.07, 0.24];
 const SNOW = [0.8, 0.9, 0.95];
 const RED = [1, 0.16, 0.2];
 const units = new Map<string, number[]>();

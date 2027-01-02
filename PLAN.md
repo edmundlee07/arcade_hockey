@@ -36,7 +36,7 @@ NHL '94 on the Genesis put nearly everything on two buttons, and we do the same.
 
 | | You have the puck | You don't have the puck |
 |---|---|---|
-| **Button 1** | Pass to the teammate you're facing | Switch to the skater nearest the puck, and poke at it if close. It never switches by itself, except to a teammate who has the puck. During a pass you keep steering the passer until it is caught |
+| **Button 1** | Tap to pass to the teammate you're facing. Hold to aim: a dashed line shows the way the puck will go, off the boards too, and it leaves when you let go | Switch to the skater nearest the puck, and poke at it if close. It never switches by itself, except to a teammate who has the puck. During a pass you keep steering the passer until it is caught |
 | **Button 2** | Tap for a quick shot, hold for a slap shot | Burst of speed that becomes a body check on contact |
 
 | | Move | Button 1 | Button 2 |
@@ -57,7 +57,11 @@ NHL '94 on the Genesis put nearly everything on two buttons, and we do the same.
 
 ### The opening screen
 
-The game opens on a highlight reel, like an arcade machine waiting for a coin: a
+First a card says who made it: the letters of ED'S STUDIO drop onto the ice, a wooden
+stick slides in under them, and then a puck comes straight at the glass and shatters it.
+The game is behind the pieces. Any key skips it.
+
+After that the game opens on a highlight reel, like an arcade machine waiting for a coin: a
 face-off under the title, then a goal, a big hit, the six teams, a save, a
 fight, the jerseys and a goal from the playing camera, round and round. There is
 no video in it. Matches between computer players are played out of sight, a few

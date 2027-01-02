@@ -112,6 +112,27 @@ export const SHOT = {
   slapSpread: 0.08,
 };
 
+/** A pass that is aimed by holding the button. A tap goes to whoever is nearest that way. */
+export const PASS = {
+  /** Holding for less than this counts as a tap. */
+  tap: 0.17,
+  speed: 440,
+  /** How fast the aim swings towards the direction held, in radians a second, and how gently it gets there. */
+  turn: 3.4,
+  ease: 9,
+  /** The passer glides meanwhile, as steering is for the puck. */
+  glide: 0.75,
+  /** How far ahead the line on the ice goes, in seconds. */
+  sight: 1.35,
+  /** A teammate this near the line can take the pass, and nearer than that in time is too soon. */
+  reach: 18,
+  soonest: 0.12,
+  /** How long it takes them to set off for it, how long they chase it for, and at what part of top speed. */
+  react: 0.22,
+  chase: 0.5,
+  run: 0.62,
+};
+
 export const GOALIE = {
   /** Half the width of the body and pads. */
   halfWidth: 7.5,

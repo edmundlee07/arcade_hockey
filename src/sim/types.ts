@@ -29,6 +29,9 @@ export interface Skater {
   burstWait: number;
   /** Seconds button 2 has been held for a shot, or -1 when not shooting. */
   charge: number;
+  /** Seconds the pass button has been held for, or -1, and which way the pass is aimed. */
+  aim: number;
+  aimAt: number;
   /** Seconds left on the poke, the release lock and the swing animation. */
   poke: number;
   lock: number;
@@ -110,6 +113,10 @@ export interface Puck {
   heldBy: number;
   /** The skater a pass is meant for, or -1. */
   passTo: number;
+  /** An aimed pass may go the long way round: where its receiver meets it, and for how many more seconds that is still to come. */
+  led: number;
+  meetX: number;
+  meetY: number;
   /** True from a shot until it is saved, caught or slows down. */
   shot: boolean;
   /** True once the latest shot has been stopped by a goalie, so it isn't counted twice. */

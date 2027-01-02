@@ -7,13 +7,13 @@ import { PLACE_IDS, PLACES } from './data/places';
 import type { Place } from './data/places';
 import { ALL_WEARS, TEAM_IDS, WEARS, wearsFor } from './data/teams';
 import type { TeamId, Wear } from './data/teams';
-import { enlarge, LEVEL_NAMES, LOADING, LOADING_AGAIN, ON_PHONES, STEP, TWO_PLAYERS } from './data/tuning';
+import { enlarge, LEVEL_NAMES, LOADING, LOADING_AGAIN, ON_PHONES, PASS, STEP, TWO_PLAYERS } from './data/tuning';
 import type { Level } from './data/tuning';
 import { ACTIONS, canUse, changeKey, FIXED, isPassing, keyAt, Keyboard, keyLabel, MUTE, PLAYER_KEYS, resetKeys } from './input/keyboard';
 import { Gamepads, PADS } from './input/gamepad';
 import type { PadPress } from './input/gamepad';
 import { Touch } from './input/touch';
-import { CLEAR, ROLL } from './render/credit';
+import { CLEAR, HIT, ROLL } from './render/credit';
 import { Renderer, SOUND_TAP, squareName } from './render/renderer';
 import type { Overlay, Sweep } from './render/renderer';
 import { HONOURS, LASTS, LIFTED, LINEUPS, LIT, OPENING, STARS, THEIRS } from './render/ceremony';
@@ -383,6 +383,7 @@ function hear(first: boolean): void {
 /** Leaves the opening screen. While the credit is up, goes on to the film first. */
 function enter(): void {
   if (overlay.credit !== null) {
+    if (overlay.credit < HIT && !calm.matches) sound.smash(0);
     overlay.credit = overlay.credit < ROLL ? ROLL : null;
     if (overlay.credit !== null) return;
   }
@@ -555,6 +556,8 @@ function start(next: Mode, stay = false, quick = false): void {
     : createMatch([!demo, next === 'two'], demo ? 'normal' : level, seed(), demo ? 'normal' : level, teams);
   if (match && next === 'shootout') startDuel(match);
   world = match ? match.world : createWorld([0], seed());
+  // In a match that depends on who has the puck.
+  if (!match) world.skaters[0]!.eager = true;
   venue = sound.venue = next === 'one' || next === 'two' || next === 'shootout' ? place : 'arena';
   settle(world, venue);
   // Nobody calls penalties on a pond.
@@ -1039,6 +1042,8 @@ function stoppage(before: World['phase']): void {
   }
 }
 
+/** Whether anybody here has ever aimed a pass. */
+let aimedOnce: 'no' | 'soon' | 'yes' = load('aimed') === 'yes' ? 'yes' : 'no';
 /** Shows what the two buttons do, until each has been used once. */
 function teach(): void {
   for (const side of [0, 1] as const) {
@@ -1058,7 +1063,17 @@ function teach(): void {
     if (world.phase === 'play') {
       if (has && input.b2) used.puck = true;
       if (!has && !passing && !alone && input.b1) used.chase = true;
-      if (has && !used.puck) tip = overlay.touch ? 'HOLD SHOOT FOR POWER' : !alone ? `${b2} SHOOT   ${b1} PASS` : `${b2} SHOOT - HOLD FOR POWER`;
+      // How to aim a pass is only explained until somebody has done it once.
+      const aiming = has ? world.skaters[me]!.aim : -1;
+      if (aimedOnce === 'soon' && aiming < 0) save('aimed', (aimedOnce = 'yes'));
+      if (aiming > PASS.tap) {
+        // And then nothing is in the way of the line.
+        if (aimedOnce !== 'yes') {
+          aimedOnce = 'soon';
+          tip = 'STEER THE LINE - LET GO TO PASS';
+        }
+      } else if (has && used.puck && aimedOnce === 'no') tip = `HOLD ${overlay.touch ? 'PASS' : b1} TO AIM A PASS`;
+      else if (has && !used.puck) tip = overlay.touch ? 'HOLD SHOOT FOR POWER' : !alone ? `${b2} SHOOT   ${b1} PASS` : `${b2} SHOOT - HOLD FOR POWER`;
       else if (!has && !passing && !alone && !used.chase && !overlay.touch) tip = `${b1} SWITCH PLAYER   ${b2} HIT`;
     }
     overlay.hints = overlay.hints.with(side, tip) as [string | null, string | null];
@@ -1100,7 +1115,12 @@ function frame(now: number): void {
   overlay.hear = sound.waiting ? 'ask' : sound.mode;
   if (overlay.screen === 'start' || overlay.screen === 'title' || overlay.screen === 'places' || overlay.screen === 'teams' || overlay.screen === 'jerseys' || overlay.screen === 'loading') sound.music(THEME, true);
   sound.update();
-  if (overlay.credit !== null && (overlay.credit += Math.min(dt, 0.05)) >= CLEAR) overlay.credit = null;
+  if (overlay.credit !== null) {
+    const was = overlay.credit;
+    overlay.credit += Math.min(dt, 0.05);
+    if (was < HIT && overlay.credit >= HIT && !calm.matches) sound.smash(ROLL - HIT);
+    if (overlay.credit >= CLEAR) overlay.credit = null;
+  }
   listen(running ? dt : 0);
   if (reel && renderer.covered(overlay)) {
     // Nobody can see the highlights, so they wait, and there is more time for the two in front.

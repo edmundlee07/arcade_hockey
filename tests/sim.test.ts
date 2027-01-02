@@ -205,7 +205,7 @@ describe('a match', () => {
     const carrier = m.control[0];
     expect(m.world.puck.owner).toBe(carrier);
     stepMatch(m, [input(1, 0, true), none]);
-    stepMatch(m, [input(1, 0, true), none]);
+    stepMatch(m, [input(1, 0), none]);
     expect(m.world.puck.owner).toBe(-1);
     const to = m.world.puck.passTo;
     expect(m.control[0]).toBe(carrier);
@@ -231,6 +231,7 @@ describe('a match', () => {
       Object.assign(w.puck, { x: CENTER_X - 50, y: y + 70, z: 0, owner: 0, passTo: -1 });
       stepMatch(m, [input(0, 0, false, shoot === 'held'), none]);
       stepMatch(m, [input(1, 0, true, shoot === 'held'), none]);
+      stepMatch(m, [input(1, 0, false, shoot === 'held'), none]);
       expect(w.puck.passTo).toBe(1);
       let bursts = 0;
       for (let i = 0; i < 40; i++) {

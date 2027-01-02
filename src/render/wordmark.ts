@@ -26,6 +26,8 @@ export class Art {
   readonly w: number;
   readonly h: number;
   private readonly dots: Uint8ClampedArray<ArrayBuffer>;
+  /** Where the top left of what was cut out is on the sheet. */
+  from: [number, number] = [0, 0];
   constructor(wide: number, tall: number, readonly k: number) {
     this.w = Math.ceil(wide * k);
     this.h = Math.ceil(tall * k);
@@ -167,6 +169,7 @@ export class Art {
     }
     const [canvas, g] = makeCanvas(right - left, foot - top);
     g.putImageData(new ImageData(dots, w, h), -left, -top);
+    this.from = [left, top];
     return canvas;
   }
 }
