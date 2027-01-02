@@ -13,8 +13,8 @@ import type { Band, P3, Spot } from './mold';
 export const PER = 11;
 export interface Body {
   data: Float32Array; corners: Uint16Array; heads: readonly Spot[];
-  /** Which corners belong to arms that move: the first, the one after the last, and which arm. */
-  loose: readonly (readonly [from: number, to: number, arm: number])[];
+  /** Which corners belong to arms that move: the first, the one after the last, which arm, and whether it is something in the hand. */
+  loose: readonly (readonly [from: number, to: number, arm: number, stiff: boolean])[];
 }
 
 /** Part of a picture, in dots. Lettering is turned the right way round again on left-handed players. */
@@ -98,7 +98,9 @@ export class Weave {
   seat = 0;
   /** Which moving arm is being made, or -1. */
   arm = -1;
-  private readonly loose: [number, number, number][] = [];
+  /** Whether it is something in that hand. */
+  stiff = false;
+  private readonly loose: [number, number, number, boolean][] = [];
 
   /** `coarse` below 1 makes fewer corners: a player in the game is only about a hundred dots tall. */
   constructor(public coarse = 1) {}
@@ -127,12 +129,12 @@ export class Weave {
     this.later(() => this.sheet(...sheet));
   }
   private later(make: () => void): void {
-    const { seat, arm } = this;
+    const { seat, arm, stiff } = this;
     this.sheets.push(() => {
       this.seat = seat;
       const first = this.out.length / PER;
       make();
-      if (arm >= 0) this.loose.push([first, this.out.length / PER, arm]);
+      if (arm >= 0) this.loose.push([first, this.out.length / PER, arm, stiff]);
     });
   }
   private sheet(across: number, down: number, at: (x: number, y: number) => P3, m: M, place: (x: number, y: number) => readonly [Area, number, number], closed: boolean, facing?: P3): void {

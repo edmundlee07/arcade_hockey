@@ -91,6 +91,8 @@ export const REFEREE: { who: number; number: string; colours: { shirt: string; s
   look: { skin: SKIN.fair, hair: HAIR.grey, eyes: EYES.blue, beard: 'moustache', face: { jaw: 0.5, chin: 0.4, brow: 0.7, nose: 0.5, bridge: 0.4, cheeks: 0.3 }, hairy: 0.6 },
 };
 export const REFEREE_ROW = 8;
+/** Where the faces of both goalies without their masks start, in the row of staff faces. */
+export const BARE_GOALIES = 5;
 /** Whoever is not on a team. */
 export const staffLook = (who: number): Look => (who === REFEREE.who ? REFEREE.look : STAFF[who % 4]!.look);
 
@@ -489,6 +491,8 @@ export function paintOutfits(kits: readonly [Kit, Kit]): HTMLCanvasElement {
     for (let mood = 0; mood < 4; mood++) at(who + (mood % 2) / 2, STAFF_ROW + (mood >> 1) / 2, SMALL, () => face(g, person.look, Mood.Calm));
     for (const behind of [false, true]) at(who + (behind ? 4 : 0), STAFF_ROW + 1, CELL, () => suit(g, person, kits[who % 2]!, behind));
   });
+  // Goalies with their masks off, for the handshake line.
+  for (const side of [0, 1] as const) for (let mood = 0; mood < 4; mood++) at(BARE_GOALIES + side + (mood % 2) / 2, STAFF_ROW + (mood >> 1) / 2, SMALL, () => face(g, lookOf(kits[side], 3), mood));
   // Few, wide stripes, as only the high camera uses these.
   for (let mood = 0; mood < 4; mood++) at(REFEREE.who + (mood % 2) / 2, STAFF_ROW + (mood >> 1) / 2, SMALL, () => simpleFace(g, REFEREE.look, mood));
   for (const behind of [0, 4]) at(behind, REFEREE_ROW, CELL, () => {

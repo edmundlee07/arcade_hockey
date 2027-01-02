@@ -34,12 +34,31 @@ describe('the Cup Final', () => {
   });
 
   describe('has a handshake line', () => {
-    const bones = [0, 1, 2, 3].map((who) => {
+    const greeters = [0, 1, 2, 3].map((who) => {
       const s = new Mold();
       if (who < 3) drawGreeter(s, who);
       else drawGoalie(s, Save.Tall, true);
-      for (let i = 4; i < s.balls.length; i += 5) expect(s.balls[i]! & 31).not.toBe(M.Wood);
-      return s.arms;
+      return s;
+    });
+    const bones = greeters.map((s) => s.arms);
+
+    it('with sticks and helmets in their left hands, and nothing on their heads', () => {
+      for (const [who, s] of greeters.entries()) {
+        const [left] = s.arms;
+        expect(s.carried?.wears).toBe(who < 3 ? 'helmet' : 'mask');
+        expect(s.carried!.at[1]).toBeLessThan(0);
+        const held: number[][] = [];
+        for (let i = 0; i < s.balls.length; i += 5) {
+          const [f, r, u, , m] = s.balls.slice(i, i + 5) as [number, number, number, number, number];
+          // Hats and helmets are in the hand, not up on the head.
+          if ((m & 31) === M.Helmet) expect(u).toBeLessThan(s.head.at[2] - 8);
+          if (m >> 5 === 126) held.push([f, r, u]);
+        }
+        expect(held.length).toBeGreaterThan(8);
+        // It goes through the hand, and not through the ice.
+        expect(Math.min(...held.map((p) => Math.hypot(p[0]! - left!.hand[0], p[1]! - left!.hand[1], p[2]! - left!.hand[2])))).toBeLessThan(1.5);
+        expect(Math.min(...held.map((p) => p[2]!))).toBeGreaterThan(0);
+      }
     });
     const line = (age: number) => ([0, 1] as const).map((team) => bones.map((b, who) => greeterAt(team, who, age, b)));
 

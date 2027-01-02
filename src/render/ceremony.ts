@@ -133,8 +133,8 @@ export class Ceremony {
       for (const side of [0, 1] as const) for (let who = 0; who < 4; who++) {
         const shape = figures.glory.greeters[who]!;
         const { x, y, angle, leanX, leanY, gaze, nod, bent } = greeterAt(side === winner ? 0 : 1, who, age, shape.arms);
-        // Everybody gives their right hand, whichever way they shoot. A goalie's mask only turns with the rest of them.
-        stage.add(shape, side, who, CENTER_X + x, CENTER_Y + y, 0, angle, { size: BODY, leanX, leanY, arms: armsOf(shape.arms, bent), ...(who < 3 && { gaze, nod }) });
+        // Everybody gives their right hand, whichever way they shoot.
+        stage.add(shape, side, who, CENTER_X + x, CENTER_Y + y, 0, angle, { size: BODY, leanX, leanY, arms: armsOf(shape.arms, bent), gaze, nod });
       }
     } else if (kind === 'mob') {
       // Everybody piles in, and everything they were holding goes up in the air.

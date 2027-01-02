@@ -22,15 +22,16 @@ import { BULBS, HANG, WORK_LAMPS, YARD_SMOKE } from './yard';
 import type { Camera } from './camera';
 import { refereeShirt, shirtFor, shirting, smaller } from './fabric';
 import { CLOTH_TOP, FACE_TOP, Figures, M, markOn, maskOf, MATERIALS, palettesOf, SEAT } from './figure';
-import { BEND, follows } from './limbs';
+import { BEND, follows, held } from './limbs';
 import type { Arms } from './limbs';
+import type { Carried } from './mold';
 import type { Frame, Shape } from './figure';
 import { gearFor, gearing } from './goalie';
 import { atOnce } from './slowly';
 import { HEAD, heading, headOf, headPaint, headPainting, HELMET, helmetMesh, helmetPaint, helmetPainting, PAINT } from './head';
 import type { Grid, Skin, Surface, Wears } from './head';
 import type { Spot } from './mold';
-import { ATLAS, ATLAS_TALL, CELL, CLOTH, FACE, lookOf, Mood, paintOutfits, paintRelief, REFEREE, REFEREE_ROW, rowOf, STAFF_ROW, staffLook } from './outfit';
+import { ATLAS, ATLAS_TALL, BARE_GOALIES, CELL, CLOTH, FACE, lookOf, Mood, paintOutfits, paintRelief, REFEREE, REFEREE_ROW, rowOf, STAFF_ROW, staffLook } from './outfit';
 import { MASK, MASK_CELLS, maskMesh, maskPaint, maskPainting } from './mask';
 import { GEAR, PER, SHIRT } from './weave';
 import type { Body } from './weave';
@@ -418,7 +419,7 @@ void main() {
       hang.xy = vec2(hang.x * uTwist.x + hang.y * uTwist.y, hang.y * uTwist.x - hang.x * uTwist.y);
       n = normalize(mix(n, hang, 0.75));
     }
-  } else if (vMat == ${M.Helmet} && uSeat == 0.0) {
+  } else if (vMat == ${M.Helmet} && uSeat == 0.0 && distance(vBall.xyz, uHead.xyz) < 6.0 * uHead.w) {
     // One smooth shell, not a bunch of balls.
     n = normalize(vBall.xyz + vec3(n.xy, n.z / uTall) * vBall.w - uHead.xyz - without(vec3(0.0, 0.8, -0.7), uHeadUp) * uHead.w);
   }
@@ -1218,7 +1219,11 @@ export class Stage {
     poses(this.figures.usual);
     for (const mood of [1, 2, 3]) faces(mood);
     // Nobody can shake hands before their arms are ready.
-    if (this.figures.glory) poses(this.figures.glory.greeters);
+    if (this.figures.glory) {
+      poses(this.figures.glory.greeters);
+      // Their helmets are off, goalies and all.
+      for (const kit of [0, 1] as const) for (const who of [0, 1, 2, 3]) this.waiting.push(this.meeting(kit, who, Mood.Calm, lookOf(kits[kit], who), 'hair'));
+    }
     this.picture(this.outfits, this.pictures.outfits);
     const look = lookFor(colours, season);
     this.colours = colours;
@@ -1241,12 +1246,12 @@ export class Stage {
   }
 
   /** Gets somebody's face ready, a little at a time. */
-  private *meeting(kit: 0 | 1 | 2, who: number, mood: number, look: Skin): Generator<void, void> {
-    yield* heading(look, mood, 'helmet');
+  private *meeting(kit: 0 | 1 | 2, who: number, mood: number, look: Skin, wears: Wears = 'helmet'): Generator<void, void> {
+    yield* heading(look, mood, wears);
     yield;
     yield* headPainting(look, mood);
     yield;
-    this.headFor(kit, who, mood, 'helmet');
+    this.headFor(kit, who, mood, wears);
   }
   private *posing(shape: Shape): Generator<void, void> {
     if (this.bodies.has(shape)) return;
@@ -1939,7 +1944,7 @@ export class Stage {
       wide[i * 12 + 10] = Math.round((data[k + 10]! / 2) * 65535);
       small[i * 24 + 22] = data[k + 9]!;
     }
-    for (const [from, to, arm] of loose) for (let i = from; i < to; i++) small[i * 24 + 23] = follows(arm, shape.arms[arm]!, [data[i * PER]!, data[i * PER + 1]!, data[i * PER + 2]!]);
+    for (const [from, to, arm, stiff] of loose) for (let i = from; i < to; i++) small[i * 24 + 23] = stiff ? held(arm) : follows(arm, shape.arms[arm]!, [data[i * PER]!, data[i * PER + 1]!, data[i * PER + 2]!]);
     const vao = gl.createVertexArray()!;
     gl.bindVertexArray(vao);
     const buffers = [gl.createBuffer()!, gl.createBuffer()!];
@@ -2051,6 +2056,7 @@ export class Stage {
     gl.bindTexture(gl.TEXTURE_2D, this.pictures.heads);
     for (let i = 0; i < this.used; i++) {
       const f = this.list[i]!;
+      if (f.seen && f.shape.carried && f.kit < 2) this.wearOn(f.kit, f.who, f.mood, f.shape.carried.wears);
       if (f.seen) this.bodies.get(f.shape)?.heads.forEach(({ wears }, seat, { length }) => this.wearOn(f.kit, length > 1 ? seat % 3 : f.who, f.mood, wears));
     }
     if (this.smudged) gl.generateMipmap(gl.TEXTURE_2D);
@@ -2092,8 +2098,31 @@ export class Stage {
         }
         draw(this.sculpture(helmetMesh(), HELMET), shell, true);
       });
+      if (f.shape.carried && f.arms && f.kit < 2) this.drawCarried(p, cam, f, f.shape.carried, f.arms);
     }
     gl.bindVertexArray(null);
+  }
+
+  /** A helmet or a mask that is in somebody's left hand. */
+  private drawCarried(p: Program, cam: Camera, f: Figure, { at, up, size, turn, wears }: Carried, { fore, joints }: Arms): void {
+    const { gl } = this;
+    // It goes wherever the forearm does.
+    const [x, y, z] = [0, 1, 2].map((k) => at[k]! - joints[3 + k]!) as [number, number, number];
+    const [ahead, right, high] = [0, 1, 2].map((k) => fore[k]! * x + fore[3 + k]! * y + fore[6 + k]! * z + joints[6 + k]!) as [number, number, number];
+    const [cos, sin, c, s] = [Math.cos(f.angle + turn), Math.sin(f.angle + turn), Math.cos(turn), Math.sin(turn)];
+    gl.uniform2f(p.at('uTurn'), cos, sin);
+    this.facing(cam, cos, sin);
+    gl.uniformMatrix3fv(p.at('uBack'), false, this.back);
+    gl.uniform4f(p.at('uHead'), ahead * c + right * s, right * c - ahead * s, high, size);
+    gl.uniform2f(p.at('uHeadUp'), up[0], up[1]);
+    const mask = wears === 'mask';
+    const { vao, count } = mask ? this.sculpture(maskMesh(), MASK) : this.sculpture(helmetMesh(), HELMET);
+    const cell = mask ? MASKS + f.kit * MASK_CELLS : SHELLS + f.kit * 4 + f.who;
+    gl.uniform1f(p.at('uCells'), mask ? MASK_CELLS : 1);
+    gl.uniform2f(p.at('uCell'), cell % HEADS_WIDE, Math.floor(cell / HEADS_WIDE));
+    gl.uniform1i(p.at('uShell'), 1);
+    gl.bindVertexArray(vao);
+    gl.drawElements(gl.TRIANGLES, count, gl.UNSIGNED_SHORT, 0);
   }
 
   /** Most people's arms are part of their pose, and never look at these. */
@@ -2164,8 +2193,10 @@ export class Stage {
         gl.uniform1f(p.at('uSeat'), this.figures.benches.includes(f.shape) ? SEAT : 0);
         const far = flat ? 1 : 0;
         const official = f.kit === 2 && f.who === REFEREE.who;
-        const [sweater, face] = official ? [REFEREE_ROW, STAFF_ROW] : f.kit === 2 || f.kit === 3 ? [STAFF_ROW + 1, STAFF_ROW] : [rowOf(f.kit) + far, rowOf(f.kit) + 2];
-        const col = f.kit === 3 ? f.who % 4 : f.who + (f.kit === 2 ? 0 : far * 4);
+        const unmasked = shape.carried?.wears === 'mask' && f.kit < 2;
+        const [sweater, row] = official ? [REFEREE_ROW, STAFF_ROW] : f.kit === 2 || f.kit === 3 ? [STAFF_ROW + 1, STAFF_ROW] : [rowOf(f.kit) + far, rowOf(f.kit) + 2];
+        const face = unmasked ? STAFF_ROW : row;
+        const col = unmasked ? BARE_GOALIES + f.kit : f.kit === 3 ? f.who % 4 : f.who + (f.kit === 2 ? 0 : far * 4);
         gl.uniform4f(p.at('uCells'), (official ? 0 : f.who) * CELL, sweater * CELL, (col + (f.mood % 2) / 2) * CELL, (face + (f.mood >> 1) / 2) * CELL);
       }
       const from = shape.first * 20;

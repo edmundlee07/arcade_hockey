@@ -27,6 +27,9 @@ export function follows(i: number, { shoulder, elbow, hand }: Bones, p: P3): num
   return i * 128 + Math.round(t * 63);
 }
 
+/** The same for anything in a hand, which goes wherever the forearm does. */
+export const held = (i: number): number => i * 128 + 126;
+
 /** Along the forearm, out of the thumb side, and out of the palm of a right hand. */
 function grip(out: P3): readonly [P3, P3, P3] {
   // Thumbs are up when the arm is out in front, and ahead when it hangs down.

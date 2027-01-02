@@ -1,4 +1,4 @@
-import { follows } from './limbs';
+import { follows, held } from './limbs';
 import type { Bones } from './limbs';
 import type { Weave } from './weave';
 
@@ -24,6 +24,14 @@ export const frame = (at: P3, up: P3 = [0, 0, 1], size = 1, turn = 0): Frame => 
 /** A head to go on top, and what is on it: see head.ts. */
 export interface Spot { at: Frame; wears: 'helmet' | 'hair' | 'hat' | 'mask' }
 
+/** A helmet or a mask in somebody's left hand: the middle of it, which way is up for it, its size, and how far it is turned from straight ahead. */
+export interface Carried { at: P3; up: readonly [f: number, up: number]; size: number; turn: number; wears: 'helmet' | 'mask' }
+/** From inside it to the figure that carries it. */
+export const fromCarried = ({ at, up: [uf, uu], size, turn }: Carried, [f, r, u]: P3): P3 => {
+  const [x, z, c, s] = [(f * uu + u * uf) * size, (u * uu - f * uf) * size, Math.cos(turn), Math.sin(turn)];
+  return [at[0] + x * c - r * size * s, at[1] + x * s + r * size * c, at[2] + z];
+};
+
 /**
  * Collects the balls of one pose: forward, right, up, radius and material. With
  * something to `weave` on, everything becomes part of one mesh instead.
@@ -42,12 +50,22 @@ export class Mold {
   readonly arms: Bones[] = [];
   /** Which of them is being made, or -1. */
   private moving = -1;
+  /** Whether it is something in the hand, which doesn't bend. */
+  private stiff = false;
+  carried: Carried | null = null;
 
   /** Everything that `make` adds belongs to an arm that moves. */
   arm(bones: Bones, make: () => void): void {
     this.arms.push(bones);
-    this.moving = this.arms.length - 1;
-    if (this.weave) this.weave.arm = this.moving;
+    this.move(this.arms.length - 1, false, make);
+  }
+  /** Everything that `make` adds is held in the hand of an arm that is there already. */
+  hold(arm: number, make: () => void): void {
+    this.move(arm, true, make);
+  }
+  private move(arm: number, stiff: boolean, make: () => void): void {
+    [this.moving, this.stiff] = [arm, stiff];
+    if (this.weave) [this.weave.arm, this.weave.stiff] = [arm, stiff];
     make();
     this.moving = -1;
     if (this.weave) this.weave.arm = -1;
@@ -56,7 +74,7 @@ export class Mold {
   ball(at: P3, size: number, m: M): void {
     if (this.weave) return this.weave.ball(at, size, m);
     // How it moves goes on top of its material.
-    this.balls.push(at[0], at[1], at[2], size, m + (this.moving < 0 ? 0 : follows(this.moving, this.arms[this.moving]!, at) * 32));
+    this.balls.push(at[0], at[1], at[2], size, m + (this.moving < 0 ? 0 : (this.stiff ? held(this.moving) : follows(this.moving, this.arms[this.moving]!, at)) * 32));
   }
 
   /** A row of balls from a to b. `bands` paints parts of it another material. */

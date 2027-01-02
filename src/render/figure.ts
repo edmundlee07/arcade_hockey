@@ -3,6 +3,7 @@ import type { Kit } from '../data/teams';
 import { BODY, drawBench, drawBottle, drawChampion, drawCup, drawDog, drawFighter, drawFolk, drawGoalie, drawGreeter, drawHalf, drawOctopus, drawPuck, drawSkater, drawStaff, drawTable, drawThrown, drawThrownGlove, Gait, Glory, M, MATERIALS, Mold, Pose, Save, SEAT } from './body';
 import type { Frame } from './body';
 import type { Bones } from './limbs';
+import type { Carried } from './mold';
 import { HEAD, headOf, headPaint, HELMET, helmetMesh, helmetPaint, PAINT } from './head';
 import type { Grid, Surface } from './head';
 import { drawReferee, DUTIES, Duty } from './official';
@@ -38,7 +39,7 @@ const STRIDES = 12;
 /** And in a crossover, or going backwards. */
 const TURNS = 8;
 /** Which part of the ball list a pose is, where its sweater and face go, and how to make its mesh for close-ups. */
-export interface Shape { first: number; count: number; chest: Frame; head: Frame; arms: readonly Bones[]; body: (() => Generator<void, Body>) | null }
+export interface Shape { first: number; count: number; chest: Frame; head: Frame; arms: readonly Bones[]; carried: Carried | null; body: (() => Generator<void, Body>) | null }
 
 /** Every pose in one list, five numbers per ball, ready for the graphics card. */
 export class Figures {
@@ -107,11 +108,12 @@ export class Figures {
   private press(s: Mold, all: number[], from: number) {
     return (draw: (s: Mold) => void, step: number, trim = false, close = false): Shape => {
       s.balls.length = s.arms.length = 0;
+      s.carried = null;
       s.step = step;
       draw(s);
       const first = all.length / 5;
       for (const v of s.balls) all.push(v);
-      const shape: Shape = { first: from + first, count: all.length / 5 - first, chest: s.chest, head: s.head, arms: [...s.arms], body: close ? () => weaving(draw, FINE) : null };
+      const shape: Shape = { first: from + first, count: all.length / 5 - first, chest: s.chest, head: s.head, arms: [...s.arms], carried: s.carried, body: close ? () => weaving(draw, FINE) : null };
       if (trim) this.untidy.push(shape);
       return shape;
     };

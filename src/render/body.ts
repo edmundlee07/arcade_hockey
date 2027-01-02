@@ -1,9 +1,10 @@
 import { bulk, STICK } from '../data/tuning';
-import { add, along, cross, frame, joint, M, mix, Mold, sub, unit } from './mold';
+import { add, along, cross, frame, fromCarried, joint, M, mix, Mold, sub, unit } from './mold';
 import type { P3 } from './mold';
 import { arm, BODY, boot, CARRY, drawStick, fist, GOALIE, leg, legs, masked, noggin, shin, SHAFT, shorts, SHIN, skeleton, SKATER, sleeve, stickAt, stickOnIce, stripes, sweater, THIGH, top } from './player';
 import { weaveCollar, weaveCuff, weaveNeck, weaveShoe, weaveShorts, weaveSleeve, weaveSock, weaveSweater } from './gear';
 import { weaveBigStick, weaveBlocker, weaveMitt, weavePad } from './goalie';
+import { weaveCage } from './mask';
 import type { Hoop } from './gear';
 import { bent, Gear, square, Weave } from './weave';
 import type { Ring } from './weave';
@@ -234,12 +235,12 @@ function palm(s: Mold, hand: P3, elbow: P3): void {
   s.limb(at(0.7, 1.5, 0.4 * curl), at(1.3, 1.25, 1.25 * curl), 0.36, 0.3, M.Skin);
 }
 
-/** Both arms of somebody in the handshake line, with their gloves off. They are made half bent, and move by themselves. */
-function greeting(s: Mold, k: Skeleton): void {
+/** Both arms of somebody in the handshake line, with their gloves off. They are made half bent, and move by themselves. `full` is where the left hand is, with everything they carry. */
+function greeting(s: Mold, k: Skeleton, full: P3): void {
   const { build: { upper, fore, shoulders }, chest } = k;
   for (const i of [0, 1] as const) {
     const side = i * 2 - 1;
-    const hand = i ? add(chest, 7.6, shoulders + 1.6, -9) : add(chest, 1.8, -shoulders - 2.4, -11);
+    const hand = i ? add(chest, 7.6, shoulders + 1.6, -9) : full;
     const elbow = joint(k.shoulders[i], hand, upper, fore, [-1, side * 0.75, -0.5]);
     s.arm({ shoulder: k.shoulders[i], elbow, hand }, () => {
       sleeve(s, k, i, elbow, mix(elbow, hand, 0.68));
@@ -250,19 +251,33 @@ function greeting(s: Mold, k: Skeleton): void {
   }
 }
 
-/** Ways to stand in the handshake line: one foot ahead, the other, or both together. */
-const WAITS: readonly Stance[] = [
-  { hip: [-0.9, 0, 22.5], lean: 0.1, twist: 0.06, feet: [{ at: [2.4, -3.9, 3], turn: -0.16 }, { at: [-1.8, 3.9, 3], turn: 0.24 }] },
-  { hip: [-1.3, 0.3, 22], lean: 0.15, twist: -0.05, feet: [{ at: [-1.6, -3.8, 3], turn: -0.26 }, { at: [2.2, 4.1, 3], turn: 0.1 }] },
-  { hip: [-0.6, -0.2, 23], lean: 0.05, feet: [{ at: [0.8, -4.5, 3], turn: -0.2 }, { at: [0.2, 4.3, 3], turn: 0.16 }] },
+/** A helmet hanging from the left hand, with the open side against the leg. */
+function carry(s: Mold, hand: P3, tip: number): void {
+  const at = (s.carried = { at: add(hand, -0.5, -2.5, -3.3), up: [Math.sin(tip), Math.cos(tip)], size: SKATER.head, turn: -1.45, wears: 'helmet' });
+  // Up close it is a mesh of its own, like one on a head.
+  if (!s.weave) for (const [f, size] of [[0.7, 3.1], [-1.2, 3]] as const) s.ball(fromCarried(at, [f, 0, 1]), size * at.size, M.Helmet);
+}
+
+/** Ways to stand in the handshake line: one foot ahead, the other, or both together. Then where the left hand is, which way the stick in it points, and how the helmet hangs. */
+const WAITS: readonly (Stance & { full: P3; stick: P3; tip: number })[] = [
+  { hip: [-0.9, 0, 22.5], lean: 0.1, twist: 0.06, feet: [{ at: [2.4, -3.9, 3], turn: -0.16 }, { at: [-1.8, 3.9, 3], turn: 0.24 }], full: [6.4, -6.9, 23.6], stick: [-0.36, -0.1, 0.93], tip: 1.2 },
+  { hip: [-1.3, 0.3, 22], lean: 0.15, twist: -0.05, feet: [{ at: [-1.6, -3.8, 3], turn: -0.26 }, { at: [2.2, 4.1, 3], turn: 0.1 }], full: [7.6, -6.2, 24.4], stick: [-0.5, -0.06, 0.86], tip: 1.5 },
+  { hip: [-0.6, -0.2, 23], lean: 0.05, feet: [{ at: [0.8, -4.5, 3], turn: -0.2 }, { at: [0.2, 4.3, 3], turn: 0.16 }], full: [5.2, -7.5, 22.8], stick: [-0.22, -0.14, 0.96], tip: 0.95 },
 ];
 /** A skater in the handshake line, `way` being which of those. */
 export function drawGreeter(s: Mold, way: number): void {
-  const k = skeleton(WAITS[way]!);
-  legs(s, k, WAITS[way]!.feet);
+  const { full, stick, tip, ...stance } = WAITS[way]!;
+  const k = skeleton(stance);
+  legs(s, k, stance.feet);
   sweater(s, k);
-  greeting(s, k);
-  top(s, k, true);
+  greeting(s, k, full);
+  s.hold(0, () => {
+    // Held near the middle, with the blade up and turned away.
+    const up = unit(stick);
+    drawStick(s, stickAt(along(full, [up, -SHAFT * 0.53]), up, [-1, -0.3, 0]));
+    carry(s, full, tip);
+  });
+  top(s, k, false, [0.04, 0, 1], BARE);
 }
 
 /** The cup, about as tall as a player's leg: a lidded silver bowl with two gold handles, on a dark wooden foot. */
@@ -421,7 +436,7 @@ function blocker(s: Mold, hand: P3, elbow: P3, shaft: P3): void {
 /** Long enough for the reach in every save. */
 const ARM = [7.8, 7.8] as const;
 
-/** `shaking` is for the handshake line, where they have left everything they hold on the ice. */
+/** `shaking` is for the handshake line, where the stick and the mask are in the left hand. */
 export function drawGoalie(s: Mold, pose: number, shaking = false): void {
   const [raised, slam, drink] = [pose === Save.Raise, pose === Save.Slam, pose === Save.Drink];
   const [tall, sad] = [pose === Save.Tall || raised || drink, pose === Save.Beaten];
@@ -464,7 +479,18 @@ export function drawGoalie(s: Mold, pose: number, shaking = false): void {
 
   for (let r = -2.8; r <= 2.8; r += 1.4) s.weave ? s.ball(add(hip, 0.8, r * 0.8, -1.8), 2.9, M.Pants) : s.ball(add(hip, 0, r, 0), 3.7, M.Pants);
   sweater(s, k);
-  if (shaking) greeting(s, k);
+  if (shaking) {
+    const full: P3 = [5.4, -9.6, 18.4];
+    greeting(s, k, full);
+    s.hold(0, () => {
+      const dir = unit([-0.3, -0.14, -0.95]);
+      goalieStick(s, along(full, [dir, -9]), full, along(full, [dir, 15.4]), dir);
+      // The mask is under the arm, looking out.
+      const at = (s.carried = { at: add(full, -3.6, -2.4, 3.4), up: [0.2, 0.98], size: GOALIE.head * 0.86, turn: -1.25, wears: 'mask' });
+      if (s.weave) weaveCage(s.weave, (p) => fromCarried(at, p), at.size);
+      else for (const f of [0.6, -1]) s.ball(fromCarried(at, [f, 0, 0]), 3.3 * at.size, M.Helmet);
+    });
+  }
   else {
     const [left, right] = k.shoulders;
     // Catching glove on one hand, blocker and stick on the other. The hand that
@@ -487,6 +513,7 @@ export function drawGoalie(s: Mold, pose: number, shaking = false): void {
     }
   }
 
+  if (shaking) return top(s, k, false, [0.04, 0, 1], BARE);
   const { head, nape, build: { head: size } } = k;
   const way: P3 = sad ? [0.5, 0, 0.87] : drink ? [-0.5, 0, 0.87] : [0, 0, 1];
   if (s.weave) {

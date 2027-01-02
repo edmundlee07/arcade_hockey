@@ -107,8 +107,8 @@ export const outside = ({ x, y, angle, leanX, leanY }: Place, [f, r, u]: P3): P3
   return [x + (f * c - r * s) * BODY + leanX * z, y + (f * s + r * c) * BODY + leanY * z, z];
 };
 
-/** Where the left and right hands hang. */
-const IDLE = [[[1.6, -6.9, 21.6], [1.8, 6.9, 21.8]], [[3.6, -6.3, 23], [2.6, 7.2, 22.2]], [[0.6, -7.3, 21.4], [1.2, 7.1, 21.5]], [[3, -8, 20], [3, 8.2, 20]]] as const;
+/** Where the right hand hangs. The left one stays where it was made, with a stick and a helmet in it. */
+const IDLE = [[1.8, 6.9, 21.8], [2.6, 7.2, 22.2], [1.2, 7.1, 21.5], [3, 8.2, 20]] as const;
 
 export interface Greeter extends Place {
   /** How far the head is turned and tipped, on top of the body. */
@@ -123,7 +123,8 @@ export function greeterAt(line: Line, who: number, age: number, bones: readonly 
   const n = line * 4 + who;
   const place = placeOf(line, who, age);
   const mine = MINE[line]![who]!;
-  const [left, right] = IDLE[who]!;
+  const right = IDLE[who]!;
+  const [full, heavy] = [bones[0]!.hand, who < 3 ? 1 : 0];
   const loose = Math.sin(age * (1.6 + luck(n + 200)) + n * 2.3);
   // Arms reach out early or late, but never before the last hand has been let go.
   const lead = 0.34 + luck(n + 220) * 0.2;
@@ -155,7 +156,7 @@ export function greeterAt(line: Line, who: number, age: number, bones: readonly 
   }
   return {
     ...place, gaze, nod,
-    bent: [bend(bones[0]!, [left[0] - loose * 0.7, left[1], left[2]], 0), bend(bones[1]!, hand, 1, Math.min(1, touch))],
+    bent: [bend(bones[0]!, [full[0] - loose * 0.35 * heavy, full[1], full[2] + loose * 0.3 * heavy], 0), bend(bones[1]!, hand, 1, Math.min(1, touch))],
     holding: mine.filter(({ on, off }) => age >= on && age <= off).map(({ pair }) => pair[1 - line]!),
   };
 }
