@@ -56,7 +56,7 @@ export const pick = <T>(from: readonly T[], turn: number): T => from[Math.floor(
 
 /** A nudge towards each line of the main menu. What it is for is clear from its name. Lines that explain themselves go without. */
 export const BLURBS: Record<string, string> = {
-  'CUP FINAL': 'PLAYOFF BEARD REQUIRED', 'QUICK MATCH': 'SKATES ON, BRAIN OFF', SHOOTOUT: 'NO PRESSURE, HOTSHOT', '2 PLAYERS': 'STILL FRIENDS AFTER?',
+  'CUP FINAL': 'PLAYOFF BEARD REQUIRED', 'QUICK MATCH': 'DROP THE PUCK ALREADY', SHOOTOUT: 'NO PRESSURE, HOTSHOT', '2 PLAYERS': 'STILL FRIENDS AFTER?',
   PRACTICE: 'NOBODY SAW THAT MISS', CONTROLS: 'BLAME THE BUTTONS', SOUND: 'HORNS, SKATES AND ORGAN',
 };
 
