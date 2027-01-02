@@ -798,6 +798,7 @@ function press(code: string): void {
   else if (pause && picking) leaveTeams();
   else if (pause && overlay.screen === 'places') go('title');
   else if (pause && changing) closeKeys();
+  else if (pause && overlay.screen === 'prize') showPrize();
 }
 
 /** Remembers which set of keys somebody playing alone is using. */

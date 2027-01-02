@@ -1828,9 +1828,13 @@ export class Renderer {
       if (lining) this.numbered = Math.max(this.numbered, y + 16);
       if (!mine) return;
       this.pointer(at, s.side, m);
-      if (s.charge > SHOT.tapTime) this.power(x, y + 19, s.charge / SHOT.chargeTime);
+      // Under their number, or over their head when they are at the foot of the picture.
+      const { view } = this;
+      const below = y + 36 <= view.y + view.h;
+      const under = below ? y + 20 : this.onScreen(at.x, at.y, 56 * BODY * bulk)[1] - 32;
+      if (s.charge > SHOT.tapTime) this.power(x, under - 1, s.charge / SHOT.chargeTime);
       const tip = o.hints[s.side];
-      if (tip && o.screen === 'play' && w.phase === 'play') this.hint(x, y + 20, tip);
+      if (tip && o.screen === 'play' && w.phase === 'play') this.hint(x, under, tip);
     });
   }
 
