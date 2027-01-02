@@ -221,7 +221,7 @@ are stretched over the bones of each pose and crease where it bends, and boots, 
 sculpted once. They are wrapped in one shared picture of the gear and one of each player's own
 sweater (`src/render/fabric.ts`). On the team and jersey cards they are drawn up to twice as big
 where the screen has room. Both screens have the same two cards side by side, and the
-jersey ones show the front and the back.
+jersey ones show the front and the back. A gold YOU and a dark CPU point down at their heads.
 
 Every team has a home, an away and an alternate jersey, and a championship one to win (`data/teams.ts`). The jersey screen shows all four for both teams, the last one with a lock until
 that team has won the cup. Away is white, and
@@ -254,9 +254,10 @@ reflections, rafters and detailed players only appear in close-ups, to keep play
 ### Screens
 
 Startup screen (any key or a tap) → title → pick teams and a difficulty (Rookie, Pro, All-Star or Hall of Fame) → pick jerseys
-→ eight seconds of loading screen showing everyone's controls, or three once you have seen them (Enter or a tap skips it)
+→ eight seconds of loading screen showing everyone's controls (Enter or a tap skips it)
 → match → the winners celebrating beside a table of numbers, with **Rematch** already selected. From the
-title to the first face-off should take under 15 seconds, or about 20 with the starting lineups.
+title to the first face-off should take about 20 seconds, or 25 with the starting lineups, and a
+few for anybody who skips.
 
 ### Difficulty
 

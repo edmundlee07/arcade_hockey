@@ -192,10 +192,8 @@ export function enlarge(times: number): void {
 /** Whether two people can play on one keyboard. It all still works, but is off the menu for now. */
 export const TWO_PLAYERS: boolean = false;
 
-/** The controls are shown for this long before each match. */
+/** The controls are shown for this many seconds before every match. */
 export const LOADING = 8;
-/** The same for anybody who has seen the controls before. They are still there to check. */
-export const LOADING_AGAIN = 3.2;
 
 /** Pause between a goal and the next drop of the puck. */
 export const GOAL_PAUSE = 2.1;

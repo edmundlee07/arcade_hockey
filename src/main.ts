@@ -7,7 +7,7 @@ import { PLACE_IDS, PLACES } from './data/places';
 import type { Place } from './data/places';
 import { ALL_WEARS, TEAM_IDS, wearsFor } from './data/teams';
 import type { TeamId, Wear } from './data/teams';
-import { enlarge, LEVEL_NAMES, LOADING, LOADING_AGAIN, ON_PHONES, PASS, STEP, TWO_PLAYERS } from './data/tuning';
+import { enlarge, LEVEL_NAMES, LOADING, ON_PHONES, PASS, STEP, TWO_PLAYERS } from './data/tuning';
 import type { Level } from './data/tuning';
 import { ACTIONS, canUse, changeKey, FIXED, isPassing, keyAt, Keyboard, keyLabel, MUTE, PLAYER_KEYS, resetKeys } from './input/keyboard';
 import { Gamepads, PADS } from './input/gamepad';
@@ -592,15 +592,11 @@ function start(next: Mode, stay = false, quick = false): void {
     renderer.remember(world);
   }
   behind = 0;
-  // The controls stay up long enough to read the first time, and are only a reminder after that.
-  wait = loading = load(lesson()) ? LOADING_AGAIN : LOADING;
+  wait = loading = LOADING;
   late = 0;
   overlay.loaded = 0;
   if (!stay) go(demo ? 'title' : showKeys ? 'loading' : 'play');
 }
-
-/** Shootouts have controls of their own. */
-const lesson = (): string => (mode === 'shootout' ? 'seen-shootout' : 'seen-controls');
 
 /** The organ at full size. Nobody brings one to a pond, where there is only a radio during play. */
 function organ(...tune: Parameters<Sound['music']>): void {
@@ -618,7 +614,6 @@ function getReady(dt: number): void {
   overlay.loaded = Math.min(1, 1 - (loading - WIPE) / (wait - WIPE));
   if (loading <= WIPE && before > WIPE) swipe(overlay.cup ? 'ice' : 'versus');
   if (loading > 0) return;
-  save(lesson(), 'yes');
   sound.hush();
   // Nobody turns the lights down on a pond, or for a shootout.
   if (!overlay.cup && (match!.duel || !PLACES[venue].full)) return faceOff();

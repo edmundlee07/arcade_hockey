@@ -67,8 +67,8 @@ the odd fight. See [PLAN.md](PLAN.md) for the thinking behind it.
 - At a face-off, press pass as soon as the puck drops.
 - In a fight, press either button as fast as you can. The loser sits out for ten
   seconds.
-- Before your first match an eight-second loading screen shows the controls, and a three-second one after that. Shootouts
-  have controls of their own, so they count separately. Enter or a tap skips it.
+- Before every match an eight-second loading screen shows the controls. Shootouts have controls of their own. Enter or a
+  tap skips it.
 - Menus, scores and how to play are also written out for screen readers (`src/speech.ts`), with a real button behind every
   line of every menu.
 - Tab gets to the game and past it without starting it, and a gold line shows when the keyboard is on it.

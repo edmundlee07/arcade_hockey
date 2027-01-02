@@ -3587,7 +3587,7 @@ export class Renderer {
     const cut = (y: number) => mid + (height / 2 - y) * slope;
     const come = this.calm.matches || o.screen !== 'teams' ? 0 : Math.round(clamp(1 - this.screenAge / SLIDE, 0, 1) ** 3 * mid);
     if (come) this.dim(0.72);
-    const size = this.modelSize(floor - top, mid, o.touch);
+    const size = this.modelSize(floor - top - (upright ? TAG + 10 : 0), mid, o.touch);
     // The left one has the seam, so it goes over the other.
     for (const side of [1, 0] as const) {
       const from = side ? Math.floor(cut(foot)) : 0;
@@ -3603,6 +3603,9 @@ export class Renderer {
       g.scale(size.dot, size.dot);
       this.figure(kits[side], 0, 0, this.turning(side, kits[side], size.fine, on[side] && !this.calm.matches && turned[side] > 0.8), size.fine);
       g.restore();
+      // Over their heads, whose side it is. The title is in the way on an upright screen, and beside it on a wide one.
+      const who = side === 0 ? (o.two ? 'PLAYER 1' : 'YOU') : o.two ? 'PLAYER 2' : 'CPU';
+      this.nameTag(who, x, Math.max(floor - 42 * size.fine * size.dot - TAG - 9, inset.top + (upright ? 40 : 6)), side === 0);
     }
 
     this.heading(title, mid, inset.top + 7, 14);
@@ -3626,8 +3629,7 @@ export class Renderer {
       g.drawImage(badge, out, name + 4);
       const at = side ? out - 8 : out + badge.width + 7;
       const room = side ? at - x - lean(plateTall) : x + wide - at - 4;
-      const who = side === 0 ? (o.two ? 'PLAYER 1' : 'YOU') : o.two ? 'PLAYER 2' : upright ? 'CPU' : 'COMPUTER';
-      drawText(g, side ? `${who}   ${kit.city}` : `${kit.city}   ${who}`, at, name + 7, lit ? B.soft : B.pale, { align: side });
+      drawText(g, kit.city, at, name + 7, lit ? B.soft : B.pale, { align: side });
       const tall = fitting(big[side], upright ? 17 : 21, room);
       letter(g, big[side], at, name + 18 + (21 - tall) / 2, tall, lit ? LOOK.dark : { top: B.white, low: B.silver }, side);
       // The arrows either side of whoever can be changed.
@@ -3666,6 +3668,20 @@ export class Renderer {
       if (setting >= 0) press(setting, between - wide / 2, wide, y);
       else if (width > 700 && told) drawText(g, tip, between, y + row / 2 - 3, B.pale, { align: 0.5 });
     }
+  }
+
+  /** Says who somebody is, pointing down at their head. Yours is the bright one. */
+  private nameTag(who: string, x: number, y: number, mine: boolean): void {
+    const { g } = this;
+    const tall = TAG - 10;
+    const wide = wideAt(who, tall) + 26;
+    const face = mine ? B.gold : B.navy;
+    for (const [grow, color] of [[2, B.ink], [0, mine ? B.amber : B.navy]] as const) {
+      g.fillStyle = color;
+      for (let i = 0; i < 6 + grow; i++) g.fillRect(x - 6 - grow + i, y + TAG - 1 + i, (6 + grow - i) * 2, 1);
+    }
+    slab(g, x - (wide + lean(TAG)) / 2, y, wide, TAG, face);
+    letter(g, who, x, y + 5, tall, mine ? LOOK.dark : LOOK.white, 0.5);
   }
 
   /** Where two buttons next to each other go: the way back on the left, and the way on, which is bigger, under a right thumb. */
@@ -3761,7 +3777,7 @@ export class Renderer {
   /** How finely the two of them are drawn on one of their screens. */
   private fineOn(screen: 'teams' | 'jerseys', o: Overlay): number {
     const { floor, top } = this.stand(this.layout.upright && screen === 'teams' && !o.two ? 2 : 1, this.needed(screen));
-    return this.modelSize(floor - top, Math.round(this.layout.width / 2), o.touch).fine;
+    return this.modelSize(floor - top - (this.layout.upright ? TAG + 10 : 0), Math.round(this.layout.width / 2), o.touch).fine;
   }
   /** The height of everything between them and the buttons, on an upright screen. */
   private needed(screen: 'teams' | 'jerseys'): number {
@@ -4335,6 +4351,8 @@ const SLIDE = 0.22;
 const PLATE = 44;
 /** How tall the jerseys to choose from are, under the one that is picked. */
 const TABS = 94;
+/** How tall the signs over the two teams' heads are. */
+const TAG = 26;
 const MENU_END: Partial<Record<Overlay['screen'], number>> = { jerseys: 4 };
 /** Settings that show everything they can be, as the menu spells them. */
 const CHOICES: Record<string, readonly string[]> = { DIFFICULTY: Object.values(LEVEL_NAMES) };
