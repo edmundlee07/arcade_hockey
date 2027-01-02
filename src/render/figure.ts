@@ -1,7 +1,8 @@
 import { plate } from '../data/teams';
 import type { Kit } from '../data/teams';
-import { BODY, drawBench, drawBottle, drawChampion, drawCup, drawDog, drawFighter, drawFolk, drawGoalie, drawGreeter, drawHalf, drawOctopus, drawPuck, drawSkater, drawStaff, drawTable, drawThrown, drawThrownGlove, Gait, Glory, GREETS, M, MATERIALS, Mold, Pose, Save, SEAT } from './body';
+import { BODY, drawBench, drawBottle, drawChampion, drawCup, drawDog, drawFighter, drawFolk, drawGoalie, drawGreeter, drawHalf, drawOctopus, drawPuck, drawSkater, drawStaff, drawTable, drawThrown, drawThrownGlove, Gait, Glory, M, MATERIALS, Mold, Pose, Save, SEAT } from './body';
 import type { Frame } from './body';
+import type { Bones } from './limbs';
 import { HEAD, headOf, headPaint, HELMET, helmetMesh, helmetPaint, PAINT } from './head';
 import type { Grid, Surface } from './head';
 import { drawReferee, DUTIES, Duty } from './official';
@@ -18,7 +19,7 @@ import { GEAR, PER, SHIRT, Weave } from './weave';
 import type { Body } from './weave';
 
 export { BODY, M, MATERIALS, Pose, rgb, SEAT };
-export { Brawl, CARRY, CLASP, Gait, Glory, GREETS, Save } from './body';
+export { Brawl, CARRY, Gait, Glory, Save } from './body';
 export type { Frame };
 
 /**
@@ -37,13 +38,13 @@ const STRIDES = 12;
 /** And in a crossover, or going backwards. */
 const TURNS = 8;
 /** Which part of the ball list a pose is, where its sweater and face go, and how to make its mesh for close-ups. */
-export interface Shape { first: number; count: number; chest: Frame; head: Frame; body: (() => Generator<void, Body>) | null }
+export interface Shape { first: number; count: number; chest: Frame; head: Frame; arms: readonly Bones[]; body: (() => Generator<void, Body>) | null }
 
 /** Every pose in one list, five numbers per ball, ready for the graphics card. */
 export class Figures {
   data: Float32Array;
   /** Only there once `honour` has been called. */
-  glory!: { cup: Shape; table: Shape; sticks: Shape[]; gloves: Shape[]; people: Shape[][]; greeters: readonly [skater: Shape[], goalie: Shape[]] };
+  glory!: { cup: Shape; table: Shape; sticks: Shape[]; gloves: Shape[]; people: Shape[][]; /** In the handshake line: three ways to stand, and the goalie. Their arms move by themselves. */ greeters: Shape[] };
   /** At rest, and the two beats of banging on the boards. */
   readonly benches: readonly Shape[];
   /** Whoever is in the penalty box. */
@@ -105,12 +106,12 @@ export class Figures {
   /** Makes shapes and puts their balls on the end of `all`, which starts `from` balls into the list. */
   private press(s: Mold, all: number[], from: number) {
     return (draw: (s: Mold) => void, step: number, trim = false, close = false): Shape => {
-      s.balls.length = 0;
+      s.balls.length = s.arms.length = 0;
       s.step = step;
       draw(s);
       const first = all.length / 5;
       for (const v of s.balls) all.push(v);
-      const shape: Shape = { first: from + first, count: all.length / 5 - first, chest: s.chest, head: s.head, body: close ? () => weaving(draw, FINE) : null };
+      const shape: Shape = { first: from + first, count: all.length / 5 - first, chest: s.chest, head: s.head, arms: [...s.arms], body: close ? () => weaving(draw, FINE) : null };
       if (trim) this.untidy.push(shape);
       return shape;
     };
@@ -130,7 +131,8 @@ export class Figures {
       // Nobody skates while they hold it in front.
       people: Object.values(Glory).map((way) => Array.from({ length: way === Glory.Hold ? 1 : 1 + TURNS }, (_, i) =>
         once((s) => drawChampion(s, way, i ? (i - 1) / TURNS : -1), 0.45, true, true))),
-      greeters: [GREETS.map((_, i) => once((s) => drawGreeter(s, i), 0.45, true, true)), GREETS.map((_, i) => once((s) => drawGoalie(s, Save.Tall, i), 0.45, true, true))],
+      // What is hidden by an arm may not be once it moves, so nothing is taken out.
+      greeters: [0, 1, 2, 3].map((who) => once((s) => (who < 3 ? drawGreeter(s, who) : drawGoalie(s, Save.Tall, true)), 0.45, false, true)),
     };
     const more = new Float32Array(this.data.length + all.length);
     more.set(this.data);

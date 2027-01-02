@@ -217,18 +217,13 @@ export function drawChampion(s: Mold, way: number, t: number): void {
   top(s, k, true, way === Glory.Lift || way === Glory.Joy ? [-0.12, 0, 1] : [0, 0, 1]);
 }
 
-/** How far out the arm is, and how high the hands have been pumped, in each step of shaking somebody's hand. */
-export const GREETS: readonly (readonly [reach: number, lift: number])[] = [[0, 0], [0.25, 0], [0.5, 0], [0.75, 0], [1, 0], [1, 1.5], [1, -1.5]];
-/** Where the two palms touch, for the one shaking hands. Both stand so that this is the same place. */
-export const CLASP: P3 = [10.4, 5.4, 26];
-
-/** An open right hand with the thumb on top, closing round somebody else's as `reach` gets to 1. `hand` is the middle of the palm. */
-function palm(s: Mold, hand: P3, elbow: P3, reach: number): void {
-  const out = unit(mix(unit(sub(hand, elbow)), [1, 0, 0], reach));
+/** An open right hand with the thumb on top, ready to close round somebody else's. `hand` is the middle of the palm. */
+function palm(s: Mold, hand: P3, elbow: P3): void {
+  const out = unit(sub(hand, elbow));
   const inward = unit(cross(out, [0, 0, 1]));
   const over = cross(inward, out);
-  const [facing, curl]: [P3, number] = [inward[1] < 0 ? inward : along([0, 0, 0], [inward, -1]), 0.25 + 0.75 * reach];
-  const at = (o: number, u: number, n: number): P3 => along(hand, [out, o], [over, u], [facing, n]);
+  const curl = 0.8;
+  const at = (o: number, u: number, n: number): P3 => along(hand, [out, o], [over, u], [inward, n]);
   for (const u of [-0.55, 0.5]) s.limb(at(-1.3, u * 0.8, 0), at(1, u, 0), 0.72, 0.72, M.Skin);
   for (const [i, u] of [0.9, 0.32, -0.26, -0.8].entries()) {
     const long = [1, 1.1, 1.04, 0.86][i]!;
@@ -239,32 +234,35 @@ function palm(s: Mold, hand: P3, elbow: P3, reach: number): void {
   s.limb(at(0.7, 1.5, 0.4 * curl), at(1.3, 1.25, 1.25 * curl), 0.36, 0.3, M.Skin);
 }
 
-/** Both arms of somebody in the handshake line, with their gloves off. The left one hangs by their side. */
-function greeting(s: Mold, k: Skeleton, step: number): void {
-  const [reach, lift] = GREETS[step]!;
-  const { upper, fore } = k.build;
+/** Both arms of somebody in the handshake line, with their gloves off. They are made half bent, and move by themselves. */
+function greeting(s: Mold, k: Skeleton): void {
+  const { build: { upper, fore, shoulders }, chest } = k;
   for (const i of [0, 1] as const) {
     const side = i * 2 - 1;
-    const rest = add(k.chest, 1.4, side * (k.build.shoulders + 2.4), -11.2);
-    // It comes up in front of the hip, not straight across.
-    const ahead: P3 = [CLASP[0] - 0.5, CLASP[1] + 0.75, CLASP[2] + lift];
-    const hand = i ? add(mix(rest, ahead, reach), Math.sin(reach * Math.PI) * 0.8, 0, -Math.sin(reach * Math.PI) * 1.2) : rest;
-    const elbow = joint(k.shoulders[i], hand, upper, fore, [-1, side * 0.7, -0.4]);
-    sleeve(s, k, i, elbow, mix(elbow, hand, 0.68));
-    s.limb(mix(elbow, hand, 0.6), mix(elbow, hand, 0.86), 1.1, 0.92, M.Skin);
-    if (i) palm(s, hand, elbow, reach);
-    else fist(s, hand, elbow, 1.55, M.Skin);
+    const hand = i ? add(chest, 7.6, shoulders + 1.6, -9) : add(chest, 1.8, -shoulders - 2.4, -11);
+    const elbow = joint(k.shoulders[i], hand, upper, fore, [-1, side * 0.75, -0.5]);
+    s.arm({ shoulder: k.shoulders[i], elbow, hand }, () => {
+      sleeve(s, k, i, elbow, mix(elbow, hand, 0.68));
+      s.limb(mix(elbow, hand, 0.6), mix(elbow, hand, 0.86), 1.1, 0.92, M.Skin);
+      if (i) palm(s, hand, elbow);
+      else fist(s, hand, elbow, 1.55, M.Skin);
+    });
   }
 }
 
-/** Somebody in the handshake line, `step` being one of `GREETS`. They lean in to shake, and shift their feet as they go. */
-export function drawGreeter(s: Mold, step: number): void {
-  const [reach] = GREETS[step]!;
-  const k = skeleton({ hip: [-0.9 + reach * 0.5, 0, 22.6], lean: 0.06 + reach * 0.1 });
-  legs(s, k, [{ at: [2 - reach * 2.6, -3.9, 3], turn: -0.18 }, { at: [-1.6 + reach * 3.2, 3.9, 3], turn: 0.18 }]);
+/** Ways to stand in the handshake line: one foot ahead, the other, or both together. */
+const WAITS: readonly Stance[] = [
+  { hip: [-0.9, 0, 22.5], lean: 0.1, twist: 0.06, feet: [{ at: [2.4, -3.9, 3], turn: -0.16 }, { at: [-1.8, 3.9, 3], turn: 0.24 }] },
+  { hip: [-1.3, 0.3, 22], lean: 0.15, twist: -0.05, feet: [{ at: [-1.6, -3.8, 3], turn: -0.26 }, { at: [2.2, 4.1, 3], turn: 0.1 }] },
+  { hip: [-0.6, -0.2, 23], lean: 0.05, feet: [{ at: [0.8, -4.5, 3], turn: -0.2 }, { at: [0.2, 4.3, 3], turn: 0.16 }] },
+];
+/** A skater in the handshake line, `way` being which of those. */
+export function drawGreeter(s: Mold, way: number): void {
+  const k = skeleton(WAITS[way]!);
+  legs(s, k, WAITS[way]!.feet);
   sweater(s, k);
-  greeting(s, k, step);
-  top(s, k, true, [0.05 + reach * 0.06, 0, 1]);
+  greeting(s, k);
+  top(s, k, true);
 }
 
 /** The cup, about as tall as a player's leg: a lidded silver bowl with two gold handles, on a dark wooden foot. */
@@ -423,8 +421,8 @@ function blocker(s: Mold, hand: P3, elbow: P3, shaft: P3): void {
 /** Long enough for the reach in every save. */
 const ARM = [7.8, 7.8] as const;
 
-/** `shaking` is a step of `GREETS`, for a goalie who has left everything they hold on the ice. */
-export function drawGoalie(s: Mold, pose: number, shaking = -1): void {
+/** `shaking` is for the handshake line, where they have left everything they hold on the ice. */
+export function drawGoalie(s: Mold, pose: number, shaking = false): void {
   const [raised, slam, drink] = [pose === Save.Raise, pose === Save.Slam, pose === Save.Drink];
   const [tall, sad] = [pose === Save.Tall || raised || drink, pose === Save.Beaten];
   const reach = pose === Save.Left ? -1 : pose === Save.Right ? 1 : 0;
@@ -466,7 +464,7 @@ export function drawGoalie(s: Mold, pose: number, shaking = -1): void {
 
   for (let r = -2.8; r <= 2.8; r += 1.4) s.weave ? s.ball(add(hip, 0.8, r * 0.8, -1.8), 2.9, M.Pants) : s.ball(add(hip, 0, r, 0), 3.7, M.Pants);
   sweater(s, k);
-  if (shaking >= 0) greeting(s, k, shaking);
+  if (shaking) greeting(s, k);
   else {
     const [left, right] = k.shoulders;
     // Catching glove on one hand, blocker and stick on the other. The hand that

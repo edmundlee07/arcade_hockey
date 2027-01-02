@@ -145,7 +145,7 @@ Everything here is only for show. None of it can change how a match goes.
   spotlights and confetti in team colours. A third goal by the same player brings hats raining down in waves.
 - **The rituals** (`src/render/ceremony.ts`). Starting lineups with the lights down, one spotlight a player.
   The three stars of the game (`src/sim/stars.ts`), picked on goals, assists, saves and hits, third star first. A
-  handshake line after the Cup Final, where all sixteen pairs stop and really shake hands, before anybody touches the cup. Quick matches have the first two, in the arena
+  handshake line after the Cup Final, where all sixteen pairs really shake hands, each at their own moment (`handshakes.ts`, with arms that move by themselves in `limbs.ts`), before anybody touches the cup. Quick matches have the first two, in the arena
   and at the Outdoor Classic only, and a rematch goes straight to the face-off. All can be skipped.
 - **Benches and penalty boxes** (`BENCHES` in `src/data/tuning.ts` says where). Benches on the left and boxes on the right, in
   the same spot everywhere, so the rules for players going on and off never change. In the arena and at the Outdoor Classic

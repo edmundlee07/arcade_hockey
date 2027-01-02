@@ -1,3 +1,5 @@
+import { follows } from './limbs';
+import type { Bones } from './limbs';
 import type { Weave } from './weave';
 
 /**
@@ -36,10 +38,25 @@ export class Mold {
   head: Frame = frame([0, 0, 34]);
   /** Heads seen up close are not made of balls. */
   readonly heads: Spot[] = [];
+  /** Arms that can move by themselves, left and then right (see limbs.ts). */
+  readonly arms: Bones[] = [];
+  /** Which of them is being made, or -1. */
+  private moving = -1;
+
+  /** Everything that `make` adds belongs to an arm that moves. */
+  arm(bones: Bones, make: () => void): void {
+    this.arms.push(bones);
+    this.moving = this.arms.length - 1;
+    if (this.weave) this.weave.arm = this.moving;
+    make();
+    this.moving = -1;
+    if (this.weave) this.weave.arm = -1;
+  }
 
   ball(at: P3, size: number, m: M): void {
     if (this.weave) return this.weave.ball(at, size, m);
-    this.balls.push(at[0], at[1], at[2], size, m);
+    // How it moves goes on top of its material.
+    this.balls.push(at[0], at[1], at[2], size, m + (this.moving < 0 ? 0 : follows(this.moving, this.arms[this.moving]!, at) * 32));
   }
 
   /** A row of balls from a to b. `bands` paints parts of it another material. */

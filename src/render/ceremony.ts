@@ -5,7 +5,9 @@ import type { Side } from '../sim/types';
 import type { Camera } from './camera';
 import { paperFor } from './effects';
 import type { Effects } from './effects';
-import { BODY, CLASP, Glory, Pose, Save } from './figure';
+import { BODY, Glory, Pose, Save } from './figure';
+import { greeterAt } from './handshakes';
+import { armsOf } from './limbs';
 import { handOf, Mood } from './outfit';
 import type { Show } from './show';
 import type { Stage } from './stage';
@@ -21,7 +23,7 @@ export const OPENING: readonly SceneKind[] = ['cup', ...LINEUPS];
 export const HONOURS: readonly SceneKind[] = ['mob', 'shake', 'lift', 'lap', 'banner'];
 /** The computer's team only gets a short one. */
 export const THEIRS: readonly SceneKind[] = ['shake', 'lift'];
-export const LASTS: Record<SceneKind, number> = { cup: 3.4, home: 2.9, away: 2.6, mob: 3.6, shake: 6.7, lift: 5.4, lap: 4.8, banner: 5.6, stars: 6 };
+export const LASTS: Record<SceneKind, number> = { cup: 3.4, home: 2.9, away: 2.6, mob: 3.6, shake: 7.9, lift: 5.4, lap: 4.8, banner: 5.6, stars: 6 };
 /** When each spotlight comes on, in seconds. */
 export const LIT: Partial<Record<SceneKind, readonly number[]>> = { home: [0.3, 0.62, 0.94, 1.26], away: [0.3, 0.62, 0.94, 1.26], stars: [0.45, 1.5, 2.55] };
 /** Where everybody in a starting line-up stands across the ice, the goalie last. */
@@ -52,41 +54,6 @@ const ease = (t: number): number => {
   return c * c * (3 - 2 * c);
 };
 const between = (a: number, b: number, t: number): number => a + (b - a) * ease(t);
-
-/**
- * The handshake line. The two teams stop seven times, and each time everybody
- * who has somebody in front of them shakes their hand, until everyone has met
- * everyone. In seconds: the first handshake, one to the next, and how long they
- * hold on. `gap` is between team mates, and `turn` how far they turn to each other.
- */
-const LINE = { first: 0.5, beat: 0.86, hold: 0.44, gap: 30, turn: 0.42 } as const;
-/** How far everybody is from where their hands meet: along the line, and to the side. */
-const [BEFORE, BESIDE] = [[CLASP[0], -CLASP[1]], [CLASP[1], CLASP[0]]].map(([c, n]) => (c! * Math.cos(LINE.turn) + n! * Math.sin(LINE.turn)) * BODY) as [number, number];
-/** When each of the handshakes begins. */
-export const SHAKES: readonly number[] = Array.from({ length: 7 }, (_, i) => LINE.first + i * LINE.beat);
-/** The steps of `GREETS` while they hold on: up and down, twice. */
-const PUMPS = [4, 5, 4, 6, 4, 5, 4, 6, 4] as const;
-
-/** Where somebody in the handshake line is, `who` being their place in it. `met` is who they are shaking hands with, or -1. */
-export function inLine(winner: boolean, who: number, age: number): { x: number; y: number; angle: number; step: number; met: number } {
-  const { first, beat, hold, gap, turn } = LINE;
-  const now = Math.floor((age - first) / beat);
-  /** Since the last handshake began. */
-  const t = age - first - now * beat;
-  const facing = (stop: number): boolean => stop >= 0 && stop - who >= 0 && stop - who < 4;
-  // They let go before they move, and have stopped before they take hold.
-  const going = ease((t - hold - 0.06) / (beat - hold - 0.1));
-  const reach = Math.max(facing(now) ? 1 - Math.max(0, t - hold) / 0.14 : 0, facing(now + 1) ? 1 - (beat - t) / 0.2 : 0, 0);
-  const holding = facing(now) && t < hold;
-  const way = winner ? 1 : -1;
-  return {
-    x: way * ((now + going) * gap * 0.5 - who * gap - BEFORE),
-    y: -way * BESIDE,
-    angle: (winner ? 0 : Math.PI) + turn * (holding ? 1 : ease(reach)),
-    step: holding ? PUMPS[Math.min(PUMPS.length - 1, Math.floor((t / hold) * PUMPS.length))]! : Math.min(3, Math.floor(reach * 4)),
-    met: holding ? now - who : -1,
-  };
-}
 
 /** Puts everybody in their places for each scene, and points the camera. */
 export class Ceremony {
@@ -164,10 +131,10 @@ export class Ceremony {
       if (age > LIT.stars![2]!) rain(CENTER_X, CENTER_Y, 26);
     } else if (kind === 'shake') {
       for (const side of [0, 1] as const) for (let who = 0; who < 4; who++) {
-        const { x, y, angle, step } = inLine(side === winner, who, age);
-        // Everybody gives their right hand, whichever way they shoot.
-        if (who < 3) stage.add(figures.glory.greeters[0][step]!, side, who, CENTER_X + x, CENTER_Y + y, 0, angle, { size: BODY });
-        else stage.add(figures.glory.greeters[1][step]!, side, 3, CENTER_X + x, CENTER_Y + y, 0, angle, { size: BODY });
+        const shape = figures.glory.greeters[who]!;
+        const { x, y, angle, leanX, leanY, gaze, nod, bent } = greeterAt(side === winner ? 0 : 1, who, age, shape.arms);
+        // Everybody gives their right hand, whichever way they shoot. A goalie's mask only turns with the rest of them.
+        stage.add(shape, side, who, CENTER_X + x, CENTER_Y + y, 0, angle, { size: BODY, leanX, leanY, arms: armsOf(shape.arms, bent), ...(who < 3 && { gaze, nod }) });
       }
     } else if (kind === 'mob') {
       // Everybody piles in, and everything they were holding goes up in the air.
@@ -252,7 +219,7 @@ export class Ceremony {
     if (kind === 'shake') {
       // From where nobody is in front of the hands, and closer for the two goalies at the end.
       const near = ease(age / LASTS.shake);
-      return cam.closeup({ x: CENTER_X, y: CENTER_Y, z: 26, tall: fit(41 - near * 5, 40 - near * 10), pitch: 0.2, yaw: 0.34 + near * 0.16 });
+      return cam.closeup({ x: CENTER_X - near * 11, y: CENTER_Y, z: 26, tall: fit(41 - near * 5, 40 - near * 10), pitch: 0.24, yaw: 0.5 + near * 0.08 });
     }
     if (kind === 'mob') return cam.closeup({ x: CENTER_X, y: CENTER_Y, z: 34, tall: fit(64 - age * 4, 44), pitch: 0.2, yaw: -0.4 + age * 0.16 });
     if (kind === 'lift') {

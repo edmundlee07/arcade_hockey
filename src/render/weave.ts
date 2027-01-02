@@ -11,7 +11,11 @@ import type { Band, P3, Spot } from './mold';
 
 /** Numbers to a corner: where it is, which way it faces, its place on the picture, its material, its seat, and where to turn lettering over. */
 export const PER = 11;
-export interface Body { data: Float32Array; corners: Uint16Array; heads: readonly Spot[] }
+export interface Body {
+  data: Float32Array; corners: Uint16Array; heads: readonly Spot[];
+  /** Which corners belong to arms that move: the first, the one after the last, and which arm. */
+  loose: readonly (readonly [from: number, to: number, arm: number])[];
+}
 
 /** Part of a picture, in dots. Lettering is turned the right way round again on left-handed players. */
 export interface Area { x: number; y: number; w: number; h: number; text?: true }
@@ -92,6 +96,9 @@ export class Weave {
   private readonly tris: number[] = [];
   /** Which player along a bench this is. */
   seat = 0;
+  /** Which moving arm is being made, or -1. */
+  arm = -1;
+  private readonly loose: [number, number, number][] = [];
 
   /** `coarse` below 1 makes fewer corners: a player in the game is only about a hundred dots tall. */
   constructor(public coarse = 1) {}
@@ -103,7 +110,7 @@ export class Weave {
 
   done(heads: readonly Spot[]): Body {
     while (this.next());
-    return { data: new Float32Array(this.out), corners: new Uint16Array(this.tris), heads };
+    return { data: new Float32Array(this.out), corners: new Uint16Array(this.tris), heads, loose: this.loose };
   }
 
   /** Sheets still to be made. Together they take a slow phone several frames. */
@@ -120,10 +127,12 @@ export class Weave {
     this.later(() => this.sheet(...sheet));
   }
   private later(make: () => void): void {
-    const { seat } = this;
+    const { seat, arm } = this;
     this.sheets.push(() => {
       this.seat = seat;
+      const first = this.out.length / PER;
       make();
+      if (arm >= 0) this.loose.push([first, this.out.length / PER, arm]);
     });
   }
   private sheet(across: number, down: number, at: (x: number, y: number) => P3, m: M, place: (x: number, y: number) => readonly [Area, number, number], closed: boolean, facing?: P3): void {

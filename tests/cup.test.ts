@@ -1,7 +1,9 @@
 import { describe, expect, it } from 'vitest';
 import { seasonOf } from '../src/data/cup';
-import { BODY, CLASP, drawChampion, drawCup, drawGoalie, drawGreeter, Glory, GREETS, M, Mold, Save } from '../src/render/body';
-import { HONOURS, inLine, LASTS, LIFTED, OPENING, SHAKES, THEIRS } from '../src/render/ceremony';
+import { drawChampion, drawCup, drawGoalie, drawGreeter, Glory, M, Mold, Save } from '../src/render/body';
+import { HONOURS, LASTS, LIFTED, OPENING, THEIRS } from '../src/render/ceremony';
+import { greeterAt, HANDSHAKES, palmAt } from '../src/render/handshakes';
+import type { Greeter } from '../src/render/handshakes';
 
 describe('the Cup Final', () => {
   it('names the season from the date', () => {
@@ -14,9 +16,9 @@ describe('the Cup Final', () => {
   it('is short enough to sit through', () => {
     const total = (list: readonly (keyof typeof LASTS)[]) => list.reduce((sum, kind) => sum + LASTS[kind], 0);
     expect(total(OPENING)).toBeLessThan(9);
-    expect(total(HONOURS)).toBeLessThan(27);
+    expect(total(HONOURS)).toBeLessThan(28);
     // A handshake, and then somebody else's cup.
-    expect(total(THEIRS)).toBeLessThan(13);
+    expect(total(THEIRS)).toBeLessThan(14);
     expect(LASTS.lift).toBeGreaterThan(LIFTED + 2);
   });
 
@@ -31,41 +33,59 @@ describe('the Cup Final', () => {
     }
   });
 
-  it('has everybody shake the hand of everybody on the other team', () => {
-    const met = new Set<string>();
-    for (let age = 0; age < LASTS.shake; age += 1 / 60) {
-      const [ours, theirs] = [true, false].map((winner) => [0, 1, 2, 3].map((who) => inLine(winner, who, age)));
-      for (const [i, a] of ours!.entries()) {
-        for (const b of theirs!) expect(Math.hypot(a.x - b.x, a.y - b.y), `at ${age}`).toBeGreaterThan(17);
-        if (a.met < 0) continue;
-        const b = theirs![a.met]!;
-        expect(b.met).toBe(i);
-        // The same step, so that both hands go up and down together, and the two palms in one place.
-        expect(b.step).toBe(a.step);
-        expect(GREETS[a.step]![0]).toBe(1);
-        const [p, q] = [a, b].map(({ x, y, angle }) => [x + (CLASP[0] * Math.cos(angle) - CLASP[1] * Math.sin(angle)) * BODY, y + (CLASP[0] * Math.sin(angle) + CLASP[1] * Math.cos(angle)) * BODY]);
-        expect(p![0]).toBeCloseTo(q![0]!, 3);
-        expect(p![1]).toBeCloseTo(q![1]!, 3);
-        met.add(`${i} ${a.met}`);
-      }
-    }
-    expect(met.size).toBe(16);
-    expect(LASTS.shake).toBeGreaterThan(SHAKES.at(-1)! + 0.75);
-  });
-
-  it('shakes with a bare right hand that gets all the way there', () => {
-    for (const draw of [drawGreeter, (s: Mold, i: number) => drawGoalie(s, Save.Tall, i)]) for (const [step, [reach, lift]] of GREETS.entries()) {
-      if (reach < 1) continue;
+  describe('has a handshake line', () => {
+    const bones = [0, 1, 2, 3].map((who) => {
       const s = new Mold();
-      draw(s, step);
-      let near = 99;
-      for (let i = 0; i < s.balls.length; i += 5) {
-        const [x, y, z, r, m] = s.balls.slice(i, i + 5) as [number, number, number, number, number];
-        if (m === M.Skin) near = Math.min(near, Math.hypot(x - CLASP[0], y - CLASP[1], z - CLASP[2] - lift) - r);
-        expect(m).not.toBe(M.Wood);
+      if (who < 3) drawGreeter(s, who);
+      else drawGoalie(s, Save.Tall, true);
+      for (let i = 4; i < s.balls.length; i += 5) expect(s.balls[i]! & 31).not.toBe(M.Wood);
+      return s.arms;
+    });
+    const line = (age: number) => ([0, 1] as const).map((team) => bones.map((b, who) => greeterAt(team, who, age, b)));
+
+    it('where everybody takes the hand of everybody on the other team', () => {
+      const met = new Set<string>();
+      for (let age = 0; age < LASTS.shake; age += 1 / 60) {
+        const [ours, theirs] = line(age) as [Greeter[], Greeter[]];
+        for (const [i, a] of ours.entries()) {
+          for (const b of theirs) expect(Math.hypot(a.x - b.x, a.y - b.y), `at ${age}`).toBeGreaterThan(17.5);
+          expect(a.holding.length).toBeLessThan(2);
+          for (const j of a.holding) {
+            expect(theirs[j]!.holding).toEqual([i]);
+            const [p, q] = [palmAt(a), palmAt(theirs[j]!)];
+            expect(Math.hypot(p[0] - q[0], p[1] - q[1], p[2] - q[2]), `${i} and ${j} at ${age}`).toBeLessThan(0.8);
+            met.add(`${i} ${j}`);
+          }
+        }
       }
-      expect(near).toBeLessThan(0.3);
-    }
+      expect(met.size).toBe(16);
+      expect(LASTS.shake).toBeGreaterThan(HANDSHAKES.at(-1)!.off + 0.4);
+    });
+
+    it('with nobody in step', () => {
+      for (let i = 1; i < HANDSHAKES.length; i++) expect(HANDSHAKES[i]!.on - HANDSHAKES[i - 1]!.on).toBeGreaterThan(0.06);
+      for (const { on, off } of HANDSHAKES) expect(off - on).toBeGreaterThan(0.4);
+      expect(new Set(HANDSHAKES.map(({ on, off }) => (off - on).toFixed(2))).size).toBeGreaterThan(8);
+      expect(new Set(HANDSHAKES.map(({ pumps }) => pumps)).size).toBeGreaterThan(2);
+    });
+
+    it('that never jumps', () => {
+      let before = line(0);
+      for (let age = 1 / 60; age < LASTS.shake; age += 1 / 60) {
+        const now = line(age);
+        for (const team of [0, 1]) for (let who = 0; who < 4; who++) {
+          const [a, b] = [before[team]![who]!, now[team]![who]!];
+          expect(Math.abs(b.angle - a.angle)).toBeLessThan(0.06);
+          expect(Math.abs(b.gaze - a.gaze)).toBeLessThan(0.12);
+          expect(Math.hypot(b.x - a.x, b.y - a.y)).toBeLessThan(0.35);
+          for (const arm of [0, 1] as const) {
+            const [p, q] = [a.bent[arm].hand, b.bent[arm].hand];
+            expect(Math.hypot(p[0] - q[0], p[1] - q[1], p[2] - q[2]), `${team} ${who} at ${age}`).toBeLessThan(1.5);
+          }
+        }
+        before = now;
+      }
+    });
   });
 
   it('stands on the table without sinking in', () => {

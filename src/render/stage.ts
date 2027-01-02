@@ -22,6 +22,8 @@ import { BULBS, HANG, WORK_LAMPS, YARD_SMOKE } from './yard';
 import type { Camera } from './camera';
 import { refereeShirt, shirtFor, shirting, smaller } from './fabric';
 import { CLOTH_TOP, FACE_TOP, Figures, M, markOn, maskOf, MATERIALS, palettesOf, SEAT } from './figure';
+import { BEND, follows } from './limbs';
+import type { Arms } from './limbs';
 import type { Frame, Shape } from './figure';
 import { gearFor, gearing } from './goalie';
 import { atOnce } from './slowly';
@@ -292,7 +294,7 @@ flat out vec4 vBall;
 flat out int vMat;
 /** Dots of the picture to each unit of the figure. */
 flat out float vFine;
-${PLACE}
+${PLACE}${BEND}
 /** Moves whole players to the nearest dot, so their pixels don't flicker as they skate. */
 vec4 snap(vec4 p) {
   vec4 spot = show(see(uSpot));
@@ -302,13 +304,15 @@ vec4 snap(vec4 p) {
 }
 void main() {
   // Left-handed players are built the other way round. Their clothes are painted on afterwards.
-  vec4 ball = aBall * vec4(1.0, uHand, 1.0, 1.0);
+  int all = int(aMat);
+  vec3 none = vec3(0.0, 0.0, 1.0);
+  vec4 ball = vec4(bend(aBall.xyz, all >> 5, none), aBall.w) * vec4(1.0, uHand, 1.0, 1.0);
   vec3 b = ball.xyz * uSize;
   float r = ball.w * uSize;
   vec3 p = uSpot + vec3(b.x * uTurn.x - b.y * uTurn.y, b.x * uTurn.y + b.y * uTurn.x, b.z * uTall);
   p.xy += uLean * b.z;
   vAt = aCorner;
-  vMat = int(aMat);
+  vMat = all & 31;
   vColor = uColors[vMat];
   vBall = ball;
   if (uPass == ${Pass.Shadow}) {
@@ -516,7 +520,7 @@ void main() {
 }`;
 
 /** Most body meshes kept at once, at under half a megabyte each. */
-const BODIES = 184;
+const BODIES = 174;
 
 /** Bodies, clothes and equipment up close are meshes too, wrapped in the pictures of fabric.ts. */
 const BODY_VS = `#version 300 es
@@ -526,6 +530,7 @@ layout(location=2) in vec2 aUv;
 layout(location=3) in float aMat;
 layout(location=4) in float aSeat;
 layout(location=5) in float aMid;
+layout(location=6) in float aFollows;
 uniform vec3 uSpot;
 uniform vec2 uTurn, uLean;
 uniform float uSize, uHand;
@@ -535,14 +540,16 @@ uniform float uWho;
 out vec3 vFace;
 out vec3 vUv;
 flat out int vMat;
-${PLACE}
+${PLACE}${BEND}
 void main() {
   vMat = int(aMat);
-  vFace = aFace * vec3(1.0, uHand, 1.0);
+  vec3 face = aFace;
+  vec3 spot = bend(aAt, int(aFollows), face);
+  vFace = face * vec3(1.0, uHand, 1.0);
   // Left-handed players are mirrored, but what is written on them is not.
   float u = uHand > 0.0 ? aUv.x : vMat == ${M.Sweater} ? 1.0 - aUv.x : aMid > 0.0 ? aMid * 2.0 - aUv.x : aUv.x;
   vUv = vec3(u, aUv.y, uWho + (uRow ? aSeat : 0.0));
-  vec3 b = aAt * vec3(1.0, uHand, 1.0) * uSize;
+  vec3 b = spot * vec3(1.0, uHand, 1.0) * uSize;
   gl_Position = show(see(uSpot + vec3(b.x * uTurn.x - b.y * uTurn.y + uLean.x * b.z, b.x * uTurn.y + b.y * uTurn.x + uLean.y * b.z, b.z)));
 }`;
 
@@ -768,6 +775,11 @@ interface Figure {
   leanX: number;
   leanY: number;
   size: number;
+  /** How far the head is turned and tipped forward, on top of the pose. Only seen up close. */
+  gaze: number;
+  nod: number;
+  /** Arms that move by themselves, for a shape that has them. */
+  arms: Arms | null;
   /** Benches and the like cast no shadow on the ice. */
   onIce: boolean;
   /** Whether this camera can see any of it. */
@@ -1205,8 +1217,8 @@ export class Stage {
     this.waiting.push(this.meeting(2, REFEREE.who, Mood.Calm, REFEREE.look));
     poses(this.figures.usual);
     for (const mood of [1, 2, 3]) faces(mood);
-    // Two hands only meet if everybody is in the right pose at the right time.
-    if (this.figures.glory) poses(this.figures.glory.greeters.flat());
+    // Nobody can shake hands before their arms are ready.
+    if (this.figures.glory) poses(this.figures.glory.greeters);
     this.picture(this.outfits, this.pictures.outfits);
     const look = lookFor(colours, season);
     this.colours = colours;
@@ -1516,10 +1528,10 @@ export class Stage {
 
   add(
     shape: Shape, kit: 0 | 1 | 2 | 3, who: number, x: number, y: number, z: number, angle: number,
-    { leanX = 0, leanY = 0, size = 1, mood = Mood.Calm, onIce = true, hand = 1 }: Partial<Pick<Figure, 'leanX' | 'leanY' | 'size' | 'mood' | 'onIce' | 'hand'>> = {},
+    { leanX = 0, leanY = 0, size = 1, mood = Mood.Calm, onIce = true, hand = 1, gaze = 0, nod = 0, arms = null }: Partial<Pick<Figure, 'leanX' | 'leanY' | 'size' | 'mood' | 'onIce' | 'hand' | 'gaze' | 'nod' | 'arms'>> = {},
   ): void {
     const f = (this.list[this.used++] ??= {} as Figure);
-    Object.assign(f, { shape, kit, who, x, y, z, angle, leanX, leanY, size, mood, onIce, hand });
+    Object.assign(f, { shape, kit, who, x, y, z, angle, leanX, leanY, size, mood, onIce, hand, gaze, nod, arms });
     if (!this.fancy && onIce) this.marks.disc(x + 3, y - 1, 10 * size, [0.36, 0.5, 0.86], 0.5);
   }
 
@@ -1910,7 +1922,7 @@ export class Stage {
       for (const b of buffers) gl.deleteBuffer(b);
       this.bodies.delete(old);
     }
-    const { data, corners, heads } = woven ?? atOnce(shape.body!());
+    const { data, corners, heads, loose } = woven ?? atOnce(shape.body!());
     const count = data.length / PER;
     const bytes = new ArrayBuffer(count * 24);
     const [far, near, small, wide] = [new Float32Array(bytes), new Int8Array(bytes), new Uint8Array(bytes), new Uint16Array(bytes)];
@@ -1927,6 +1939,7 @@ export class Stage {
       wide[i * 12 + 10] = Math.round((data[k + 10]! / 2) * 65535);
       small[i * 24 + 22] = data[k + 9]!;
     }
+    for (const [from, to, arm] of loose) for (let i = from; i < to; i++) small[i * 24 + 23] = follows(arm, shape.arms[arm]!, [data[i * PER]!, data[i * PER + 1]!, data[i * PER + 2]!]);
     const vao = gl.createVertexArray()!;
     gl.bindVertexArray(vao);
     const buffers = [gl.createBuffer()!, gl.createBuffer()!];
@@ -1934,7 +1947,7 @@ export class Stage {
     gl.bufferData(gl.ARRAY_BUFFER, bytes, gl.STATIC_DRAW);
     gl.bindBuffer(gl.ELEMENT_ARRAY_BUFFER, buffers[1]!);
     gl.bufferData(gl.ELEMENT_ARRAY_BUFFER, corners, gl.STATIC_DRAW);
-    ([[3, gl.FLOAT, false, 0], [3, gl.BYTE, true, 12], [2, gl.UNSIGNED_SHORT, true, 16], [1, gl.UNSIGNED_BYTE, false, 15], [1, gl.UNSIGNED_BYTE, false, 22], [1, gl.UNSIGNED_SHORT, true, 20]] as const).forEach(([n, type, whole, from], i) => {
+    ([[3, gl.FLOAT, false, 0], [3, gl.BYTE, true, 12], [2, gl.UNSIGNED_SHORT, true, 16], [1, gl.UNSIGNED_BYTE, false, 15], [1, gl.UNSIGNED_BYTE, false, 22], [1, gl.UNSIGNED_SHORT, true, 20], [1, gl.UNSIGNED_BYTE, false, 23]] as const).forEach(([n, type, whole, from], i) => {
       gl.enableVertexAttribArray(i);
       gl.vertexAttribPointer(i, n, type, whole, 24, from);
     });
@@ -2000,6 +2013,7 @@ export class Stage {
       gl.uniform1f(p.at('uSide'), f.kit % 2);
       gl.uniform1i(p.at('uRow'), row ? 1 : 0);
       gl.uniform1f(p.at('uWho'), f.kit === 2 && f.who === REFEREE.who ? REF_LAYER : (f.kit % 2) * 4 + (row ? 0 : f.who % 4));
+      this.bendArms(p, f);
       this.facing(cam, cos, sin);
       gl.uniformMatrix3fv(p.at('uBack'), false, this.back);
       gl.bindVertexArray(vao);
@@ -2045,7 +2059,9 @@ export class Stage {
       const f = this.list[i]!;
       const heads = f.seen ? this.bodies.get(f.shape)?.heads : null;
       if (!heads?.length) continue;
-      const [cos, sin] = [Math.cos(f.angle), Math.sin(f.angle)];
+      const [cos, sin] = [Math.cos(f.angle + f.gaze), Math.sin(f.angle + f.gaze)];
+      // It turns on the neck, not round the middle of the body.
+      const [round, off, tip, dip] = [Math.cos(f.gaze), Math.sin(f.gaze), Math.cos(f.nod), Math.sin(f.nod)];
       gl.uniform3f(p.at('uSpot'), f.x, f.y, f.z);
       gl.uniform2f(p.at('uTurn'), cos, sin);
       gl.uniform2f(p.at('uLean'), f.leanX, f.leanY);
@@ -2055,8 +2071,9 @@ export class Stage {
       heads.forEach(({ at, wears }, seat) => {
         const who = heads.length > 1 ? seat % 3 : f.who;
         const [mesh, cell] = this.headFor(f.kit, who, f.mood, wears);
-        gl.uniform4f(p.at('uHead'), at.at[0], at.at[1] * f.hand, at.at[2], at.size);
-        gl.uniform2f(p.at('uHeadUp'), ...at.up);
+        const [ahead, right] = [at.at[0], at.at[1] * f.hand];
+        gl.uniform4f(p.at('uHead'), ahead * round + right * off, right * round - ahead * off, at.at[2], at.size);
+        gl.uniform2f(p.at('uHeadUp'), at.up[0] * tip + at.up[1] * dip, at.up[1] * tip - at.up[0] * dip);
         const draw = ({ vao, count }: Shapes, from: number, shell: boolean, squares = 1) => {
           gl.uniform1f(p.at('uCells'), squares);
           gl.uniform2f(p.at('uCell'), from % HEADS_WIDE, Math.floor(from / HEADS_WIDE));
@@ -2077,6 +2094,14 @@ export class Stage {
       });
     }
     gl.bindVertexArray(null);
+  }
+
+  /** Most people's arms are part of their pose, and never look at these. */
+  private bendArms(p: Program, { arms }: Figure): void {
+    if (!arms) return;
+    this.gl.uniformMatrix3fv(p.at('uUpper'), false, arms.upper);
+    this.gl.uniformMatrix3fv(p.at('uFore'), false, arms.fore);
+    this.gl.uniform3fv(p.at('uJoint'), arms.joints);
   }
 
   /** Turns directions from the camera's into those of a figure facing this way. */
@@ -2128,6 +2153,7 @@ export class Stage {
       gl.uniform2f(p.at('uLean'), flat ? 0 : f.leanX, flat ? 0 : f.leanY);
       gl.uniform1f(p.at('uSize'), f.size);
       gl.uniform1f(p.at('uHand'), f.hand);
+      this.bendArms(p, f);
       if (pass === Pass.Solid) {
         this.facing(cam, cos, sin);
         gl.uniformMatrix3fv(p.at('uBack'), false, this.back);
