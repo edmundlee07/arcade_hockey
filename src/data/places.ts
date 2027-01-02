@@ -14,8 +14,8 @@ export const PLACES: Record<Place, {
   /** Whether it is full of people, with an organ, horns and benches. */
   full?: boolean;
 }> = {
-  arena: { name: 'ARENA', at: '', about: ['A PACKED INDOOR RINK', 'WITH BRIGHT LIGHTS,', 'GLASS AND AN ORGAN.'], boards: { bounce: PUCK.boardBounce, rough: 0 }, full: true },
-  classic: { name: 'CLASSIC', at: 'OUTDOOR CLASSIC', about: ['A SNOWY NIGHT GAME IN', 'A FOOTBALL STADIUM', 'FULL OF FANS.'], boards: { bounce: PUCK.boardBounce * 0.94, rough: 0.12 }, full: true },
-  pond: { name: 'POND', at: 'LOON LAKE', about: ['A FROZEN LAKE AMONG', 'SNOWY MOUNTAINS, LIT', 'BY THE SETTING SUN.'], boards: { bounce: PUCK.boardBounce * 0.9, rough: 0.08 } },
-  backyard: { name: 'BACKYARD', at: 'THE BACK YARD', about: ['A HOMEMADE RINK UNDER', 'STRING LIGHTS, BEHIND', 'A HOUSE AT NIGHT.'], boards: { bounce: PUCK.boardBounce, rough: 0 } },
+  arena: { name: 'ARENA', at: '', about: ['PACKED TO THE RAFTERS,', 'WITH BRIGHT LIGHTS AND', 'THE CROWD ROARING.'], boards: { bounce: PUCK.boardBounce, rough: 0 }, full: true },
+  classic: { name: 'CLASSIC', at: 'OUTDOOR CLASSIC', about: ['UNDER THE FLOODLIGHTS', 'IN A SNOWY, SOLD-OUT', 'FOOTBALL STADIUM.'], boards: { bounce: PUCK.boardBounce * 0.94, rough: 0.12 }, full: true },
+  pond: { name: 'POND', at: 'LOON LAKE', about: ['SKATE A FROZEN LAKE AS', 'THE SUN DROPS BEHIND', 'SNOWY MOUNTAINS.'], boards: { bounce: PUCK.boardBounce * 0.9, rough: 0.08 } },
+  backyard: { name: 'BACKYARD', at: 'THE BACK YARD', about: ['HOCKEY AFTER DARK,', 'UNDER STRING LIGHTS,', 'WITH A DOG ON THE ICE.'], boards: { bounce: PUCK.boardBounce, rough: 0 } },
 };
