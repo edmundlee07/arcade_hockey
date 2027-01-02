@@ -12,6 +12,14 @@ describe('the highlight reel', () => {
     for (const clips of Object.values(reel.finds)) expect(clips.length).toBe(2);
   });
 
+  it('always uses the black puck', () => {
+    for (const clips of Object.values(reel.finds)) for (const { match } of clips) {
+      expect(match.gilded).toBe(true);
+      expect(match.world.golden).toBe(false);
+    }
+    expect(reel.match.gilded).toBe(true);
+  });
+
   it('plays each one back exactly as it happened', () => {
     const names = { goal: 'goal', rush: 'goal', hit: 'hit', save: 'save', fight: 'gloves', pond: 'goal', classic: 'goal', shootout: 'goal', backyard: 'goal' } as const;
     for (const [kind, clips] of Object.entries(reel.finds)) for (const clip of clips) {

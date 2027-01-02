@@ -57,6 +57,13 @@ const OPEN_FOR = 4.6;
 /** Steps between the copies kept of the match being scouted, and how many. */
 const GAP = 12;
 const KEPT = 17;
+/** A match for the film. The puck is always the black one: it never turns gold near the end, as it does in a real game. */
+function filmed(teams: readonly [TeamId, TeamId]): Match {
+  const match = createMatch([false, false], 'normal', seed(), 'normal', teams);
+  match.gilded = true;
+  return match;
+}
+
 /** Finds to have in hand of each kind. */
 const SPARE = 2;
 const NOBODY: readonly [Input, Input] = [{ x: 0, y: 0, b1: false, b2: false }, { x: 0, y: 0, b1: false, b2: false }];
@@ -185,7 +192,7 @@ export class Reel {
     // Whatever there is least of, in the order it will be needed.
     const have = (kinds: readonly Moment[]) => Math.min(...kinds.map((k) => this.finds[k].length));
     const kinds = HUNTS.reduce((a, b) => (have(b) < have(a) ? b : a));
-    const match = createMatch([false, false], 'normal', seed(), 'normal', teams);
+    const match = filmed(teams);
     if (kinds[0] === 'shootout') startDuel(match);
     settle(match.world, placeOf(kinds[0]!));
     return { match, teams, wears, steps: 0, copies: [], kinds, had: new Set<Moment>() };
@@ -254,7 +261,7 @@ export class Reel {
     // The flat ones leave the last shot standing behind them.
     const fresh = kind === 'open' || kind === 'cup';
     if (fresh) {
-      this.match = createMatch([false, false], 'normal', seed(), 'normal', teams);
+      this.match = filmed(teams);
       this.match.world.phaseTime = OPENING;
     }
     this.shot = {

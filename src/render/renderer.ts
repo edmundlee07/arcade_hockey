@@ -1420,7 +1420,9 @@ export class Renderer {
       const high = w.ref.on && w.ref.call === Call.Drop ? Math.min(w.puck.z, (HELD[2] - 1.6) * BODY * bulk) : w.puck.z;
       // It is still gold on its way into the net.
       const double = w.golden || (w.goal.worth > 1 && (w.phase === 'goal' || !!this.film));
-      stage.add(figures.puck, this.goldPuck || double ? 3 : 0, this.goldPuck || double ? FOLK_EXTRAS.gold : 0, puck.x, puck.y, high, 0, { size: BODY * bulk * (double ? 1.25 : 1) });
+      // The prize is for playing with. The film behind the menus keeps to the black one.
+      const gold = double || (this.goldPuck && !o.shot && o.screen !== 'start');
+      stage.add(figures.puck, gold ? 3 : 0, gold ? FOLK_EXTRAS.gold : 0, puck.x, puck.y, high, 0, { size: BODY * bulk * (double ? 1.25 : 1) });
       if (double && !ending) glow(stage, puck.x, puck.y, w.puck.z, this.clock, this.calm.matches);
     }
     if (!f) drawSurprises(stage, w, this.clock, this.calm.matches, !!this.film);
