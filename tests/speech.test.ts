@@ -29,8 +29,8 @@ describe('what a screen reader says', () => {
   it('has words for everything that is only drawn', () => {
     const teams = on('teams', ['', '', 'DIFFICULTY  < ROOKIE >', 'PICK JERSEYS', 'BACK']);
     expect(speech.lineOf(teams, 0)).toMatch(/^Your team: Montreal Owls\. Speed \d/);
-    const jerseys = on('jerseys', ['', '', 'FACE OFF!', 'BACK', ...Array<string>(7).fill('')]);
-    for (let i = 0; i < 11; i++) expect(speech.lineOf(jerseys, i), `line ${i}`).not.toBe('');
+    const jerseys = on('jerseys', ['', '', 'FACE OFF!', 'BACK', ...Array<string>(8).fill('')]);
+    for (let i = 0; i < 12; i++) expect(speech.lineOf(jerseys, i), `line ${i}`).not.toBe('');
     // What they really wear, and not what was asked for.
     expect(speech.lineOf(jerseys, 1)).toContain('home, Skyline Blue');
     expect(speech.lineOf(jerseys, 7)).toContain('win the cup final');

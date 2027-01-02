@@ -1,6 +1,6 @@
 import { PLACE_IDS, PLACES } from './data/places';
 import { closet } from './prizes';
-import { ALL_WEARS, kitOf, WEARS, wearsFor } from './data/teams';
+import { ALL_WEARS, kitOf, wearsFor } from './data/teams';
 import type { TeamId, Wear } from './data/teams';
 import { keyAt, keyLabel, MUTE, PLAYER_KEYS } from './input/keyboard';
 import { JERSEYS, KEY_SETS, squareName } from './render/renderer';
@@ -36,12 +36,12 @@ export function lineOf(o: Overlay, index: number): string {
   }
   const jersey = (side: number, wear: Wear) => `${wear === 'champs' ? 'championship' : wear}, ${plain(JERSEYS[kitOf(o.picks[side]!).name]![ALL_WEARS.indexOf(wear)]!)}`;
   if (o.screen === 'jerseys' && !text) {
-    const free = wearsFor(o.picks, o.wears[0]);
+    const free = wearsFor(o.picks, o.wears[0], o.champs.includes(o.picks[1]));
     if (index < 2) return `${index ? 'Their jersey' : 'Your jersey'}: ${jersey(index, index && !free.includes(o.wears[1]) ? free[0]! : o.wears[index]!)}`;
     const side = index < 4 + ALL_WEARS.length ? 0 : 1;
-    const wear = side ? WEARS[index - 4 - ALL_WEARS.length]! : ALL_WEARS[index - 4]!;
-    const locked = side ? !free.includes(wear) : !closet(o.champs, o.picks[0]).includes(wear);
-    return `${side ? 'Their' : 'Your'} ${jersey(side, wear)}${locked ? side ? ', too much like yours' : ', win the cup final to unlock' : ''}`;
+    const wear = ALL_WEARS[(index - 4) % ALL_WEARS.length]!;
+    const locked = !closet(o.champs, o.picks[side]).includes(wear);
+    return `${side ? 'Their' : 'Your'} ${jersey(side, wear)}${locked ? `, win the cup final with ${side ? 'them' : 'this team'} to unlock` : side && !free.includes(wear) ? ', too much like yours' : ''}`;
   }
   if (o.screen === 'keys' && index <= MUTE) {
     return `${index === MUTE ? '' : `${plain(KEY_SETS[index % 2]!)}, `}${plain(squareName(index)).replace(' / ', ' or ')}: ${spokenKey(keyAt(index))}`;

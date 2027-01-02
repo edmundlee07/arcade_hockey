@@ -5,7 +5,7 @@ import { BUZZER, HORNS, lengthOf } from './audio/horns';
 import { seasonOf } from './data/cup';
 import { PLACE_IDS, PLACES } from './data/places';
 import type { Place } from './data/places';
-import { ALL_WEARS, TEAM_IDS, WEARS, wearsFor } from './data/teams';
+import { ALL_WEARS, TEAM_IDS, wearsFor } from './data/teams';
 import type { TeamId, Wear } from './data/teams';
 import { enlarge, LEVEL_NAMES, LOADING, LOADING_AGAIN, ON_PHONES, PASS, STEP, TWO_PLAYERS } from './data/tuning';
 import type { Level } from './data/tuning';
@@ -134,8 +134,12 @@ let reel: Reel | null = null;
 /** The kinds of cut take turns. */
 const CUTS: readonly Sweep[] = ['slant', 'ice'];
 
+/** The one before, for what it still has to show. */
+let lastReel: Reel | null = null;
+
 function startReel(): void {
-  reel = calm.matches ? null : new Reel(picks[0], (kind, cast) => renderer.has(kind, cast));
+  reel = calm.matches ? null : new Reel(picks[0], (kind, cast) => renderer.has(kind, cast), lastReel);
+  lastReel = reel ?? lastReel;
   if (reel) showShot(reel);
   else overlay.shot = null;
 }
@@ -153,6 +157,7 @@ function showShot(from: Reel): void {
 function runReel(from: Reel, dt: number): void {
   const w = () => from.match.world;
   const { scene } = from.shot;
+  if (from.shot.count === 0 && from.begin()) showShot(from);
   const lifting = scene && scene.age < LIFTED;
   const said = from.run(dt, () => renderer.remember(w()), () => {
     renderer.skate(w(), from.match.inputs);
@@ -178,7 +183,10 @@ function getOn(from: Reel, ease: number): void {
   const now = performance.now();
   if (now < rested) return;
   renderer.busy = true;
-  if (renderer.hurried || !(turns = !turns) || from.scout(SPARE)) renderer.prepare(performance.now() + SPARE, menuItems('title').length - 1, overlay.screen === 'start' ? from.coming : [{ teams: picks, wears }, ...from.coming]);
+  // What the film starts with comes before everything else.
+  const opening = overlay.credit !== null && !from.finds.open.length;
+  if (opening) from.scout(SPARE);
+  else if (renderer.hurried || !(turns = !turns) || from.scout(SPARE)) renderer.prepare(performance.now() + SPARE, menuItems('title').length - 1, overlay.screen === 'start' ? from.coming : [{ teams: picks, wears }, ...from.coming]);
   const done = performance.now();
   rested = done + (done - now) * ease;
 }
@@ -228,9 +236,9 @@ function menuItems(screen = overlay.screen): Item[] {
         { text: 'FACE OFF!', main: true, pick: begin },
         { text: 'BACK', pick: backToTeams },
         // Every jersey can be clicked too. Keys never land on these.
-        ...([0, 1] as const).flatMap((side) => (side ? WEARS : ALL_WEARS).map((wear) => ({ text: '', step: (by: number) => changeWear(side, by), pick: () => {
+        ...([0, 1] as const).flatMap((side) => ALL_WEARS.map((wear) => ({ text: '', step: (by: number) => changeWear(side, by), pick: () => {
           overlay.note = '';
-          if (side === 0 && !closet(champs, picks[0]).includes(wear)) overlay.note = 'LOCKED';
+          if (!closet(champs, picks[side]).includes(wear)) overlay.note = side ? 'THEIRS LOCKED' : 'LOCKED';
           else if (side === 0) wearMine(wear);
           else overlay.wears = wears = [wears[0], wear];
           // On a phone, the start button stays lit.
@@ -452,7 +460,7 @@ function changeWear(side: Side, by: number): void {
   const mine = closet(champs, picks[0]);
   if (side === 0) return wearMine(mine[(mine.indexOf(wears[0]) + by + mine.length) % mine.length]!);
   // The other team can only change into something that stands out from yours.
-  const free = wearsFor(picks, wears[0]);
+  const free = wearsFor(picks, wears[0], champs.includes(picks[1]));
   const at = Math.max(0, free.indexOf(wears[1]));
   overlay.wears = wears = [wears[0], free[(at + by + free.length) % free.length]!];
 }
@@ -464,9 +472,10 @@ function changeTeam(side: Side, by: number): void {
   do at = (at + by + TEAM_IDS.length) % TEAM_IDS.length; while (TEAM_IDS[at] === other);
   picks = picks.with(side, TEAM_IDS[at]!) as [TeamId, TeamId];
   overlay.picks = picks;
+  // Not every team has won its last one yet.
+  if (!closet(champs, picks[1]).includes(wears[1])) overlay.wears = wears = [wears[0], 'home'];
   if (side !== 0) return;
   save('team', picks[0]);
-  // Not every team has found its old ones yet.
   if (!closet(champs, picks[0]).includes(wears[0])) wearMine('home');
 }
 

@@ -1,7 +1,7 @@
 import { describe, expect, it } from 'vitest';
 import { PLACE_IDS } from '../src/data/places';
 import { bulk, FLOOD, GOLDEN, MATCH, QUIRKS, RINK, SHOT, SKATER, STEP } from '../src/data/tuning';
-import { ALL_WEARS, kitsFor, TEAM_IDS, WEARS, wearsFor } from '../src/data/teams';
+import { ALL_WEARS, dressed, kitsFor, TEAM_IDS, WEARS, wearsFor } from '../src/data/teams';
 import { closet, crown } from '../src/prizes';
 import { createFlood, stepFlood, swept } from '../src/sim/flood';
 import { createMatch, stepMatch } from '../src/sim/match';
@@ -326,6 +326,9 @@ describe('prizes', () => {
         expect(free.length, `${id} ${other}`).toBeGreaterThan(0);
         // The visitors never turn up in something they haven't won.
         expect(WEARS).toEqual(expect.arrayContaining(free));
+        const won = wearsFor([id, other], 'home', true);
+        expect(won.slice(0, -1)).toEqual(won.includes('champs') ? wearsFor([id, other], 'home') : won.slice(0, -1));
+        if (won.includes('champs')) expect(kitsFor([id, other], ['home', 'champs'])[1].jersey).toBe(dressed(other, 'champs').jersey);
       }
       const looks = ALL_WEARS.map((w) => kitsFor([id, id === 'owls' ? 'motors' : 'owls'], [w, 'home'])[0].jersey);
       for (const j of looks.slice(0, 3)) expect(Math.hypot(...[1, 3, 5].map((i) => part(j, i) - part(looks[3]!, i))), id).toBeGreaterThan(60);

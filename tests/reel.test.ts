@@ -1,7 +1,9 @@
 import { describe, expect, it } from 'vitest';
-import { Reel } from '../src/reel';
+import { Reel, STARTERS } from '../src/reel';
 import type { Kind } from '../src/reel';
-import { stepMatch } from '../src/sim/match';
+import { TEAM_IDS } from '../src/data/teams';
+import { settle } from '../src/sim/quirks';
+import { createMatch, stepMatch } from '../src/sim/match';
 
 const idle = [{ x: 0, y: 0, b1: false, b2: false }, { x: 0, y: 0, b1: false, b2: false }] as const;
 
@@ -21,7 +23,7 @@ describe('the highlight reel', () => {
   });
 
   it('plays each one back exactly as it happened', () => {
-    const names = { goal: 'goal', rush: 'goal', hit: 'hit', save: 'save', fight: 'gloves', pond: 'goal', classic: 'goal', shootout: 'goal', backyard: 'goal' } as const;
+    const names = { open: 'goal', goal: 'goal', rush: 'goal', hit: 'hit', save: 'save', fight: 'gloves', pond: 'goal', classic: 'goal', shootout: 'goal', backyard: 'goal' } as const;
     for (const [kind, clips] of Object.entries(reel.finds)) for (const clip of clips) {
       const match = structuredClone(clip.match);
       expect(match.world.phase).toBe('play');
@@ -45,7 +47,7 @@ describe('the highlight reel', () => {
       seen.push(reel.shot.kind);
       reel.next();
     }
-    expect(seen).toEqual(['open', 'goal', 'hit', 'pond', 'teams', 'save', 'classic', 'shootout', 'fight', 'backyard', 'jerseys', 'rush', 'cup']);
+    expect(seen).toEqual(['open', 'hit', 'goal', 'pond', 'teams', 'save', 'classic', 'shootout', 'fight', 'backyard', 'jerseys', 'rush', 'cup']);
     expect(seconds).toBeLessThan(62);
   });
 
@@ -87,6 +89,52 @@ describe('the highlight reel', () => {
     slow.next(true);
     expect(slow.shot.kind).toBe('open');
     expect(slow.shot.teams).toEqual(before);
+  });
+
+  it('opens on a rush that ends in a goal, and picks up where the last reel left off', () => {
+    const first = new Reel('owls');
+    expect(first.begin()).toBe(false);
+    first.scout(20000);
+    expect(first.begin()).toBe(true);
+    expect(first.begin()).toBe(false);
+    expect(first.shot.by).toBeGreaterThanOrEqual(0);
+    expect(first.match.world.phase).toBe('play');
+    let goal = -1;
+    let cut = -1;
+    for (let t = 0; t < 8 && cut < 0; t += 1 / 60) {
+      const said = first.run(1 / 60, () => {}, () => { if (first.match.world.events.some((e) => e.type === 'goal')) goal = t; });
+      if (said === 'cut') cut = t;
+    }
+    // No standing about: it is in the net within three seconds, and on to the next within six.
+    expect(goal).toBeGreaterThan(1.5);
+    expect(goal).toBeLessThan(3.2);
+    expect(cut).toBeLessThan(6);
+    expect(new Reel('owls', undefined, first).shot.by).toBeGreaterThanOrEqual(0);
+    expect(new Reel('hounds', undefined, first).shot.by).toBe(-1);
+  });
+
+  it('drops the puck at once if there is only a face-off to show', () => {
+    const fresh = new Reel('owls');
+    let drop = -1;
+    for (let t = 0; t < 2 && drop < 0; t += 1 / 60) fresh.run(1 / 60, () => {}, () => { if (fresh.match.world.phase === 'play') drop = t; });
+    expect(drop).toBeGreaterThan(0);
+    expect(drop).toBeLessThan(1.1);
+  });
+
+  it('knows a match with an early goal for every team', () => {
+    for (const home of TEAM_IDS) for (const [guest, from] of STARTERS[home]) {
+      expect(guest).not.toBe(home);
+      const match = createMatch([false, false], 'normal', from, 'normal', [home, guest]);
+      match.gilded = true;
+      settle(match.world, 'arena');
+      let steps = 0;
+      while (steps < 700 && match.world.score[0] + match.world.score[1] === 0) {
+        stepMatch(match, idle);
+        steps++;
+      }
+      // If a change to the game has moved these, look for new ones: matches with a goal in the first ten seconds or so.
+      expect(steps, `${home} ${guest} ${from}`).toBeLessThan(700);
+    }
   });
 
   it('starts with a face-off when it has nothing yet, and shows no flat pictures behind a menu', () => {

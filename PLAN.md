@@ -62,11 +62,13 @@ stick slides in under them, and then a puck comes straight at the glass and shat
 The game is behind the pieces. Any key skips it.
 
 After that the game opens on a highlight reel, like an arcade machine waiting for a coin: a
-face-off under the title, then a goal, a big hit, the six teams, a save, a
+rush and a goal under the title, the moment the glass has gone, then a big hit, another goal, the six teams, a save, a
 fight, the jerseys and a goal from the playing camera, round and round. There is
 no video in it. Matches between computer players are played out of sight, a few
 thousandths of a second at a time, and the best moments are played again in slow
 motion for close-up cameras (`src/reel.ts`). So every visit has its own reel.
+The first rush comes from a few matches known to start well (`STARTERS`), as there is little time to look for one. If there is
+none yet, a face-off fills in, and the puck drops at once. After a game the reel carries on with what it had left.
 It also shows a shootout, the outdoor classic, the pond, the backyard and the cup going up. Those join in
 once their scenery is ready, which is worked on a little at a time in the background.
 It carries on behind the menus. People who asked for less movement see a quiet
@@ -221,7 +223,8 @@ sweater (`src/render/fabric.ts`). On the team and jersey cards they are drawn up
 where the screen has room. Both screens have the same two cards side by side, and the
 jersey ones show the front and the back.
 
-Every team has a home, an away and an alternate jersey, and a championship one to win (`data/teams.ts`). Away is white, and
+Every team has a home, an away and an alternate jersey, and a championship one to win (`data/teams.ts`). The jersey screen shows all four for both teams, the last one with a lock until
+that team has won the cup. Away is white, and
 the alternates have colours of their own: treasure gold, midnight, bare steel, winter sky, old
 copper and deep woods. Two jerseys that look alike can't meet: the computer changes. The rink,
 crowd and score box always keep each team's usual colours.

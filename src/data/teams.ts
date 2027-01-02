@@ -170,9 +170,9 @@ function alike(a: string, b: string): boolean {
   return Math.hypot(...[1, 3, 5].map((i) => part(a, i) - part(b, i))) < 115 || contrast(a, b) < 0.1;
 }
 
-/** What the visitors may wear against a home team in this. There is always something. */
-export const wearsFor = ([home, away]: readonly [TeamId, TeamId], mine: Wear): Wear[] =>
-  WEARS.filter((wear) => !clash(dressed(home, mine).jersey, dressed(away, wear).jersey));
+/** What the visitors may wear against a home team in this, with their championship one if they have `won` it. There is always something. */
+export const wearsFor = ([home, away]: readonly [TeamId, TeamId], mine: Wear, won = false): Wear[] =>
+  (won ? ALL_WEARS : WEARS).filter((wear) => !clash(dressed(home, mine).jersey, dressed(away, wear).jersey));
 
 /** The usual colours of both teams, for the rink, the crowd and the score box. */
 export function coloursFor([home, away]: readonly [TeamId, TeamId]): [Kit, Kit] {
@@ -182,7 +182,7 @@ export function coloursFor([home, away]: readonly [TeamId, TeamId]): [Kit, Kit] 
 
 /** What both teams wear. If the visitors' choice is too like the home team's, they change. */
 export function kitsFor(teams: readonly [TeamId, TeamId], [mine, theirs]: readonly [Wear, Wear] = ['home', 'home']): [Kit, Kit] {
-  const free = wearsFor(teams, mine);
+  const free = wearsFor(teams, mine, theirs === 'champs');
   const [a, b] = coloursFor(teams);
   return [
     { ...dressed(teams[0], mine), plate: plate(a) },
