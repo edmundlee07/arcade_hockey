@@ -201,9 +201,6 @@ export function weaveBigStick(w: Weave, butt: P3, top: P3, heel: P3, dir: P3, fl
   w.slab(heel, flat, [0, 0, 1], 0.27, M.White, Gear.bigBlade, blade, (t) => -0.03 * Math.max(0, t - 0.6) ** 2);
 }
 
-/** Bars, clips and screws take their colour from the goalie's own picture. */
-export const CAGE = Gear.cage;
-
 // ---- Paint ----
 
 /** What each colour of a set is: the main one, a darker or brighter one beside it, and what the rest is made of. */

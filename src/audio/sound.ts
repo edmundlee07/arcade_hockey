@@ -328,18 +328,16 @@ export class Sound {
     if (!p || !this.ctx) return;
     // Far enough that getting a whole rink ready in one go doesn't leave a hole in it. `hush` stops even what is handed over.
     const ahead = this.ctx.currentTime + 1.8;
-    while (p.from + p.notes[p.next]!.at < ahead) {
+    while (p.next < p.notes.length && p.from + p.notes[p.next]!.at < ahead) {
       const n = p.notes[p.next++]!;
       // After a stall, skip what was missed instead of playing it all at once.
       if (p.from + n.at > this.ctx.currentTime - 0.05) this.pipeNote(n, p.from + n.at);
-      if (p.next < p.notes.length) continue;
-      if (!p.loop) {
-        this.playing = null;
-        return;
-      }
+      if (!p.loop || p.next < p.notes.length) continue;
       p.next = 0;
       p.from += p.seconds;
     }
+    // All handed over isn't all heard: until it is, there is still something for `hush` to stop.
+    if (p.next === p.notes.length && this.ctx.currentTime > p.from + p.seconds + 0.5) this.playing = null;
   }
 
   private drum(drum: Drum, at: number): void {

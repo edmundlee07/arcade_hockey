@@ -774,8 +774,8 @@ function press(code: string): void {
     sound.tick();
     showMenu();
   } else if (move) {
-    const puck = items.findIndex((i) => i.text.startsWith('PUCK'));
-    const order = (dressing ? [0, 1, ...(puck < 0 ? [] : [puck]), 2, 3] : items.map((_, i) => i)).filter((i) => !(picking && overlay.two && i < 2));
+    // The jersey screen has more to click on than there are lines.
+    const order = (dressing ? items.slice(0, 4) : items).map((_, i) => i).filter((i) => !(picking && overlay.two && i < 2));
     const at = order.indexOf(menuIndex);
     menuIndex = at < 0 ? 2 : order[(at + move + order.length) % order.length]!;
     sound.tick();

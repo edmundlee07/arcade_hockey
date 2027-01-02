@@ -111,7 +111,7 @@ leave them out. All the numbers are in `src/data/tuning.ts`.
 
 - **On fire.** Two goals in a row by one player, with nobody else scoring in between, and they skate 10% faster
   and shoot 12% harder until the other team scores. A flame and an orange ring show who.
-- **Golden puck.** In the last 20 seconds of the third period the puck turns gold and the next goal counts double.
+- **Double up.** In the last 15 seconds of the third period the next goal counts double. The puck gets a ring round it.
 - **Breakable glass.** A big enough hit along the boards shatters the pane. There is a new one next period.
 - **A referee** (`src/sim/referee.ts`, drawn by `src/render/official.ts`). They only watch: nothing bounces off them
   and they never use the match's random numbers, so a match goes exactly the same way with or without one.
@@ -120,11 +120,11 @@ leave them out. All the numbers are in `src/data/tuning.ts`.
   puck and blow it to one side. Arena: octopuses land on the ice, and skating into one slows you down.
 - **Clean the ice.** Between periods whoever is playing alone drives the ice resurfacer (a tractor outdoors) for
   11 seconds. Every patch of snow cleaned makes their team faster next period, 5% at most. One button skips it.
-- **Prizes** (`src/prizes.ts`). Win the Cup Final with a team and its retro jersey is yours to wear. Win it on hard
-  for a gold puck, which only looks better. Both are kept in the browser.
+- **Prizes** (`src/prizes.ts`). Win the Cup Final with a team and its championship jersey is yours to wear. It is
+  kept in the browser.
 
-Simulated players win about as often with all of this as without it: about 97, 82 and 45 matches in 100 on easy,
-normal and hard.
+Simulated players win about as often with all of this as without it: about 97, 82 and 45 matches in 100 on
+Rookie, Pro and All-Star.
 
 ### Arcade polish *(Built)*
 
@@ -210,7 +210,7 @@ sweater (`src/render/fabric.ts`). On the team and jersey cards they are drawn up
 where the screen has room. Both screens have the same two cards side by side, and the
 jersey ones show the front and the back.
 
-Every team has a home, an away and an alternate jersey (`data/teams.ts`). Away is white, and
+Every team has a home, an away and an alternate jersey, and a championship one to win (`data/teams.ts`). Away is white, and
 the alternates have colours of their own: treasure gold, midnight, bare steel, winter sky, old
 copper and deep woods. Two jerseys that look alike can't meet: the computer changes. The rink,
 crowd and score box always keep each team's usual colours.
@@ -239,7 +239,7 @@ reflections, rafters and detailed players only appear in close-ups, to keep play
 
 ### Screens
 
-Startup screen (any key or a tap) → title → pick teams and a level (Easy, Normal or Hard) → pick jerseys
+Startup screen (any key or a tap) → title → pick teams and a difficulty (Rookie, Pro, All-Star or Hall of Fame) → pick jerseys
 → eight seconds of loading screen showing everyone's controls, or three once you have seen them (Enter or a tap skips it)
 → match → the winners celebrating beside a table of numbers, with **Rematch** already selected. From the
 title to the first face-off should take under 15 seconds, or about 20 with the starting lineups.
@@ -249,10 +249,12 @@ title to the first face-off should take under 15 seconds, or about 20 with the s
 Measured with stand-in people over 100 full matches each: a beginner who only chases,
 shoots and mashes, and a regular who dodges, passes to open teammates and hits.
 
-| | Easy | Normal | Hard |
+| | Rookie | Pro | All-Star |
 |---|---|---|---|
 | Beginner wins | 91% | 70% | 3% |
 | Regular wins | 100% | 92% | 42% |
+
+Hall of Fame came later: the regular wins about 3 matches in 100.
 
 These are only stand-ins. Real first-time players still have the last word.
 
@@ -429,7 +431,7 @@ computer players need no changes, and there is only one game to balance.
 8. **More human** *(Built)*. Drier, more particular wording (all in `src/data/words.ts`), six playing styles and
    three kinds of player (`src/data/styles.ts`), and computer players who make mistakes, read the score, hold
    grudges and get annoyed. Wins for a stand-in player came out where they were before: about 96, 84 and 46 in 100
-   on easy, normal and hard.
+   on Rookie, Pro and All-Star.
 9. **Logo and menus** *(Built)*. A drawn logo (`src/render/wordmark.ts`): chrome letters on broadcast bars, with a puck
    going across. Mixed from two of the ideas in `drafts/logos`. And menus
    in the style of a hockey broadcast: slanted bars with an icon and a line about each choice, a scores ticker, teams
