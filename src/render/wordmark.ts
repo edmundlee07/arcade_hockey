@@ -22,7 +22,7 @@ const BLUES = [[0.45, '#28389c'], [0.92, NAVY], [1, '#0c1240']] as const;
 const rgb = (hex: string): readonly [number, number, number] => [1, 3, 5].map((i) => parseInt(hex.slice(i, i + 2), 16)) as [number, number, number];
 
 /** A sheet of dots, `k` of them to a unit. */
-class Art {
+export class Art {
   readonly w: number;
   readonly h: number;
   private readonly dots: Uint8ClampedArray<ArrayBuffer>;

@@ -326,7 +326,8 @@ export class Sound {
     if (this.ctx) this.settle(this.ctx);
     const p = this.playing;
     if (!p || !this.ctx) return;
-    const ahead = this.ctx.currentTime + 0.35;
+    // Far enough that getting a whole rink ready in one go doesn't leave a hole in it. `hush` stops even what is handed over.
+    const ahead = this.ctx.currentTime + 1.8;
     while (p.from + p.notes[p.next]!.at < ahead) {
       const n = p.notes[p.next++]!;
       // After a stall, skip what was missed instead of playing it all at once.

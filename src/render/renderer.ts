@@ -38,7 +38,7 @@ import { Ceremony, LIFTED, LINEUPS, LIT, OPENING, ROW, STEPS } from './ceremony'
 import type { Scene } from './ceremony';
 import { Camera, dotsFor, LENS } from './camera';
 import { Effects, paperFor } from './effects';
-import { drawCredit, ROLL } from './credit';
+import { drawCredit, ROLL, STILL } from './credit';
 import { Duty, HELD } from './official';
 import { handOf, Mood, REFEREE } from './outfit';
 import { BODY, Brawl, cardFoot, cardSize, CARRY, Gait, Glory, Pose, portrait, portraying, rgb, Save } from './figure';
@@ -398,6 +398,8 @@ export class Renderer {
     return this.stage.wanting;
   }
 
+  /** Whether the rink has been drawn at least once. */
+  private warmed = false;
   /** Whether a menu hides the whole rink, once it has slid into place. */
   covered(o: Overlay): boolean {
     return (o.credit !== null && o.credit < ROLL) || (o.screen === 'teams' || o.screen === 'jerseys') && this.screen === o.screen && this.screenAge > SLIDE;
@@ -870,7 +872,12 @@ export class Renderer {
     const turn = spend > 0 && m !== null && !this.rehearsed && (this.turns = !this.turns);
     this.stage.spend = turn ? 0.01 : spend;
     if (turn) this.rehearse(w, m, o, touch, performance.now() + spend);
-    if (this.covered(o) || (skip && !this.busy)) this.stage.work(false);
+    // The first picture of the rink takes the longest by far, so it is taken while the card in front of it holds still.
+    const early = o.credit !== null && o.credit < ROLL;
+    const first = early && !this.warmed && o.credit! >= STILL;
+    this.warmed ||= first;
+    if (first) this.shoot(this.cam, view);
+    else if (this.covered(o) || (skip && !this.busy)) this.stage.work(false);
     else if (!parade && !skip) this.shoot(this.cam, view);
     this.stage.eased = this.busy = false;
     this.skipped = skip;
@@ -895,7 +902,6 @@ export class Renderer {
       g.fillStyle = gleam((this.goalFlash - 0.75) * 2);
       g.fillRect(view.x, view.y, view.w, view.h);
     }
-    const early = o.credit !== null && o.credit < ROLL;
     if (o.credit !== null) drawCredit(g, layout.width, layout.height, o.credit, this.calm.matches);
     if (early) return setTall(false);
     if (o.screen === 'start') this.drawStart(o);
