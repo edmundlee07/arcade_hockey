@@ -12,7 +12,7 @@ import type { Daylight } from './scenery';
 import { drawText, makeCanvas, textWidth } from './text';
 
 /**
- * The Winter Classic: one night a year the boards go up in the middle of a
+ * The Outdoor Classic: one night a year the boards go up in the middle of a
  * football field. Three sides of the ground are full to the top row. The far
  * end is open, with the big screen in it and the city behind.
  */
@@ -59,7 +59,7 @@ export function paintClassic(kits: readonly [Kit, Kit], season: string): HTMLCan
   g.fillStyle = '#c83040';
   g.fillRect(0, 34, 320, 2);
   g.fillRect(0, 62, 320, 2);
-  drawText(g, 'WINTER CLASSIC', 160, 41, '#ffffff', { size: 2, align: 0.5 });
+  drawText(g, 'OUTDOOR CLASSIC', 160, 41, '#ffffff', { size: 2, align: 0.5 });
   for (const x of [26, 294]) flake(g, x, 49, 10, '#a8d0ff');
   // Boards round the field.
   ([['HOT COCOA CO', '#6c3820', '#f4e4c8'], ['WOOLLY SOCKS', '#ffffff', '#b83040'], ['NORTH FREIGHT', '#ffffff', '#285898'], [season || 'PIXEL PIZZA', '#30343f', '#f8d050']] as const).forEach(([text, ink, ground], i) => {

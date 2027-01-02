@@ -207,7 +207,7 @@ export function paintHome(ice: HTMLCanvasElement, home: Kit, season = '', classi
     // The big game has its own markings at both ends.
     for (const y of [CENTER_Y - 205, CENTER_Y + 205]) {
       if (!classic) stamp(logo('CUP', 64, ''), y, 0.6);
-      for (const [text, up] of !classic ? [['CUP FINAL', 48], [season, 74]] as const : [['WINTER', -14], ['CLASSIC', 12], [season, 38]] as const) {
+      for (const [text, up] of !classic ? [['CUP FINAL', 48], [season, 74]] as const : [['OUTDOOR', -14], ['CLASSIC', 12], [season, 38]] as const) {
         const [word, w] = makeCanvas(textWidth(text, 2), 14);
         drawText(w, text, 0, 0, classic ? '#2c50b0' : '#a87404', { size: 2 });
         stamp(word, y + up, 0.42);
@@ -227,8 +227,8 @@ const ADS: readonly (readonly [text: string, ink: string, ground: string])[] = [
 ];
 
 const CLASSIC_ADS: typeof ADS = [
-  ['WINTER CLASSIC', '#ffffff', '#1c3470'], ['HOT COCOA CO', '#6c3820', '#f4e4c8'], ['HOME', '', ''], ['WOOLLY SOCKS', '#ffffff', '#b83040'],
-  ['WINTER CLASSIC', '#ffffff', '#1c3470'], ['NORTH FREIGHT', '#285898', ''], ['HOME', '', ''], ['FROST TIRES', '#f8c848', '#30343f'],
+  ['OUTDOOR CLASSIC', '#ffffff', '#1c3470'], ['HOT COCOA CO', '#6c3820', '#f4e4c8'], ['HOME', '', ''], ['WOOLLY SOCKS', '#ffffff', '#b83040'],
+  ['OUTDOOR CLASSIC', '#ffffff', '#1c3470'], ['NORTH FREIGHT', '#285898', ''], ['HOME', '', ''], ['FROST TIRES', '#f8c848', '#30343f'],
 ];
 
 /** The picture of the boards has the long strip that goes round and round on top, and panels for one spot each below it. */

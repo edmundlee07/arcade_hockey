@@ -20,7 +20,7 @@ hidden behind an option.
 | Camera | Automatic: a television view from high behind the net, looking straight up the ice; moves in for fights, and shows goals and face-offs in a small framed picture |
 | Contact | Big hits, fights and a few ten-second penalties |
 | Match | Three 45-second periods, sudden-death overtime |
-| Modes | Cup Final (one game for the cup, with a ceremony), quick match and shootout, the last two in an arena, at a winter classic in a stadium, on a pond or in a backyard |
+| Modes | Cup Final (one game for the cup, with a ceremony), quick match and shootout, the last two in an arena, at an outdoor classic in a stadium, on a pond or in a backyard |
 | Teams | 6 invented teams in the Original Six cities |
 | Fight result | Loser sits out 10 seconds, winner plays 3 on 2 |
 | Goalie | Automatic |
@@ -63,7 +63,7 @@ fight, the jerseys and a goal from the playing camera, round and round. There is
 no video in it. Matches between computer players are played out of sight, a few
 thousandths of a second at a time, and the best moments are played again in slow
 motion for close-up cameras (`src/reel.ts`). So every visit has its own reel.
-It also shows a shootout, the winter classic, the pond, the backyard and the cup going up. Those join in
+It also shows a shootout, the outdoor classic, the pond, the backyard and the cup going up. Those join in
 once their scenery is ready, which is worked on a little at a time in the background.
 It carries on behind the menus. People who asked for less movement see a quiet
 face-off instead.
@@ -116,7 +116,7 @@ leave them out. All the numbers are in `src/data/tuning.ts`.
 - **A referee** (`src/sim/referee.ts`, drawn by `src/render/official.ts`). They only watch: nothing bounces off them
   and they never use the match's random numbers, so a match goes exactly the same way with or without one.
 - **Every place has a surprise** (`src/sim/quirks.ts`). Pond: big hits crack the ice, and the puck hops over the
-  cracks. Backyard: the dog runs out, takes the puck and has to be caught. Winter Classic: snow squalls slow the
+  cracks. Backyard: the dog runs out, takes the puck and has to be caught. Outdoor Classic: snow squalls slow the
   puck and blow it to one side. Arena: octopuses land on the ice, and skating into one slows you down.
 - **Clean the ice.** Between periods whoever is playing alone drives the ice resurfacer (a tractor outdoors) for
   11 seconds. Every patch of snow cleaned makes their team faster next period, 5% at most. One button skips it.
@@ -140,9 +140,9 @@ Everything here is only for show. None of it can change how a match goes.
 - **The rituals** (`src/render/ceremony.ts`). Starting lineups with the lights down, one spotlight a player.
   The three stars of the game (`src/sim/stars.ts`), picked on goals, assists, saves and hits, third star first. A
   handshake line after the Cup Final, before anybody touches the cup. Quick matches have the first two, in the arena
-  and at the Winter Classic only, and a rematch goes straight to the face-off. All can be skipped.
+  and at the Outdoor Classic only, and a rematch goes straight to the face-off. All can be skipped.
 - **Benches and penalty boxes** (`BENCHES` in `src/data/tuning.ts` says where). Benches on the left and boxes on the right, in
-  the same spot everywhere, so the rules for players going on and off never change. In the arena and at the Winter Classic
+  the same spot everywhere, so the rules for players going on and off never change. In the arena and at the Outdoor Classic
   the boards in front carry each team's name and colours. There is no glass there, so nobody can go through it.
   A corner picture shows whoever has just been sent off, because an upright phone may not reach that far across.
 - **Small touches** (`src/render/touches.ts`). Sticks that snap now and then on a full-power shot, a goalie who has a
@@ -394,7 +394,7 @@ work the same everywhere.
 | Place | Look | How it differs |
 |---|---|---|
 | **Arena** | Two full decks, a big screen over center ice and one in each far corner with the live score, exits, catwalks, banners, home-made signs | True boards |
-| **Winter Classic** | A rink in the middle of a football field at dusk: a full stadium, floodlights, the city behind a giant live scoreboard, yard lines under the snow, a small rink for children, fireworks after goals | A little snow on the ice, so the boards are slightly slower. Crowd, organ and horns as in the arena, with a light wind |
+| **Outdoor Classic** | A rink in the middle of a football field at dusk: a full stadium, floodlights, the city behind a giant live scoreboard, yard lines under the snow, a small rink for children, fireworks after goals | A little snow on the ice, so the boards are slightly slower. Crowd, organ and horns as in the arena, with a light wind |
 | **Pond** | A rink in the middle of a frozen mountain lake as the sun goes down: low wooden boards with local adverts, proper painted lines over ice with long cracks in it, floodlights on poles, two small stands, a swept path for skating round, islands, a log cabin and dock on the shore, and snowy mountains all the way round | Boards a little slower and a little crooked. No glass, no organ, just wind, skates and voices |
 | **Backyard** | Night: low wooden boards, string lights and work lamps, a house with every window lit, a garage with a hoop, a tree house, neighbors down the street, family and a dog watching | A proper rink: straight lines, and boards as true as the arena's |
 
@@ -426,7 +426,7 @@ computer players need no changes, and there is only one game to balance.
    browser allows it. *Done when someone can go from the opening screen to the end
    of a match without touching the keyboard.*
 7. **Opening reel** *(Built)*. Add the cup, the shootout and both new places to it.
-   The **Winter Classic** *(built)* came later, when the nets and the other three places were rebuilt in more detail.
+   The **Outdoor Classic** *(built)* came later, when the nets and the other three places were rebuilt in more detail.
 
 8. **More human** *(Built)*. Drier, more particular wording (all in `src/data/words.ts`), six playing styles and
    three kinds of player (`src/data/styles.ts`), and computer players who make mistakes, read the score, hold
