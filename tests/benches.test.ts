@@ -24,6 +24,15 @@ describe('the benches and the penalty boxes', () => {
     }
   });
 
+  it('leave room for a crowd on both sides of the outdoor rinks, in different coats', () => {
+    for (const place of ['pond', 'backyard'] as const) for (const left of [true, false]) {
+      const near = ONLOOKERS[place].filter((p) => p.way === 'stand' && p.y > 100 && p.y < 840 && (left ? p.x < 0 && p.x > -50 : p.x > RINK.width && p.x < RINK.width + 50));
+      expect(near.length, place).toBeGreaterThan(8);
+      near.sort((a, b) => a.y - b.y).forEach((p, i) => { if (i) expect(p.who === near[i - 1]!.who && p.y - near[i - 1]!.y < 20, `${place} ${p.y}`).toBe(false); });
+      for (const p of near) expect(Math.min(Math.abs(p.x), Math.abs(p.x - RINK.width))).toBeGreaterThan(RINK.boards);
+    }
+  });
+
   it('seat seven, or one alone in the box', () => {
     const wide = (alone: boolean) => {
       const s = new Mold();

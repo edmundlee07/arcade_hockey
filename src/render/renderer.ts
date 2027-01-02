@@ -45,7 +45,8 @@ import { handOf, Mood, REFEREE } from './outfit';
 import { BODY, Brawl, cardFoot, cardSize, CARRY, Gait, Glory, Pose, portrait, portraying, rgb, Save } from './figure';
 import { layoutFor, TOP_BAR } from './layout';
 import type { Insets, Layout, Rect } from './layout';
-import { board, chevrons, dusk, icon, iconFor, lean, meter, shade, slab, strip, tile } from './broadcast';
+import { board, chevrons, dusk, frame, icon, iconFor, lean, meter, shade, slab, strip, tile } from './broadcast';
+import { NAME, planCards } from './cards';
 import { fitting, GAP, LEAN, letter, span, wideAt } from './lettering';
 import { logo } from './logo';
 import { B, C, CAP, CLOTH, gleam, ICER, LOOK, over, PRIZE, SPLASH, veil } from './palette';
@@ -72,6 +73,16 @@ interface Tap extends Rect {
   item: number;
   /** -1 or 1 for the two halves of something with arrows. */
   dir: number;
+}
+
+/** How the buttons that are seen together are written: all in letters this tall, and all with an icon or none of them. */
+interface Even { tall: number; bare: boolean }
+
+/** What a line of a menu is called, what it is set to, and whether it has arrows to change that. */
+function partsOf(text: string): { name: string; value: string; slider: boolean } {
+  const slider = /^(.*?)\s*< (.*) >$/.exec(text);
+  const set = slider ?? /^(.*): (.*)$/.exec(text);
+  return { name: set?.[1] ?? text, value: set?.[2] ?? '', slider: slider !== null };
 }
 
 /** Teams, jerseys, places and keys are picked from, and are not buttons that go anywhere. */
@@ -822,7 +833,7 @@ export class Renderer {
     }
     if (over && !scene && this.party && !this.calm.matches && Math.random() < real * 34) {
       const kit = this.kits[this.scored];
-      this.effects.shower(CENTER_X + (this.beside ? 10 : -20), CENTER_Y, paperFor(kit));
+      this.effects.shower(CENTER_X + (this.aside ? 10 : -20), CENTER_Y, paperFor(kit));
     }
     this.effects.update(over ? real : dt);
     this.show.update(over ? real : dt, this.effects);
@@ -845,7 +856,7 @@ export class Renderer {
     const aiming = film || scene || w.phase !== 'play' || m?.duel || o.shot ? -1 : w.skaters.findIndex((s) => s.aim > PASS.tap);
     this.passing = aiming >= 0 && w.puck.owner === aiming ? aimed(w, aiming) : null;
     if (scene) {
-      this.ceremony.look(scene, this.calm.matches, this.beside);
+      this.ceremony.look(scene, this.calm.matches, this.aside);
       if (scene.mine && scene.kind !== 'lift' || scene.age > LIFTED && scene.mine) this.cheer = Math.max(this.cheer, 0.6);
     } else if (film) {
       this.front = (w.score[0] + w.score[1]) % 2 === 1;
@@ -1322,6 +1333,11 @@ export class Renderer {
   /** Whether the end screen has room for the winners beside the results, rather than above them. */
   private get beside(): boolean {
     return this.layout.width > 620 && !this.layout.upright;
+  }
+
+  /** Whether a banner has room next to the cup. It only needs a narrow strip. */
+  private get aside(): boolean {
+    return this.layout.width > 540 && !this.layout.upright;
   }
 
   /** The small framed close-up: the two centres before a face-off, or the scorer. */
@@ -1870,11 +1886,11 @@ export class Renderer {
 
   private hint(cx: number, cy: number, text: string): void {
     const { g, view } = this;
-    const w = textWidth(text) + 10;
+    const w = textWidth(text) + 16;
     const x = clamp(Math.round(cx - w / 2), view.x + 4, view.x + view.w - w - 4);
     const y = Math.min(Math.round(cy), view.y + view.h - 16);
     tile(g, x, y, w, 13);
-    drawText(g, text, x + 5, y + 3, C.white);
+    drawText(g, text, x + 9, y + 3, C.white);
   }
 
   /** A raised silver frame around a box. */
@@ -1939,7 +1955,10 @@ export class Renderer {
     if (o.screen === 'play' || o.screen === 'paused' || o.screen === 'over') {
       // The end screen has its own table of numbers.
       if (o.screen === 'paused') this.dim(0.62);
-      if (!m) this.practiceBoard(w);
+      // Behind the pause menu it would only be half a score.
+      const [score, menu] = [this.boardAt, this.timeout(o)];
+      if (o.screen === 'paused' && menu.x < score.x + score.w + 8 && menu.y - 20 < score.y + score.h) { /* Left out. */ }
+      else if (!m) this.practiceBoard(w);
       else if (o.screen !== 'over') this.scoreboard(m);
     }
     if (m && this.film) this.goalBar(m, this.film, o);
@@ -2060,15 +2079,16 @@ export class Renderer {
   }
 
   private practiceBoard(w: World): void {
-    const { g, layout } = this;
+    const { g } = this;
     const goals = String(w.score[0]);
     const shots = String(w.shots[0]);
-    const r = { x: 14 + layout.inset.left, y: 14 + layout.inset.top, w: 160, h: 48 };
+    const { x, y } = this.boardAt;
+    const r = { x, y, w: 160, h: 48 };
     board(g, r.x, r.y, r.w, r.h, 17);
     [['GOALS', goals], ['SHOTS', shots]].forEach(([name, count], i) => {
-      const x = r.x + 8 + i * 78;
-      drawText(g, name!, x, r.y + 6, C.white, { shadow: C.ink });
-      letter(g, count!, x, r.y + 25, 15, LOOK.gold);
+      const left = r.x + 8 + i * 78;
+      drawText(g, name!, left, r.y + 6, C.white, { shadow: C.ink });
+      letter(g, count!, left, r.y + 25, 15, LOOK.gold);
     });
   }
 
@@ -2078,7 +2098,7 @@ export class Renderer {
     if (layout.upright || o.touch) return;
     if (o.pad) return this.padPanel(o, o.pad);
     const k = PLAYER_KEYS[o.soloSet];
-    const w = 91 + Math.max(capWidth(k.b1), capWidth(k.b2));
+    const w = 94 + Math.max(capWidth(k.b1), capWidth(k.b2));
     this.keyPanel({ x: layout.width - 12 - w, y: 12, w, h: 178 }, o.soloSet, 'YOUR KEYS', this.kits[0], o.held);
   }
 
@@ -2196,7 +2216,10 @@ export class Renderer {
       const keys = o.pad ? PADS[o.pad].b1 : m.people[1] && m.people[0] ? `${one} OR ${two}` : [one, two][m.people[0] ? o.soloSet : 1]!;
       const text = w.phase === 'drop' ? 'GO!'
         : o.touch ? 'TAP PASS WHEN THE PUCK DROPS' : `PRESS ${keys} WHEN THE PUCK DROPS`;
-      this.versus(m, y - 46);
+      // Between the thumb controls, where those are too close together for the middle of the screen to be between them.
+      const { pads } = layout;
+      const mid = this.small && this.clearOf(layout.width / 2) < 138 ? Math.round((pads!.stick.x + pads!.stick.r + pads!.b1.x - pads!.b1.r) / 2) : Math.round(layout.width / 2);
+      this.versus(m, y - 46, mid);
       const pop = this.calm.matches ? 0 : this.phaseAge;
       const size = w.phase === 'drop' ? (pop < 0.05 ? 3 : pop < 0.12 ? 7 : 5) : 1;
       const wide = textWidth(text, size) + 16;
@@ -2331,7 +2354,7 @@ export class Renderer {
       const text = mine ? 'YOUR SHOT' : 'STOP THEM!';
       const size = clamp(Math.floor((layout.width - 40) / (text.length * 6)), 3, 6);
       this.slammed(text, mid, y, mine ? C.gold : C.white, size, 0.5, this.phaseAge - 0.05);
-      this.slip(`${numberOf(kit, slot)} ${kit.players[slot]}  ${kit.name}`, mid, y + size * 7 + 16, 0.5, kit, this.phaseAge - 0.15);
+      this.slip(`${numberOf(kit, slot)} ${kit.players[slot]}  ${kit.name}`, mid, y + this.below(size), 0.5, kit, this.phaseAge - 0.15);
       const k = PLAYER_KEYS[o.soloSet];
       const sideways = o.pad ? 'STICK' : `${label(k.left, true)} ${label(k.right, true)}`;
       const shoot = o.pad ? PADS[o.pad].b2 : label(k.b2);
@@ -2353,7 +2376,7 @@ export class Renderer {
       if (d.how === 'back' && this.phaseAge > 0.3) {
         const why = 'NO SKATING BACKWARDS';
         const wide = textWidth(why) + 16;
-        const at = Math.round(y + size * 8 + 8);
+        const at = y + this.below(size);
         tile(g, Math.round(mid - wide / 2), at, wide, 17);
         drawText(g, why, mid, at + 5, C.white, { align: 0.5 });
       }
@@ -2372,16 +2395,17 @@ export class Renderer {
   }
 
   /** The two centres' names, charging in from either side to meet in the middle. */
-  private versus(m: Match, y: number): void {
-    const { g, layout } = this;
-    const mid = Math.round(layout.width / 2);
+  private versus(m: Match, y: number, mid: number): void {
+    const { g } = this;
     const still = this.calm.matches;
     const age = this.phaseAge;
     const drop = m.world.phase === 'drop';
     if (drop && (still || age > 0.2)) return;
     // Speeding up all the way in, a knock back, and then flung apart by the drop.
     const away = still ? 0 : drop ? age / 0.2 : age < 0.24 ? 1 - (age / 0.24) ** 2 : age < 0.36 ? 0.035 * Math.sin(((age - 0.24) / 0.12) * Math.PI) : 0;
+    // Badges only where there is room for the names as well.
     const half = Math.min(168, this.clearOf(mid) - 8);
+    const bare = half < 130;
     const names = this.kits.map((kit, side) => kit.players[m.centre[side]! % 3]!);
     const h = 32;
     for (const side of [0, 1] as const) {
@@ -2391,11 +2415,11 @@ export class Renderer {
       const wide = half - lean(h) / 2;
       slab(g, x - (side ? lean(h) / 2 : 0), y, wide, h, plate(kit), side ? '' : kit.trim);
       if (side) slab(g, x - lean(h) / 2 + wide - 8, y, 8, h, kit.trim);
-      const mark = logo(kit, 24, C.white);
-      const out = Math.round(side ? x + wide - mark.width - 15 : x + 16);
-      g.drawImage(mark, out, y + 3);
-      const at = side ? out - 6 : out + mark.width + 5;
-      const room = half - mark.width - 52;
+      const mark = bare ? null : logo(kit, 24, C.white);
+      const out = Math.round(side ? x + wide - (mark?.width ?? 0) - 15 : x + 16);
+      if (mark) g.drawImage(mark, out, y + 3);
+      const at = side ? out - (mark ? 6 : 0) : out + (mark ? mark.width + 5 : 2);
+      const room = half - (mark ? mark.width + 52 : 46);
       const tall = Math.min(...names.map((n) => fitting(n, 14, room)));
       letter(g, names[side]!, at, y + 5 + (14 - tall) / 2, tall, LOOK.white, side);
       drawText(g, `${numberOf(kit, m.centre[side]! % 3)} CENTER`, at, y + 22, C.white, { align: side, shadow: C.ink });
@@ -2432,7 +2456,7 @@ export class Renderer {
       slab(g, x + 7, top, wide - 21, 27, B.row);
       slab(g, x + 7, top, name, 27, plate(kit), kit.trim);
       g.drawImage(logo(kit, 20, C.white), x + 20, top + 3);
-      letter(g, kit.name, x + 44, top + 8, fitting(kit.name, 11, name - 40), LOOK.white);
+      letter(g, kit.name, x + 44, top + 8, Math.min(...this.kits.map((k) => fitting(k.name, 11, name - 42))), LOOK.white);
     }
     columns.forEach(([title, counts], i) => {
       const at = Math.round(x + name + 8 + each * (i + 0.5));
@@ -2471,12 +2495,16 @@ export class Renderer {
   private drawFight(m: Match, f: Fight, o: Overlay): void {
     const { g, layout, view } = this;
     // Beside the score box if there's room, or under it.
-    const under = layout.width < 840;
-    const clear = under ? 0 : this.boardAt.x + this.boardAt.w + 184;
-    const mid = Math.max(Math.round(layout.width / 2), clear);
+    const box = this.boardAt;
+    const { small } = this;
+    const from = box.x + box.w + 12;
+    const space = small ? layout.pads!.pause.x - 12 - from : 0;
+    const under = layout.width < 840 && !small;
+    const clear = under ? 0 : box.x + box.w + 184;
+    const mid = small ? Math.round(from + space / 2) : Math.max(Math.round(layout.width / 2), clear);
     const top = under ? this.boardAt.y + this.boardAt.h : view.y + 8 + (layout.upright ? 0 : layout.inset.top);
     // Who's winning.
-    const wide = Math.min(layout.width - 40, 260);
+    const wide = small ? Math.min(space - 80, 260) : Math.min(layout.width - 40, 260);
     const x = mid - wide / 2;
     const y = top + 10;
     board(g, x - 40, y - 7, wide + 80, 27);
@@ -2508,7 +2536,7 @@ export class Renderer {
       if (size > 1) letter(g, text, mid, at, size * 7, { top: color, low: color === C.gold ? B.amber : B.sky, edge: B.ink }, 0.5);
       else drawText(g, text, mid, at, color, { align: 0.5 });
     };
-    if (f.stage === 'intro') say('DROP THE GLOVES!', 3, C.gold, top + 38);
+    if (f.stage === 'intro') say('DROP THE GLOVES!', small && space < 320 ? 2 : 3, C.gold, top + 38);
     else if (f.stage === 'go') {
       const two = m.people[0] && m.people[1];
       const keys = PLAYER_KEYS[m.people[0] ? o.soloSet : 1];
@@ -2539,7 +2567,7 @@ export class Renderer {
     // Slides in once the letters have landed.
     const late = this.calm.matches ? 0 : clamp((0.75 - this.phaseAge) / 0.2, 0, 1) ** 2;
     if (late === 1) return;
-    const [x, y] = [Math.round(layout.width / 2 - late * layout.width - wide / 2), view.y + Math.round(view.h * 0.36) + size * 7 + 18];
+    const [x, y] = [Math.round(layout.width / 2 - late * layout.width - wide / 2), view.y + Math.round(view.h * 0.36) + size * 7 + 25];
     const tall = line ? 62 : 48;
     board(g, x, y, wide, tall, 26, edgeOf(kit));
     slab(g, x + 7, y + 6, 38, tall - 13, plate(kit), kit.trim);
@@ -2640,6 +2668,7 @@ export class Renderer {
   /** Draws the lines from `first` on, one under another, and returns where the next thing can go. */
   private drawMenu(menu: Menu, top: number, first: number, x: number, wide: number): number {
     const { g, row } = this;
+    const even = this.evenly(menu.items.slice(first).map((text) => [text, wide - GROW]), row);
     for (let i = first; i < menu.items.length; i++) {
       const y = top + (i - first) * (row + 4);
       // One after another, in from the side.
@@ -2647,7 +2676,7 @@ export class Renderer {
       g.save();
       g.globalAlpha = 1 - late;
       g.translate(-Math.round(late * 70), 0);
-      this.line({ x, y, w: wide, h: row }, menu.items[i]!, i, i === menu.index, 14);
+      this.line({ x, y, w: wide, h: row }, menu.items[i]!, i, i === menu.index, even, GROW);
       g.restore();
     }
     return top + (menu.items.length - first) * (row + 4);
@@ -2664,26 +2693,23 @@ export class Renderer {
    * One line of a menu. It turns white from the left when it is picked out, and is then `grow` longer. The main one
    * is white to begin with, so it turns red at the edge instead, and its arrows start to run.
    */
-  private line(r: Rect, text: string, item: number, on: boolean, grow = 0): void {
+  private line(r: Rect, text: string, item: number, on: boolean, even: Even, grow = 0): void {
     const { g } = this;
-    const slider = /^(.*?)\s*< (.*) >$/.exec(text);
-    const state = /^(.*): (.*)$/.exec(text);
-    const name = (slider ?? state)?.[1] ?? text;
-    const value = (slider ?? state)?.[2] ?? '';
+    const { name, value, slider } = partsOf(text);
     const choices = CHOICES[name];
     const levels = choices && r.w >= (choices.length < 4 ? 270 : 350) ? choices : null;
     const key = `${this.screen}${item}`;
     const main = item === this.main;
     const aimed = on && !(main && this.resting);
     if (aimed && this.lit.key !== key) this.lit = { key, at: this.menuClock };
-    this.writing(r, name, value, levels, slider !== null, main && !this.yields ? 'main' : 'plain', r.w - grow);
+    this.writing(r, name, value, levels, slider, even, main && !this.yields ? 'main' : 'plain', r.w - grow);
     if (aimed) {
       const open = this.calm.matches ? 1 : 1 - (1 - clamp((this.menuClock - this.lit.at) / 0.13, 0, 1)) ** 3;
       g.save();
       g.beginPath();
       g.rect(r.x - 2, r.y - 2, (r.w + 24) * open, r.h + 8);
       g.clip();
-      this.writing(r, name, value, levels, slider !== null, 'aimed', r.w);
+      this.writing(r, name, value, levels, slider, even, 'aimed', r.w);
       g.restore();
     }
     if (levels) {
@@ -2694,7 +2720,7 @@ export class Renderer {
         if (i !== now) this.taps.push({ x, y: r.y, w, h: r.h, item, dir: i - now });
       });
       this.taps.push({ ...r, w: spots[0]!.x - r.x, item, dir: 1 });
-    } else this.tappable(r, item, slider !== null);
+    } else this.tappable(r, item, slider);
   }
 
   /** Where the choices go on a line that shows them all. */
@@ -2703,16 +2729,36 @@ export class Renderer {
     // Longer names get more of the room. With many of them, what it is called is in small letters.
     let x = few ? r.x + 48 + wideAt(name, 12) + 14 : r.x + Math.round(r.h * 0.26) + (r.w < 400 ? 14 : r.h >= 56 ? 51 : 38) + textWidth(name) + 11;
     const room = r.x + r.w - 12 - x;
-    const words = levels.reduce((sum, level) => sum + textWidth(level), 0);
-    return levels.map((level) => {
-      const w = Math.floor(few ? Math.min(90, room / levels.length) : textWidth(level) + Math.min(34, (room - words) / levels.length));
+    // As much space round each as there is room for, with none of them too small for a finger.
+    let least = this.touch ? Math.ceil(44 * this.layout.unit) : 0;
+    const wideWith = (space: number) => levels.map((level) => Math.max(least, textWidth(level) + space));
+    let space = 34;
+    const over = () => wideWith(space).reduce((sum, w) => sum + w, 0) > room;
+    while (space > 15 && over()) space--;
+    while (least > 24 && over()) least--;
+    while (space > 8 && over()) space--;
+    const each = few ? levels.map(() => Math.floor(Math.min(90, room / levels.length))) : wideWith(space);
+    return each.map((w) => {
       x += w;
       return { x: x - w, w };
     });
   }
 
+  /** The room for words on a button this wide. */
+  private roomOn(w: number, h: number, bare: boolean): number {
+    return w - Math.round(h * 0.26) - 12 - (bare ? 0 : 13 * (h >= 56 ? 2 : 1) + 8) - 14 - (w > 190 ? 26 : 0);
+  }
+
+  /** One size of letters for all the buttons that are seen together. If it would be small, none of them has an icon. */
+  private evenly(all: readonly (readonly [text: string, w: number])[], h: number): Even {
+    const most = clamp(Math.round(h * 0.4), 11, 18);
+    const size = (bare: boolean) => Math.min(...all.map(([text, w]) => fitting(partsOf(text).name, most, this.roomOn(w, h, bare))));
+    const tall = size(false);
+    return tall >= Math.min(12, most) ? { tall, bare: false } : { tall: size(true), bare: true };
+  }
+
   /** What is on a line: an icon, what it is called, what it is for, and how it is set. */
-  private writing(r: Rect, name: string, value: string, levels: readonly string[] | null, arrows: boolean, how: 'plain' | 'main' | 'aimed', wide: number): void {
+  private writing(r: Rect, name: string, value: string, levels: readonly string[] | null, arrows: boolean, { tall, bare }: Even, how: 'plain' | 'main' | 'aimed', wide: number): void {
     const { g } = this;
     const { x, y, h } = r;
     const on = how !== 'plain';
@@ -2721,12 +2767,12 @@ export class Renderer {
     const [ink, extra] = on ? [B.navy, B.red] : [B.white, B.gold];
     const size = h >= 56 ? 2 : 1;
     // There is no room for one next to four choices on an upright phone.
-    const mark = levels && levels.length > 3 && r.w < 400 ? null : iconFor(name);
-    const narrow = wide < 130;
-    let at = x + Math.round(h * 0.26) + (narrow ? 8 : 14);
+    const many = (CHOICES[name]?.length ?? 0) > 3;
+    const mark = bare || (many && r.w < 400) ? null : iconFor(name);
+    let at = x + Math.round(h * 0.26) + 12;
     if (mark) {
       icon(g, mark, at, mid - 6.5 * size, ink, extra, size);
-      at += 13 * size + (narrow ? 6 : 11);
+      at += 13 * size + 8;
     }
     let end = x + wide - 10;
     if (levels) {
@@ -2734,19 +2780,18 @@ export class Renderer {
       levels.forEach((level, i) => {
         const { x: from, w: each } = spots[i]!;
         const set = level === value;
-        const tall = Math.min(24, h - 11);
-        slab(g, from, mid - tall / 2, each - 6, tall, set ? B.red : on ? B.frost : B.mid, set ? B.gold : '');
-        drawText(g, level, from + (each - 6) / 2 + (levels.length > 3 ? 5 : 3), mid - 3, set ? B.white : on ? B.soft : B.pale, { align: 0.5 });
+        const high = Math.min(24, h - 11);
+        slab(g, from, mid - high / 2, each - 6, high, set ? B.red : on ? B.frost : B.mid);
+        drawText(g, level, from + (each - 6 + lean(high)) / 2 + 1, mid - 3, set ? B.white : on ? B.soft : B.pale, { align: 0.5 });
       });
       end = spots[0]!.x - 6;
       if (levels.length > 3) return drawText(g, name, at, mid - 3, ink);
     } else if (value) {
-      const tall = 11;
       const loose = { top: on ? B.red : B.gold };
-      const room = wide * 0.5;
+      const room = many ? end - at - textWidth(name) - 8 : wide * 0.5;
       // Made for the longest it can be set to, so that nothing changes size from one to the next.
       const all = CHOICES[name] ?? SWITCHES[name] ?? [value];
-      const big = Math.min(...all.map((v) => fitting(v, tall, room - (arrows ? 34 : 0))));
+      const big = Math.min(...all.map((v) => fitting(v, 11, room - (arrows ? 30 : 0))));
       const most = Math.max(...all.map((v) => wideAt(v, big)));
       if (arrows) {
         letter(g, '>', end, mid - 5, 11, loose, 1);
@@ -2760,18 +2805,19 @@ export class Renderer {
       if (how === 'aimed') chevrons(g, end - 20, mid - 3, this.calm.matches ? 0 : this.menuClock - this.lit.at, B.red, B.frost);
       end -= 26;
     }
+    // With four to choose from, what it is called is in small letters there too.
+    if (many) return drawText(g, name, at, mid - 3, ink);
     const about = h >= 32 && !levels ? BLURBS[name] : undefined;
-    const room = end - at - 4;
-    const small = about && textWidth(about) <= room ? about : '';
-    const tall = fitting(name, clamp(Math.round(h * (small ? 0.38 : 0.42)), 10, 20), room);
-    // Taller small letters need some of the room above, where the line is a low one.
-    const lift = this.tall && h < 40 ? 1 : 0;
-    letter(g, name, at, mid - tall / 2 - (small ? (this.tall ? 6 : 5) + lift : 0), tall, { top: ink, low: on ? B.dusk : B.silver });
-    if (small) drawText(g, small, at, mid + tall / 2 + (this.tall ? 2 - lift * 2 : 0), on ? B.soft : B.pale);
+    const small = about && textWidth(about) <= end - at - 4 ? about : '';
+    // Both lines together go in the middle. Small letters are two dots taller on some screens, and start one higher.
+    const up = this.tall ? 1 : 0;
+    const top = Math.round(mid - (tall + (small ? 10 + up * 2 : 0)) / 2);
+    letter(g, name, at, top, tall, { top: ink, low: on ? B.dusk : B.silver });
+    if (small) drawText(g, small, at, top + tall + 3 + up, on ? B.soft : B.pale);
   }
 
   /** The heading of a screen. */
-  private heading(text: string, mid: number, y: number, tall = 16): void {
+  private heading(text: string, mid: number, y: number, tall = TITLE): void {
     const { g } = this;
     const mark = iconFor(text);
     const h = tall + 14;
@@ -2892,6 +2938,11 @@ export class Renderer {
     g.restore();
   }
 
+  /** How far under the top of big words their slip goes, to be the same distance from all of them. */
+  private below(size: number): number {
+    return Math.round(size * 8.4) + 9;
+  }
+
   /** A line of small print on a slip in a team's colours, which slides open. */
   private slip(text: string, x: number, y: number, align: 0 | 0.5 | 1, kit: Kit, age: number): void {
     if (age < 0) return;
@@ -2926,7 +2977,7 @@ export class Renderer {
       if (age > 0.6) this.edged(`${o.cup} ${CUP}`, mid, top + size * 8 + 10, C.white, 2, 0.5);
     } else if (kind === 'home' || kind === 'away') {
       const size = big(kit.name, layout.upright ? 6 : 7);
-      const y = foot - size * 7 - 20;
+      const y = foot - 6 - this.below(size);
       const mark = logo(kit, 84, C.white);
       const come = this.calm.matches ? 0 : Math.round(clamp(1 - (age - 0.25) / 0.2, 0, 1) ** 2 * -width);
       if (layout.upright) g.drawImage(mark, mid - mark.width / 2 + come, y - mark.height - 10);
@@ -2949,18 +3000,20 @@ export class Renderer {
       const top = inset.top + Math.round(height * (layout.upright ? 0.09 : 0.04));
       this.slammed('THREE STARS', mid, top, C.gold, size, 0.5, age - 0.1);
       const { score } = this.stage.tally;
-      this.slip(`FINAL   ${this.kits[0].name} ${score[0]}   ${this.kits[1].name} ${score[1]}`, mid, top + size * 7 + 14, 0.5, kit, age - 0.3);
+      this.slip(`FINAL   ${this.kits[0].name} ${score[0]}   ${this.kits[1].name} ${score[1]}`, mid, top + this.below(size), 0.5, kit, age - 0.3);
+      // All in one row, under whoever stands furthest forward.
+      const row = Math.round(Math.min(Math.max(...STEPS.map(([dx, dy]) => this.onScreen(CENTER_X + dx, CENTER_Y + dy, 0)[1])) + 24, foot - 52));
       STEPS.forEach(([dx, dy], i) => {
         const star = scene.stars?.[2 - i];
         const since = this.calm.matches ? 1 : age - LIT.stars![i]! - 0.25;
         if (!star || since <= 0) return;
         const theirs = this.kits[star.side];
-        const [px, py] = this.onScreen(CENTER_X + dx, CENTER_Y + dy, 0);
+        const [px] = this.onScreen(CENTER_X + dx, CENTER_Y + dy, 0);
         const name = `${numberOf(theirs, star.who)} ${theirs.players[star.who]}`;
         const lines = star.line.split(', ');
         const wide = Math.max(wideAt(name, 13), ...lines.map((l) => textWidth(l))) + 18;
         const x = Math.round(px - wide / 2);
-        const y = Math.round(Math.min(py + 24, foot - 52)) + Math.round(Math.max(0, 0.16 - since) * 120);
+        const y = row + Math.round(Math.max(0, 0.16 - since) * 120);
         board(g, x, y, wide, 27 + lines.length * 11, 20, plate(theirs));
         letter(g, name, px, y + 5, 13, LOOK.white, 0.5);
         lines.forEach((l, k) => drawText(g, l, px, y + 24 + k * 11, B.gold, { align: 0.5 }));
@@ -2969,7 +3022,7 @@ export class Renderer {
     } else if (kind === 'shake') {
       const size = big('GOOD GAME', layout.upright ? 6 : 7);
       const [x, align] = layout.upright ? [mid, 0.5 as const] : [26 + inset.left, 0 as const];
-      this.slammed('GOOD GAME', x, foot - size * 7 - (layout.upright ? 34 : 14), C.white, size, align, age - 0.4);
+      this.slammed('GOOD GAME', x, foot - (layout.upright ? 20 : 0) - this.below(size), C.white, size, align, age - 0.4);
       this.slip('BOTH TEAMS SHAKE HANDS AFTER THE FINAL', x, foot - (layout.upright ? 20 : 0), align, kit, age - 0.6);
     } else if (kind === 'mob') {
       const size = big('CHAMPIONS!', 9);
@@ -2982,7 +3035,7 @@ export class Renderer {
     } else if (kind === 'lap') {
       const [x, align] = layout.upright ? [mid, 0.5 as const] : [26 + inset.left, 0 as const];
       const size = big(kit.name, 6);
-      this.slammed(kit.name, x, foot - size * 7 - (layout.upright ? 34 : 14), C.white, size, align, age - 0.4);
+      this.slammed(kit.name, x, foot - (layout.upright ? 20 : 0) - this.below(size), C.white, size, align, age - 0.4);
       this.slip(`${o.cup} CUP CHAMPIONS`, x, foot - (layout.upright ? 20 : 0), align, kit, age - 0.6);
     } else this.hang(kit, o.cup, age);
     if (this.menuClock % 1.4 < 1) drawText(g, o.touch ? 'TAP TO SKIP' : `${o.pad ? PADS[o.pad].pick : 'ENTER'} SKIPS`, width - 14 - inset.right, height - inset.bottom - 16, C.white, { align: 1, shadow: C.ink });
@@ -3007,9 +3060,9 @@ export class Renderer {
     const { g, layout } = this;
     const cloth = banner(kit, season);
     const calm = this.calm.matches;
-    const scale = this.beside ? Math.min(2.4, (layout.height - 60) / cloth.height) : Math.min(2, (layout.height * 0.52) / cloth.height, (layout.width - 40) / cloth.width);
+    const scale = this.aside ? Math.min(2.4, (layout.height - 60) / cloth.height) : Math.min(2, (layout.height * 0.52) / cloth.height, (layout.width - 40) / cloth.width);
     const w = Math.round(cloth.width * scale);
-    const x = Math.round(layout.width * (this.beside ? 0.24 : 0.5) - w / 2);
+    const x = Math.round(layout.width * (this.aside ? 0.24 : 0.5) - w / 2);
     const drop = calm ? 1 : 1 - (1 - clamp((age - 0.2) / 0.6, 0, 1)) ** 3;
     const top = Math.round(-20 + drop * (layout.inset.top + 44));
     const open = calm ? 1 : 1 - (1 - clamp((age - 0.75) / 0.9, 0, 1)) ** 2;
@@ -3066,6 +3119,7 @@ export class Renderer {
     strip(g, foot, width, height - foot);
     const each = width / TEAM_IDS.length;
     const roomy = each > 100;
+    const tall = Math.min(...TEAM_IDS.map((id) => fitting(kitOf(id).name, 10, Math.round(each) - lean(30) - 56)));
     TEAM_IDS.forEach((id, i) => {
       const kit = kitOf(id);
       const x = Math.round(i * each);
@@ -3075,7 +3129,7 @@ export class Renderer {
       g.drawImage(badge, roomy ? x + 20 : Math.round(x + 9 + wide / 2 - badge.width / 2), foot + 8);
       if (!roomy) return;
       drawText(g, kit.city, x + 52, foot + 11, B.white, { shadow: C.ink });
-      letter(g, kit.name, x + 51, foot + 21, fitting(kit.name, 10, wide - 52), { top: B.white, edge: B.ink });
+      letter(g, kit.name, x + 51, foot + 21 + (10 - tall) / 2, tall, { top: B.white, edge: B.ink });
     });
     if (this.calm.matches || this.menuClock % 1.1 < 0.75) {
       const text = o.touch ? 'TAP TO START' : o.pad ? 'PRESS ANY BUTTON' : 'PRESS ANY KEY';
@@ -3179,7 +3233,7 @@ export class Renderer {
       if (upright) {
         g.drawImage(mark, 26, Math.round(y + h / 2 - mark.height / 2 + 4));
         drawText(g, kit.city, 101, y + h / 2 - 14, C.white, { shadow: C.ink });
-        letter(g, kit.name, 98, y + h / 2 - 2, fitting(kit.name, 21, width - 196), { top: C.white, low: B.silver, edge: B.ink, thick: 2 });
+        letter(g, kit.name, 98, y + h / 2 - 2, Math.min(...TEAM_IDS.map((t) => fitting(kitOf(t).name, 21, width - 196))), { top: C.white, low: B.silver, edge: B.ink, thick: 2 });
         // Only as far down as the belt.
         this.figure(kit, width - 48, y + h + 22 * fine, 0, fine);
       } else {
@@ -3236,6 +3290,7 @@ export class Renderer {
     g.fillRect(0, 0, width, foot);
     const each = Math.min(width / 3, 230);
     const names = WEARS.map((wear, i) => JERSEYS[dressed(this.home[0], wear).name]![i]!);
+    const tall = Math.min(...names.map((n) => fitting(n, 14, each - 50)));
     WEARS.forEach((wear, i) => {
       const kit = dressed(this.home[0], wear);
       const age = shot.age - 0.32 - i * 0.16;
@@ -3250,7 +3305,6 @@ export class Renderer {
       const wide = each - 18;
       slab(g, x - wide / 2 - 4, low + 24, wide, 38, B.mid, isDark(kit) ? kit.jersey : kit.trim);
       drawText(g, wear === 'alternate' ? 'ALTERNATE' : wear.toUpperCase(), x + 5, low + 30, B.pale, { align: 0.5, shadow: C.ink });
-      const tall = fitting(names[i]!, 14, wide - 32);
       letter(g, names[i]!, x + 5, low + 41 + (14 - tall) / 2, tall, { top: B.sun, low: B.honey, edge: B.ink }, 0.5);
     });
   }
@@ -3292,7 +3346,7 @@ export class Renderer {
       const out = side ? x + half - 14 - badge.width : x + (tight ? 21 : 26);
       g.drawImage(badge, out, y + 6);
       const at = side ? out - (tight ? 3 : 8) : out + badge.width + (tight ? 2 : 6);
-      const room = side ? at - x - 32 : x + half - at - 24;
+      const room = half - badge.width - (tight ? 55 : 64);
       drawText(g, kit.city, at, y + 11, C.white, { align: side, shadow: C.ink });
       const tall = Math.min(...this.kits.map((k) => fitting(k.name, 20, room)));
       letter(g, kit.name, at, y + 23 + (20 - tall) / 2, tall, LOOK.white, side);
@@ -3309,7 +3363,7 @@ export class Renderer {
 
     board(g, left, y, wide, panel, 25);
     icon(g, o.touch ? 'sticks' : 'keys', left + 14, y + 8, B.white, B.gold);
-    letter(g, 'HOW TO PLAY', left + 36, y + 7, 13, LOOK.cool);
+    letter(g, 'HOW TO PLAY', left + 36, y + 6, TITLE, LOOK.cool);
     const top = y + 36;
     if (two) {
       const across = beside ? wide / 2 : 0;
@@ -3441,13 +3495,17 @@ export class Renderer {
     else dusk(g, width, height, width * 0.66, 'left');
     const low = height - inset.bottom - 26;
     const left = inset.left + (upright ? 14 : 30);
-    const wide = Math.min(width - left - 26, upright ? 352 : 316);
     // The last one is the sound, which is up in the corner instead.
     const lines = (o.menu?.items.length ?? 1) - 1;
     const { top, space, across } = this.titleRoom(lines);
+    const oneLine = space < 90 && !upright;
+    const size = o.touch ? this.row : 30;
+    // Where the sound button starts, which the name has to stay clear of.
+    const corner = width - inset.right - size - lean(size) - 16;
+    const wide = oneLine ? Math.min(316, corner - left - 24 - nameline(12).width) : Math.min(width - left - 26, upright ? 352 : 316);
     // A phone on its side has room beside the menu instead, on one line, as the players are underneath.
-    if (space < 90 && !upright) {
-      const room = width - inset.right - left - wide - 24 - (o.touch ? this.row : 30) - 16;
+    if (oneLine) {
+      const room = corner - left - wide - 24;
       const beside = nameline(clamp(Math.floor(room / 16), 12, 22));
       g.drawImage(beside, Math.round(left + wide + 24 + (room - beside.width) / 2), inset.top + 8);
     } else {
@@ -3513,7 +3571,7 @@ export class Renderer {
     const { width } = layout;
     strip(g, y, width, h);
     const news = this.news();
-    const head = 96 + layout.inset.left;
+    const head = 104 + layout.inset.left;
     const at = this.calm.matches ? 0 : Math.round(this.menuClock * 30) % news.width;
     g.save();
     g.beginPath();
@@ -3594,7 +3652,7 @@ export class Renderer {
       g.drawImage(this.half(kits[side], side, { x: from, y: top, w: side ? width - from : Math.ceil(cut(0)) + 4, h: foot }, cut, floor), from + (side ? come : -come), 0, side ? width - from : Math.ceil(cut(0)) + 4, foot);
     }
     for (const side of [0, 1] as const) {
-      const centre = mid + (side ? 1 : -1) * mid * (upright ? 0.5 : 0.6);
+      const centre = mid + (side ? 1 : -1) * mid * this.apart;
       const x = Math.round(centre + (upright ? (side ? 4 : -4) : 0)) + (side ? come : -come);
       const nod = this.calm.matches ? 0 : this.nod((o.screen === 'teams' ? this.picked[side]! : this.worn[side]!).at);
       g.save();
@@ -3608,7 +3666,7 @@ export class Renderer {
       this.nameTag(who, x, Math.max(floor - 42 * size.fine * size.dot - TAG - 9, inset.top + (upright ? 40 : 6)), side === 0);
     }
 
-    this.heading(title, mid, inset.top + 7, 14);
+    this.heading(title, mid, inset.top + 7);
     // Only two people sharing a keyboard need telling whose keys are whose.
     const told = !!tip && !o.touch && !upright;
     if (told && leveled) {
@@ -3624,17 +3682,20 @@ export class Renderer {
       const lit = on[side];
       slab(g, x, name, wide, plateTall, lit ? B.paper : B.navy, side ? '' : lit ? B.red : kit.trim);
       if (side) slab(g, x + wide - 9, name, 9, plateTall, lit ? B.red : kit.trim);
-      const badge = logo(kit, 34, lit ? C.ink : C.white);
-      const out = side ? x + wide - 14 - badge.width : x + 22;
-      g.drawImage(badge, out, name + 4);
-      const at = side ? out - 8 : out + badge.width + 7;
-      const room = side ? at - x - lean(plateTall) : x + wide - at - 4;
+      // Jerseys have longer names, and on an upright phone those need the room that the badge has.
+      const badge = upright && !leveled ? null : logo(kit, upright ? 30 : 34, lit ? C.ink : C.white);
+      const gap = upright ? 5 : 7;
+      const room = wide - (!badge ? 32 : upright ? 24 : 34) - (badge ? badge.height + gap : 0);
+      const out = side ? x + wide - (upright ? 12 : 14) - (badge?.width ?? 0) : x + (badge ? (upright ? 16 : 20) : 22);
+      if (badge) g.drawImage(badge, out, name + Math.round((plateTall - badge.height) / 2));
+      const at = side ? out - (badge ? gap : 0) : out + (badge ? badge.width + gap : 0);
       drawText(g, kit.city, at, name + 7, lit ? B.soft : B.pale, { align: side });
-      const tall = fitting(big[side], upright ? 17 : 21, room);
+      // The same size whoever is picked, and for both sides.
+      const tall = Math.min(...(leveled ? TEAM_IDS.map((id) => kitOf(id).name) : Object.values(JERSEYS).flat()).map((n) => fitting(n, upright ? 17 : 21, room)));
       letter(g, big[side], at, name + 18 + (21 - tall) / 2, tall, lit ? LOOK.dark : { top: B.white, low: B.silver }, side);
       // The arrows either side of whoever can be changed.
       const y = Math.round((top + floor) / 2);
-      const near = cut(y) + (side ? 1 : -1) * (upright ? 8 : leveled ? 132 : 146);
+      const near = (upright ? cut(y) : mid) + (side ? 1 : -1) * (upright ? 8 : leveled ? 134 : 146);
       const far = side ? width - inset.right - 6 : inset.left + 6;
       const beat = lit && !this.calm.matches ? Math.round(Math.sin(this.menuClock * 5) * 1.5) : 0;
       for (const way of [-1, 1] as const) {
@@ -3647,27 +3708,28 @@ export class Renderer {
 
     // The buttons.
     strip(g, foot, width, height - foot);
-    const y = foot + 6;
+    const { y, from, all, back: [x2, w2], go: [x1, w1], even } = this.bar(foot);
+    const press = (i: number, x: number, w: number, at: number) => this.line({ x: Math.round(x), y: at, w: Math.round(w), h: row }, o.menu!.items[i]!, i, o.menu!.index === i, even);
+    const [back, go] = [last - 1, last - 2];
+    const at = y + (stacked - 1) * (row + 5);
+    press(back, x2, w2, at);
+    press(go, x1, w1, at);
+    // Whatever else there is goes between them, or above.
+    const wide = upright ? all : Math.min(430, x1 - x2 - w2 - 16);
+    const middle = upright ? from + all / 2 : (x2 + w2 + x1) / 2;
+    if (setting >= 0) press(setting, middle - wide / 2, wide, y);
+    else if (!upright && width > 700 && told) drawText(g, tip, middle, y + row / 2 - 3, B.pale, { align: 0.5 });
+  }
+
+  /** The buttons along the bottom, which are in the same place and have the same letters on every screen with a way back and a way on. */
+  private bar(foot: number): { y: number; from: number; all: number; back: readonly [x: number, w: number]; go: readonly [x: number, w: number]; even: Even } {
+    const { width, inset, upright } = this.layout;
+    const { row } = this;
     const [from, to] = [inset.left + (upright ? 6 : 14), width - inset.right - lean(row) - (upright ? 6 : 12)];
     const all = to - from;
-    const press = (i: number, x: number, w: number, at: number) => this.line({ x: Math.round(x), y: at, w: Math.round(w), h: row }, o.menu!.items[i]!, i, o.menu!.index === i);
-    const [back, go] = [last - 1, last - 2];
-    if (upright) {
-      if (setting >= 0) press(setting, from, all, y);
-      const at = y + (stacked - 1) * (row + 5);
-      const [left, right] = this.pair(from, all);
-      press(back, ...left, at);
-      press(go, ...right, at);
-    } else {
-      const [w1, w2] = [Math.min(270, all * (leveled ? 0.27 : 0.34)), Math.min(120, all * (leveled ? 0.16 : 0.19))];
-      press(back, from, w2, y);
-      press(go, to - w1, w1, y);
-      // Whatever else there is goes between them.
-      const between = (from + w2 + to - w1) / 2;
-      const wide = Math.min(430, all - w1 - w2 - 24);
-      if (setting >= 0) press(setting, between - wide / 2, wide, y);
-      else if (width > 700 && told) drawText(g, tip, between, y + row / 2 - 3, B.pale, { align: 0.5 });
-    }
+    const [w1, w2] = [clamp(all * 0.27, 176, 270), clamp(all * 0.19, 112, 132)];
+    const [back, go] = upright ? this.pair(from, all) : [[from, w2], [to - w1, w1]] as const;
+    return { y: foot + 6, from, all, back, go, even: this.evenly([['BACK', back[1]], ['PICK JERSEYS', go[1]], ['FACE OFF!', go[1]]], row) };
   }
 
   /** Says who somebody is, pointing down at their head. Yours is the bright one. */
@@ -3690,6 +3752,11 @@ export class Renderer {
     return [[from, back], [from + back + 6, all - back - 6]];
   }
 
+  /** How far from the middle the two of them stand. A little further on a small screen, to be clear of what is between them. */
+  private get apart(): number {
+    return this.layout.upright ? 0.5 : this.layout.width < 660 ? 0.7 : 0.6;
+  }
+
   /** Where the two of them stand, and the names under them. */
   private stand(stacked: number, need: number): { foot: number; name: number; floor: number; top: number } {
     const { height, inset, upright } = this.layout;
@@ -3701,7 +3768,7 @@ export class Renderer {
   /** What is behind each of them: their colours, up to the seam. It is a lot to draw, so it is only done when something changes. */
   private readonly halves: { key: string; canvas: HTMLCanvasElement }[] = [];
   private half(kit: Kit, side: Side, { x: from, y: top, w, h: foot }: Rect, cut: (y: number) => number, floor: number): HTMLCanvasElement {
-    const { width, upright, detail } = this.layout;
+    const { width, detail } = this.layout;
     const key = [kit.name, kit.jersey, kit.plate, width, w, foot, floor, top, detail].join();
     const was = this.halves[side];
     if (was?.key === key) return was.canvas;
@@ -3732,7 +3799,7 @@ export class Renderer {
       g.lineTo(x, foot);
       g.fill();
     }
-    const centre = mid + (side ? 1 : -1) * mid * (upright ? 0.5 : 0.6);
+    const centre = mid + (side ? 1 : -1) * mid * this.apart;
     const mark = logo(kit, 96, '');
     const k = Math.max(1.6, Math.min(3, (floor - top) / 110));
     g.globalAlpha = 0.2;
@@ -3782,7 +3849,7 @@ export class Renderer {
   /** The height of everything between them and the buttons, on an upright screen. */
   private needed(screen: 'teams' | 'jerseys'): number {
     if (screen === 'teams') return this.brief ? 98 : 136;
-    return this.brief ? 58 : this.touch ? Math.max(154, Math.ceil(42 * this.layout.unit) * 4 + 14) : 154;
+    return this.brief ? 58 : this.touch ? Math.max(154, Math.ceil(44 * this.layout.unit) * 4 + 14) : 154;
   }
   /** Asks for both pictures of a jersey, front and back. */
   private hurryJersey(kit: Kit, side: Side, o: Overlay): void {
@@ -3829,19 +3896,11 @@ export class Renderer {
     const mid = Math.round(width / 2);
     const n = PLACE_IDS.length;
     const low = height - inset.bottom - this.row - 14;
-    const top = inset.top + 12;
-    // Half as big again where there is room, which still falls on whole dots of the screen. Trimmed where there isn't.
-    const room = Math.floor((width - inset.left - inset.right - 16 - (n - 1) * 10) / n) - 8;
-    const scale = !upright && room >= 252 ? 1.5 : 1;
-    const [pw, ph] = upright ? [168, Math.min(86, Math.floor((low - top - 40) / n) - 18)] : [Math.min(168 * scale, room), Math.round(86 * scale)];
-    const w = upright ? Math.min(width - 24, 356) : pw + 8;
-    const h = upright ? ph + 8 : ph + (this.tall ? 64 : 54);
-    const block = upright ? n * (h + 10) - 10 : h;
-    this.heading('PICK YOUR RINK', mid, top, 16);
-    const from = Math.round(top + 34 + Math.max(4, (low - top - 34 - block) * (upright ? 0.4 : 0.5)));
+    this.heading('PICK YOUR RINK', mid, inset.top + 7);
+    const { w, h, scale, picture: p, name: strap, words, spots } = planCards(inset.left, width - inset.right, inset.top + 46, low - 10, upright, this.tall);
     PLACE_IDS.forEach((id, i) => {
       const on = o.menu!.index === i || (o.menu!.index === n && o.place === id);
-      const r = { x: Math.round(upright ? mid - w / 2 : mid + (i - (n - 1) / 2) * (w + 10) - w / 2), y: upright ? from + i * (h + 10) : from, w, h };
+      const { x, y } = spots[i]!;
       g.save();
       if (!this.calm.matches) {
         const late = clamp(1 - (this.screenAge - i * 0.05) / 0.24, 0, 1) ** 3;
@@ -3852,39 +3911,26 @@ export class Renderer {
         g.translate(0, Math.round(late * 60) + (this.picking === id ? this.nod(this.pickedAt) : 0));
         g.globalAlpha = 1 - late;
       }
-      if (on) {
-        g.fillStyle = B.red;
-        g.fillRect(r.x - 4, r.y - 4, r.w + 8, r.h + 8);
-        g.fillStyle = B.white;
-        g.fillRect(r.x - 2, r.y - 2, r.w + 4, r.h + 4);
-      }
-      board(g, r.x, r.y, r.w, r.h, 0);
-      const [px, py] = [r.x + 4, r.y + 4];
+      board(g, x, y, w, h);
+      if (on) frame(g, x, y, w, h);
+      const [px, py] = [x + p.x, y + p.y];
       g.fillStyle = B.ink;
-      g.fillRect(px - 1, py - 1, pw + 2, ph + 2);
-      const picture = VIEWS[id];
-      if (picture.complete && picture.naturalWidth) g.drawImage(picture, (168 - pw / scale) / 2, (86 - ph / scale) / 2, pw / scale, ph / scale, px, py, pw, ph);
+      g.fillRect(px - 1, py - 1, p.w + 2, p.h + 2);
+      const view = VIEWS[id];
+      if (view.complete && view.naturalWidth) g.drawImage(view, (168 - p.w / scale) / 2, (86 - p.h / scale) / 2, p.w / scale, p.h / scale, px, py, p.w, p.h);
       if (!on) {
         g.fillStyle = veil(0.45);
-        g.fillRect(px, py, pw, ph);
+        g.fillRect(px, py, p.w, p.h);
       }
-      const { name, about } = PLACES[id];
-      const tall = 14;
-      const [bx, by, bw] = upright ? [r.x + pw + 9, r.y + 6, w - pw - 24] : [r.x + 4, r.y + ph - 13, pw - 22];
-      slab(g, bx, by, bw, 24, on ? B.paper : B.navy, on ? B.red : B.line);
-      letter(g, name, bx + 20, by + 5, fitting(name, tall, bw - 30), on ? LOOK.dark : { top: B.white, low: B.silver });
-      const tx = upright ? r.x + pw + 14 : r.x + 11;
-      let ty = upright ? r.y + 37 : r.y + ph + 18;
-      for (const line of about) {
-        drawText(g, line, tx, ty, on ? B.white : B.pale);
-        ty += this.tall ? 13 : 10;
-      }
+      slab(g, x + strap.x, y + strap.y, strap.w, NAME, on ? B.paper : B.navy, on ? B.red : B.line);
+      letter(g, PLACES[id].name, x + strap.at, y + strap.y + Math.round((NAME - strap.tall) / 2), strap.tall, on ? LOOK.dark : { top: B.white, low: B.silver });
+      words.lines[i]!.forEach((line, k) => drawText(g, line, x + words.x, y + words.y + k * words.step, on ? B.white : B.pale));
       g.restore();
-      this.tappable(r, i, false);
+      this.tappable({ x, y, w, h }, i, false);
     });
     strip(g, low, width, height - low);
-    const wide = Math.min(150, width * 0.4);
-    this.line({ x: inset.left + (upright ? 6 : 14), y: low + 7, w: wide, h: this.row }, o.menu.items[n]!, n, o.menu.index === n);
+    const { y, back, even } = this.bar(low);
+    this.line({ x: Math.round(back[0]), y, w: Math.round(back[1]), h: this.row }, o.menu.items[n]!, n, o.menu.index === n, even);
   }
   private picking: Place = 'arena';
   private pickedAt = -1;
@@ -3949,7 +3995,7 @@ export class Renderer {
         });
         return;
       }
-      const gap = this.tall ? 11 : 9;
+      const gap = this.tall ? 12 : 10;
       const each = gap * 2 + 7;
       const spare = r.h - (top - r.y) - 2;
       const least = 24 + each * 2;
@@ -4070,7 +4116,7 @@ export class Renderer {
       }
       g.fillStyle = on ? B.paper : B.blue;
       g.fillRect(Math.round(tab.x) + 2, Math.round(tab.y) + 2, Math.round(tab.w) - 4, Math.round(tab.h) - 4);
-      const [sx, sy] = beside ? [tab.x + 3, tab.y + tab.h / 2 - 13] : [tab.x + tab.w / 2 - 13, tab.y + tab.h / 2 - 19];
+      const [sx, sy] = beside ? [tab.x + 6, tab.y + tab.h / 2 - 13] : [tab.x + tab.w / 2 - 13, tab.y + tab.h / 2 - 19];
       for (const [dx, dy] of [[-1, 0], [1, 0], [0, -1], [0, 1]] as const) icon(g, 'shirt', sx + dx, sy + dy, B.ink, B.ink, 2);
       if (locked) {
         // Only its shape can be seen until it is won.
@@ -4080,7 +4126,7 @@ export class Renderer {
       const label = locked ? 'CUP WIN' : wear === 'alternate' ? 'ALT' : wear.toUpperCase();
       const color = on ? B.navy : locked ? B.gold : B.white;
       // There, two words only fit on two lines.
-      if (beside) label.split(' ').forEach((word, k, all) => drawText(g, word, tab.x + 32, tab.y + tab.h / 2 + 2 - all.length * 5 + k * 10, color));
+      if (beside) label.split(' ').forEach((word, k, all) => drawText(g, word, tab.x + 39, tab.y + tab.h / 2 + 2 - all.length * 5 + k * 10, color));
       else drawText(g, label, tab.x + tab.w / 2 + 1, tab.y + tab.h / 2 + 10, color, { align: 0.5 });
       g.globalAlpha = 1;
       if (open || locked) this.tappable(tab, 4 + side * ALL_WEARS.length + i, false);
@@ -4098,14 +4144,18 @@ export class Renderer {
   private drawPaused(o: Overlay): void {
     const { g, layout } = this;
     this.dim(0.3);
-    const count = o.menu?.items.length ?? 0;
-    const menu = count * (this.row + 4);
-    const wide = Math.min(layout.width - 40, 316);
-    const x = Math.round((layout.width - wide - 14) / 2);
-    const top = Math.max(layout.inset.top + 6, Math.round((layout.height - menu - 62) / 2));
-    board(g, x - 12, top + 18, wide + 40, menu + 52);
-    this.heading('TIMEOUT', layout.width / 2, top + 2, 24);
-    if (o.menu) this.drawMenu(o.menu, top + 58, 0, x, wide);
+    const { x, y, w, h } = this.timeout(o);
+    board(g, x, y, w, h);
+    this.heading('TIMEOUT', layout.width / 2, y - 16, 24);
+    if (o.menu) this.drawMenu(o.menu, y + 40, 0, x + 20, w - 40 - lean(this.row) + GROW);
+  }
+
+  /** Where the board with the pause menu goes. */
+  private timeout(o: Overlay): Rect {
+    const { layout } = this;
+    const h = (o.menu?.items.length ?? 0) * (this.row + 4) + 52;
+    const w = Math.min(layout.width - 24, 356);
+    return { x: Math.round((layout.width - w) / 2), y: Math.max(layout.inset.top + 24, Math.round((layout.height - h - 10) / 2) + 18), w, h };
   }
 
   /** Thumb controls. The buttons say what they will do right now. */
@@ -4126,8 +4176,8 @@ export class Renderer {
       g.arc(Math.round(cx), Math.round(cy), r, 0, 7);
       g.fill();
     };
-    // Over the rink, they would cover a replay, or the score between periods, when there is nothing to steer. The pause button stays.
-    const hidden = (this.film || (w.phase === 'break' && !m?.flood)) && !layout.upright;
+    // Over the rink, they would cover a replay, a call, who scored, or the score between periods, when there is nothing to steer. The pause button stays.
+    const hidden = (this.film || (m && ['goal', 'dead', 'whistle'].includes(w.phase)) || (w.phase === 'break' && !m?.flood)) && !layout.upright;
     if (!fight && !hidden) {
       disc(x, y, stick.r + 3, veil(0.6));
       disc(x, y, stick.r + 1, over(B.pale, 0.7));
@@ -4240,8 +4290,9 @@ export class Renderer {
     if (tall > 110) ["IT'S WITH YOUR", 'OTHER JERSEYS'].forEach((l, i) => drawText(g, l, tx, y + 96 + i * 13, B.pale));
     // The way on is the first in the menu, but on the right.
     const [left, right] = this.pair(x + 6, wide - 26);
+    const even = this.evenly((o.menu?.items ?? []).map((text, i) => [text, (i ? left : right)[1]]), this.row);
     for (const [i, [at, w]] of [right, left].entries()) {
-      if (o.menu) this.line({ x: Math.round(at), y: y + tall + 14, w: Math.round(w), h: this.row }, o.menu.items[i]!, i, i === o.menu.index);
+      if (o.menu) this.line({ x: Math.round(at), y: y + tall + 14, w: Math.round(w), h: this.row }, o.menu.items[i]!, i, i === o.menu.index, even);
     }
   }
 
@@ -4269,7 +4320,7 @@ export class Renderer {
     this.heading(title, mid, y + 5 + (30 - tall) / 2, tall);
     y += short ? 46 : 54;
     const wide = this.boxScore(m, y, mid);
-    if (o.menu) this.drawMenu(o.menu, y + (short ? 95 : 98), 0, Math.round(mid - wide / 2), wide - 8);
+    if (o.menu) this.drawMenu(o.menu, y + (short ? 95 : 98), 0, Math.round(mid - wide / 2), wide - lean(this.row) + GROW);
   }
 
   /** Every control for both players. Pick a square, then press its new key. */
@@ -4288,7 +4339,7 @@ export class Renderer {
     const y = Math.max(8, Math.round((layout.height - tall) / 2));
     board(g, left, y, wide, tall, 29);
     icon(g, 'keys', left + 14, y + 9, B.white, B.gold);
-    letter(g, 'CONTROLS', left + 36, y + 7, 16, LOOK.cool);
+    letter(g, 'CONTROLS', left + 36, y + 8, TITLE, LOOK.cool);
     if (o.asking !== null) drawText(g, 'ESC CANCELS', left + wide - 14, y + 12, B.pale, { align: 1 });
     const top = y + 58;
     const from = left + 12 + names;
@@ -4327,10 +4378,11 @@ export class Renderer {
       });
     }
     const foot = top + rows * step + 6;
-    const half = Math.floor((wide - 36) / 2);
-    for (const k of [0, 1]) {
+    const pair = this.pair(left + 11, wide - 30);
+    const even = this.evenly(pair.map(([, w], k) => [o.menu!.items[MUTE + 1 + k]!, w]), 27);
+    for (const [k, [x, w]] of pair.entries()) {
       const i = MUTE + 1 + k;
-      this.line({ x: left + 11 + k * (half + 4), y: foot, w: half, h: 27 }, o.menu.items[i]!, i, o.menu.index === i);
+      this.line({ x: Math.round(x), y: foot, w: Math.round(w), h: 27 }, o.menu.items[i]!, i, o.menu.index === i, even);
     }
     if (o.clash !== null) {
       // An error, in a box of its own so that it isn't only the colour that says so.
@@ -4353,6 +4405,10 @@ const PLATE = 44;
 const TABS = 94;
 /** How tall the signs over the two teams' heads are. */
 const TAG = 26;
+/** The size of every screen's title. */
+const TITLE = 14;
+/** How much longer a line of a menu gets when it is picked out. */
+const GROW = 14;
 const MENU_END: Partial<Record<Overlay['screen'], number>> = { jerseys: 4 };
 /** Settings that show everything they can be, as the menu spells them. */
 const CHOICES: Record<string, readonly string[]> = { DIFFICULTY: Object.values(LEVEL_NAMES) };

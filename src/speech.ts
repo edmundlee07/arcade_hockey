@@ -46,7 +46,7 @@ export function lineOf(o: Overlay, index: number): string {
   if (o.screen === 'keys' && index <= MUTE) {
     return `${index === MUTE ? '' : `${plain(KEY_SETS[index % 2]!)}, `}${plain(squareName(index)).replace(' / ', ' or ')}: ${spokenKey(keyAt(index))}`;
   }
-  if (o.screen === 'places' && index < PLACE_IDS.length) return `${plain(text)}. ${sentence(PLACES[PLACE_IDS[index]!].about.join(' '))}`;
+  if (o.screen === 'places' && index < PLACE_IDS.length) return `${plain(text)}. ${sentence(PLACES[PLACE_IDS[index]!].about)}`;
   return plain(text.replace(/\s*< (.*) >$/, ': $1'));
 }
 

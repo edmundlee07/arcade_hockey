@@ -3,6 +3,7 @@ import type { Place } from '../data/places';
 import { RINK } from '../data/tuning';
 import { CENTER_X } from '../sim/rink';
 import type { GameEvent } from '../sim/types';
+import { HORNS, lengthOf } from './horns';
 import { BUILDS, notesOf, STROLLS } from './music';
 import { TEAM_IDS } from '../data/teams';
 import type { TeamId } from '../data/teams';
@@ -15,6 +16,8 @@ export type SoundMode = 'on' | 'effects' | 'off';
 /** How loud the crowd is when nothing is happening, and with the puck right by a net. */
 const MURMUR = 0.17;
 const TENSE = 0.4;
+/** The same for the people round an outdoor rink, who are far fewer. */
+const [CHATTER, LOUDER] = [0.14, 0.27];
 
 /** Where a sound goes: seconds from now, how fast it starts, and how much of it echoes round the arena. */
 interface Way { at?: number; attack?: number; wet?: number }
@@ -56,6 +59,7 @@ export class Sound {
   private ctx: AudioContext | null = null;
   private master!: GainNode;
   private crowd!: GainNode;
+  private openAir!: BiquadFilterNode;
   private noise!: AudioBuffer;
   private organ!: GainNode;
   private pipe!: PeriodicWave;
@@ -163,7 +167,11 @@ export class Sound {
     // Both silent until their sounds have been made.
     this.crowd = ctx.createGain();
     this.crowd.gain.value = MURMUR;
-    this.crowd.connect(this.master);
+    // Outdoors it loses the rumble of a full building, and is only voices.
+    this.openAir = ctx.createBiquadFilter();
+    this.openAir.type = 'highpass';
+    this.openAir.frequency.value = 20;
+    this.crowd.connect(this.openAir).connect(this.master);
     this.blades = ctx.createGain();
     this.blades.gain.value = 0;
     this.blades.connect(this.master);
@@ -504,12 +512,13 @@ export class Sound {
     this.ear.y = y;
     const t = this.ctx.currentTime;
     this.blades.gain.setTargetAtTime(speed < 30 ? 0 : Math.min(1, speed / 230) * 0.03, t, 0.08);
-    this.base = (MURMUR + (TENSE - MURMUR) * danger) * this.house;
+    const { full } = this;
+    const [calm, tense] = full ? [MURMUR, TENSE] : [CHATTER, LOUDER];
+    this.base = (calm + (tense - calm) * danger) * this.house;
+    this.openAir.frequency.setTargetAtTime(full ? 20 : 340, t, 0.1);
     // It breathes a little, even when nothing is happening.
     this.mood += (Math.random() * 2 - 1) * 0.6 * Math.sqrt(dt) - this.mood * 0.35 * dt;
     this.base *= Math.exp(Math.max(-0.4, Math.min(0.4, this.mood * 0.5)));
-    const { full } = this;
-    if (!full) this.base = 0;
     // A stadium has walls, but they are a long way off.
     this.walls.gain.setTargetAtTime({ arena: 1, classic: 0.6, pond: 0.12, backyard: 0.12 }[this.venue], t, 0.1);
     // It comes and goes in gusts. The lake is more open than the yard.
@@ -520,9 +529,12 @@ export class Sound {
       this.lone = 2.5 + Math.random() * 5;
       const what = Math.random();
       if (!full) {
-        this.lone *= 1.6;
-        if (this.venue === 'backyard' && what < 0.35) this.bark(0.1);
-        else this.sample('hey', 0.08, { side: Math.random() * 1.6 - 0.8, rate: 0.95 + Math.random() * 0.5 });
+        const side = Math.random() * 1.6 - 0.8;
+        this.lone *= 0.8;
+        if (this.venue === 'backyard' && what < 0.2) this.bark(0.1);
+        else if (what < 0.75) this.sample('hey', 0.11, { side, rate: 0.95 + Math.random() * 0.5 });
+        // Mittens, which don't clap very loud.
+        else for (let i = 0; i < 5; i++) this.sample('clap', 0.07, { at: i * 0.24 + Math.random() * 0.03, side, rate: 0.72 });
       } else this.sample(what < 0.45 ? 'hey' : what < 0.7 ? 'whistle' : 'applause', what < 0.45 ? 0.16 : 0.07, { wet: 0.9, side: Math.random() * 1.6 - 0.8 });
     }
     if ((this.along -= dt) <= 0) {
@@ -661,19 +673,20 @@ export class Sound {
       case 'goal':
         this.side = 0;
         if (!this.full) {
+          // Somebody has brought the team's own horn along, on the back of a truck.
+          this.sample('horn', ours ? 1.2 : 0.8, { wet: 0.25, side: 0.3, copy: TEAM_IDS.indexOf(team) });
           this.few(ours ? 'yeah' : 'groan', 1);
+          this.swell(ours ? 0.42 : 0.16, ours ? 4.5 : 1.5, 0.5);
           break;
         }
         if (!ours) {
           // The visitors get theirs too, from the far end of the building.
-          this.sample('horn', 0.3, { wet: 0.7, copy: TEAM_IDS.indexOf(team) });
-          this.react('groan', 0.6);
-          this.around('boo', 0.28, 0.8);
+          this.sample('horn', 1, { wet: 0.9, copy: TEAM_IDS.indexOf(team) });
+          this.react('groan', 0.4);
+          this.around('boo', 0.28, 1.2);
           break;
         }
-        this.sample('horn', 0.62, { wet: 0.5, copy: TEAM_IDS.indexOf(team) });
-        this.react('yeah', 0.8, 7);
-        this.sample('applause', 0.5, { at: 0.35, wet: 0.5, side: -0.2 });
+        this.celebrate(team);
         this.bench(14, 0.3, 0.5);
         break;
       case 'bump':
@@ -844,6 +857,22 @@ export class Sound {
     }
   }
 
+  /**
+   * The horn comes first, on its own, with everybody already on their feet
+   * under it. The roar only takes over as it ends. Both at once, all that could
+   * be heard was the roar.
+   */
+  private celebrate(team: TeamId): void {
+    const horn = lengthOf(HORNS[team].blasts);
+    this.sample('horn', 1.15, { wet: 0.7, side: 0, copy: TEAM_IDS.indexOf(team) });
+    this.around('yeah', 0.3, 0.07);
+    this.around('yeah', 0.8, horn - 0.9);
+    this.sample('applause', 0.5, { at: horn - 0.3, wet: 0.5, side: -0.2 });
+    const t = this.ctx!.currentTime;
+    this.swell(0.34, horn + 5, 0.3);
+    this.crowd.gain.setTargetAtTime(0.66, t + horn - 0.5, 0.4);
+  }
+
   /** From both sides of the building, a different crowd on each. */
   private around(what: SampleName, volume: number, at: number): void {
     for (const side of [-0.8, 0.8]) this.sample(what, volume * 0.75, { at: at + (side > 0 ? 0.03 : 0), wet: 0.6, side });
@@ -851,7 +880,11 @@ export class Sound {
 
   /** Everybody in the building at once. */
   private react(how: 'ooh' | 'yeah' | 'groan', volume: number, seconds = 1): void {
-    if (!this.full) return this.few(how, volume);
+    if (!this.full) {
+      this.few(how, volume);
+      this.swell(0.12 + volume * 0.16, seconds, 0.3);
+      return;
+    }
     this.around(how, volume, 0.07);
     this.swell(0.3 + volume * 0.45, seconds, how === 'yeah' ? 0.45 : 0.12);
   }
@@ -1025,7 +1058,6 @@ export class Sound {
   }
 
   private swell(to: number, seconds: number, build = 0.12): void {
-    if (!this.full) return;
     const t = this.ctx!.currentTime;
     this.crowd.gain.cancelScheduledValues(t);
     this.crowd.gain.setTargetAtTime(Math.max(to, this.base), t, build);

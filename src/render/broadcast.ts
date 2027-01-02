@@ -119,8 +119,7 @@ export function block(g: G, x: number, y: number, w: number, h: number, face: st
 }
 
 /**
- * A board to write on, with two corners cut off, brackets in the other two,
- * and a faint grid. The first `head` rows are a lighter heading over a line.
+ * A board to write on, with two corners cut off and a faint grid. The first `head` rows are a lighter heading over a line.
  */
 export function board(g: G, x: number, y: number, w: number, h: number, head = 0, accent: string = B.red): void {
   [w, h, head] = [Math.round(w), Math.round(h), Math.round(head)];
@@ -138,15 +137,23 @@ export function board(g: G, x: number, y: number, w: number, h: number, head = 0
       if (head && py < head) return tone(py / head, odd);
       if (head && py < head + 2) return accent;
       if (head && py === head + 2) return shade(accent, -0.55);
-      // Brackets in the corners that aren't cut.
-      const [right, low] = [w - 1 - px, h - 1 - py];
-      const first = head ? py - head : py;
-      if ((right >= 6 && right < 16 && first === 7) || (right === 6 && first >= 7 && first < 14)) return PANEL.line;
-      if ((px >= 6 && px < 16 && low === 6) || (px === 6 && low >= 6 && low < 13)) return PANEL.line;
       if (px % 6 === 3 && py % 6 === 3) return PANEL.dot;
       return (py - head) / h + (odd ? 0.06 : -0.06) < 0.3 ? PANEL.top : PANEL.foot;
     };
   }), Math.round(x), Math.round(y));
+}
+
+/** Goes around the board that is picked: white and then red, with the same two corners cut off. */
+export function frame(g: G, x: number, y: number, w: number, h: number): void {
+  const by = 4;
+  g.drawImage(paint(`frame${w}x${h}`, w + by * 2, h + by * 2, () => {
+    const inside = (px: number, py: number, out: number) => {
+      const [u, v] = [px - by + out, py - by + out];
+      const [wide, high, cut] = [w + out * 2, h + out * 2, 7 + Math.round(out * 0.6)];
+      return u >= 0 && v >= 0 && u < wide && v < high && u + v >= cut && wide - 1 - u + (high - 1 - v) >= cut;
+    };
+    return (px, py) => (!inside(px, py, 4) || inside(px, py, 0) ? '' : inside(px, py, 2) ? B.white : B.red);
+  }), Math.round(x) - by, Math.round(y) - by);
 }
 
 /** A small box for a line or two of text, with a stripe down its front. */
@@ -210,7 +217,7 @@ const ICONS = {
   puck: '.............|.............|....#####....|..##ooooo##..|.#ooooooooo#.|#ooooooooooo#|##ooooooooo##|####ooooo####|#############|#############|.###########.|...#######...|.............',
   back: '.............|.....#.......|....##.......|...###.......|..#########..|.###########.|..#########..|...###....##.|....##....##.|.....#...###.|......#####..|......####...|.............',
   level: '.............|..........###|..........###|..........###|......###.###|......###.###|......###.###|..###.###.###|..###.###.###|..###.###.###|..###.###.###|.............|ooooooooooooo',
-  ice: '......#......|..#...#...#..|...#..#..#...|....#.#.#....|.....###.....|..#..###..#..|######o######|..#..###..#..|.....###.....|....#.#.#....|...#..#..#...|..#...#...#..|......#......',
+  arena: '.............|...#######...|.####ooo####.|###ooooooo###|##ooooooooo##|###ooooooo###|#.###ooo###.#|#...#####...#|#.#.......#.#|#.#.##.##.#.#|.##.##.##.##.|..#.##.##.#..|.....#.#.....',
 } as const;
 export type Icon = keyof typeof ICONS;
 
@@ -228,7 +235,7 @@ export function icon(g: G, name: Icon, x: number, y: number, main: string, other
 const MATCHING: readonly (readonly [string, Icon])[] = [
   ['CUP', 'cup'], ['QUICK', 'sticks'], ['FACE', 'sticks'], ['2 PL', 'sticks'], ['SHOOTOUT', 'net'], ['PRACTICE', 'cone'], ['CONTROLS', 'keys'], ['RESET', 'keys'],
   ['SOUND', 'sound'], ['KEEP', 'play'], ['START', 'again'], ['REMATCH', 'again'], ['MAIN', 'home'], ['CHANGE', 'shirt'], ['PICK J', 'shirt'],
-  ['PICK YOUR T', 'shirt'], ['PICK YOUR J', 'shirt'], ['PICK YOUR R', 'ice'], ['BACK', 'back'], ['DIFFICULTY', 'level'], ['WEAR', 'shirt'], ['LATER', 'back'],
+  ['PICK YOUR T', 'shirt'], ['PICK YOUR J', 'shirt'], ['PICK YOUR R', 'arena'], ['BACK', 'back'], ['DIFFICULTY', 'level'], ['WEAR', 'shirt'], ['LATER', 'back'],
 ];
 export const iconFor = (text: string): Icon | null => MATCHING.find(([start]) => text.startsWith(start))?.[1] ?? null;
 

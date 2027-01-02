@@ -168,13 +168,15 @@ Everything here is only for show. None of it can change how a match goes.
   `crowd.mp3`) are used in place of the made ones. The crowd is one steady nine
   seconds; its roars and cheers are the same nine seconds, swelling. Without the
   files the game makes its own.
-- **A goal horn for each team**, all our own (`src/audio/horns.ts`). Boston: a ship
+- **A goal horn for each team**, all our own (`src/audio/horns.ts`). It is heard first, well above the crowd, and the roar takes
+  over as it ends. On the pond and in the backyard it comes off the back of a truck. Boston: a ship
   in the harbour. Chicago: two barks and a howl. Detroit: a big truck. Montreal:
   hoo, hoo-hoo, hoooo. New York: an express train. Toronto: the steam whistle at
   the lumber mill. The other team's sounds from the far end of the building. The
   end of a period has one that belongs to the rink: one huge chord over a
   very deep pipe, shaped to match measurements of real ones, that growls and rings round the building. The organ waits for it. Outdoors without a crowd it is the
-  referee's whistle and somebody's little horn in a can.
+  referee's whistle and somebody's little horn in a can. The pond and the backyard have a small crowd of their own,
+  which is the same recording without the rumble of a building, plus voices, mittens and a cowbell.
 - **And of an old barn.** While the puck is in play the organist strolls along quietly underneath: a shuffle, a
   skating waltz, a march and a blues, all our own, with long notes, a walking bass, the shiver of an old electric
   organ, and a rest between them. With the puck in the other team's end it sometimes climbs, a step at a time. There are no
