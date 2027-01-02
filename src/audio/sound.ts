@@ -739,12 +739,13 @@ export class Sound {
         if (!this.full) {
           // Somebody has a whistle, and somebody else brought a can with a little horn on it.
           this.whistle(1.1);
-          if (p === 1) this.sample('horn', 0.26, { at: 0.32, wet: 0.3, side: -0.35, rate: 1.9, copy: TEAM_IDS.length });
+          if (p === 1) this.sample('horn', 0.26, { at: 0.32, wet: 0.3, side: -0.35, copy: TEAM_IDS.length + 1 });
           this.few('yeah', 0.6);
           break;
         }
-        // Shorter when only one shot has run out of time.
-        this.sample('horn', p === 1 ? 0.6 : 0.34, { wet: 0.6, rate: p === 1 ? 1 : 1.5, copy: TEAM_IDS.length });
+        // Only a small one when a single shot has run out of time.
+        if (p === 1) this.sample('horn', 0.58, { wet: 0.8, copy: TEAM_IDS.length });
+        else this.sample('horn', 0.34, { wet: 0.6, rate: 0.8, copy: TEAM_IDS.length + 1 });
         this.swell(0.45, p === 1 ? 2.6 : 1.5);
         this.sample('applause', 0.4, { at: p === 1 ? 1.3 : 0.5, wet: 0.5 });
         break;

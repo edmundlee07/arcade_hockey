@@ -172,8 +172,8 @@ Everything here is only for show. None of it can change how a match goes.
   in the harbour. Chicago: two barks and a howl. Detroit: a big truck. Montreal:
   hoo, hoo-hoo, hoooo. New York: an express train. Toronto: the steam whistle at
   the lumber mill. The other team's sounds from the far end of the building. The
-  end of a period has one that belongs to the rink: a long, flat blast from an old
-  scoreboard, which the organ waits for. Outdoors without a crowd it is the
+  end of a period has one that belongs to the rink: one huge chord over a
+  very deep pipe, shaped to match measurements of real ones, that growls and rings round the building. The organ waits for it. Outdoors without a crowd it is the
   referee's whistle and somebody's little horn in a can.
 - **And of an old barn.** While the puck is in play the organist strolls along quietly underneath: a shuffle, a
   skating waltz, a march and a blues, all our own, with long notes, a walking bass, the shiver of an old electric

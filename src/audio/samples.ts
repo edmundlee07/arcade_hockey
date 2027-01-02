@@ -1,5 +1,5 @@
 import { TEAM_IDS } from '../data/teams';
-import { BUZZER, HORNS, lengthOf } from './horns';
+import { BUZZER, CAN, HORNS, lengthOf } from './horns';
 import type { Horn } from './horns';
 
 /**
@@ -250,8 +250,9 @@ function* lone(): Making {
 }
 
 /** Pipes on compressed air. */
-function* blow({ pipes, bright, blasts, air, climb, sag = 0 }: Horn): Making {
-  const out = blank(lengthOf(blasts) + 0.25);
+function* blow({ pipes, bright, blasts, air, climb, sag = 0, arena }: Horn): Making {
+  const out = blank(lengthOf(blasts) + (arena ? 1.1 : 0.25));
+  const reach = arena ? 4200 : 5200;
   const breath = new Band(1100, 1.4);
   // How far open the valve is, and how much pressure is behind it.
   const [open, bend] = [new Float32Array(out.length), new Float32Array(out.length)];
@@ -272,7 +273,7 @@ function* blow({ pipes, bright, blasts, air, climb, sag = 0 }: Horn): Making {
   for (const [pipe, loud] of pipes) {
     // One turn of the note: brassy up to `bright`, and duller the higher it goes.
     const wave = new Float32Array(1024);
-    for (let n = 1; n * pipe < 5200; n++) {
+    for (let n = 1; n * pipe < reach; n++) {
       const start = random() * 6;
       for (let i = 0; i < 1024; i++) wave[i]! += (loud * sin(start + (2 * PI * n * i) / 1024)) / (1 + ((n * pipe) / bright) ** 2);
     }
@@ -293,7 +294,40 @@ function* blow({ pipes, bright, blasts, air, climb, sag = 0 }: Horn): Making {
     if (i % 9000 === 8999) yield;
     out[i]! += breath.run(hiss()) * air * open[i]!;
   }
-  return level(out);
+  return level(arena ? yield* fill(out, arena) : out);
+}
+
+/** A horn that is too big for its building: blown until it growls, hardest at first, and heard again from the far end. */
+function* fill(dry: Float32Array, { drive, punch, echoes }: NonNullable<Horn['arena']>): Making {
+  const out = blank(dry.length / rate);
+  const size = loudness(dry);
+  // Chest, throat and teeth, so that it is as deep and as sharp as the real thing.
+  const parts = [[new Band(104, 0.5), 0.9], [new Band(1500, 0.9), 0.15], [new Band(4300, 1.1), 1.5]] as const;
+  let flutter = 0;
+  for (let i = 0; i < dry.length; i++) {
+    if (i % 9000 === 8999) yield;
+    const t = i / rate;
+    // The air never comes quite evenly.
+    flutter += (hiss() * 0.5 - flutter) * 0.004;
+    const hard = drive * (1 + punch * exp(-t / 0.16)) * (1 + flutter * 1.6);
+    const x = Math.tanh((dry[i]! / size) * hard * 0.6);
+    let sum = x;
+    for (const [band, loud] of parts) sum += band.run(x) * loud;
+    out[i] = sum * (1 + 0.5 * exp(-t / 0.12));
+  }
+  // Each time it comes back there is less of the top left.
+  for (const [late, loud] of echoes) {
+    const from = Math.round(late * rate);
+    let dull = 0;
+    for (let i = from; i < out.length; i++) {
+      if (i % 9000 === 8999) yield;
+      dull += (out[i - from]! - dull) * 0.3;
+      out[i]! += dull * loud;
+    }
+  }
+  const end = Math.round(rate * 0.3);
+  for (let i = 0; i < end; i++) out[out.length - 1 - i]! *= i / end;
+  return out;
 }
 
 /** Two hands meeting. */
@@ -438,7 +472,7 @@ export const MAKERS = {
   groan: { copies: 2, dull: true, make: () => shout(1.8, 12, [610, 960, 2400], (t) => 1.15 - t * 0.42, 0.25, 0.15, 0.6) },
   boo: { copies: 2, dull: true, make: () => shout(2.4, 12, [310, 720, 2250], (t) => 1 - t * 0.12, 0.5, 0.12, 0.35) },
   /** One for each team, in the order of TEAM_IDS, and the one for the end of a period. */
-  horn: { copies: TEAM_IDS.length + 1, dull: true, make: (copy) => blow(copy < TEAM_IDS.length ? HORNS[TEAM_IDS[copy]!] : BUZZER) },
+  horn: { copies: TEAM_IDS.length + 2, dull: true, make: (copy) => blow(copy < TEAM_IDS.length ? HORNS[TEAM_IDS[copy]!] : copy === TEAM_IDS.length ? BUZZER : CAN) },
   /** One voice from the stands. */
   hey: { copies: 3, make: () => lone() },
   /** Someone whistling through their fingers. */

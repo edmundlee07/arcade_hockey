@@ -14,6 +14,12 @@ export interface Horn {
   climb: readonly [share: number, seconds: number];
   /** How far the pitch drops as the air runs out. */
   sag?: number;
+  /**
+   * For one as big as the building. How hard it is blown, which makes it growl,
+   * how much harder in the first moment, and when it comes back off the far
+   * stands, in seconds, and how loud.
+   */
+  arena?: { drive: number; punch: number; echoes: readonly (readonly [late: number, loud: number])[] };
 }
 
 /**
@@ -37,11 +43,17 @@ export const HORNS: Record<TeamId, Horn> = {
 };
 
 /**
- * Belongs to the rink and not to a team: the end of a period. One long, flat
- * blast from an old scoreboard, with two pipes rubbing against each other so
- * that nobody takes it for a goal.
+ * Belongs to the rink and not to a team: the end of a period. Real ones were
+ * measured for it: a very deep pipe as loud as the ones above it, a full chord,
+ * and a lot of bite. One blast, all our own, and the building rings after it.
  */
-export const BUZZER: Horn = { pipes: [[116.5, 0.8], [174.6, 1], [233.1, 0.9], [246.9, 0.75]], bright: 1300, blasts: [[0, 2.2]], air: 0.2, climb: [0.02, 0.03], sag: 0.05 };
+export const BUZZER: Horn = {
+  pipes: [[103.8, 1], [155.6, 0.7], [207.7, 0.95], [261.6, 0.6], [311.1, 0.4]], bright: 620, blasts: [[0, 2.4]], air: 0.3, climb: [0.07, 0.07], sag: 0.05,
+  arena: { drive: 1.5, punch: 1.6, echoes: [[0.13, 0.3], [0.24, 0.22], [0.39, 0.16], [0.61, 0.1]] },
+};
+
+/** The kind that is sold in a can, for where there is no building to put a big one in. */
+export const CAN: Horn = { pipes: [[248.5, 0.8], [394.6, 1], [497, 0.9]], bright: 1900, blasts: [[0, 1]], air: 0.35, climb: [0.03, 0.03] };
 
 /** When the last blast is over. */
 export const lengthOf = (blasts: Horn['blasts']): number => Math.max(...blasts.map(([start, long]) => start + long));

@@ -423,6 +423,10 @@ describe('rink sounds', () => {
     expect(BUZZER.blasts).toHaveLength(1);
     expect(lengthOf(BUZZER.blasts)).toBeGreaterThan(2);
     expect(lengthOf(BUZZER.blasts)).toBeLessThan(MATCH.breakTime);
+    // The building goes on ringing after it, and there is nothing left at the end.
+    const rings = run('horn', 6);
+    expect(rings.length / rateOf('horn')).toBeGreaterThan(lengthOf(BUZZER.blasts) + 0.8);
+    expect(Math.abs(rings.at(-1)!)).toBeLessThan(0.001);
     for (const h of Object.values(HORNS)) {
       // Nobody else has both one blast and anything like the same lowest note.
       const apart = Math.abs(12 * Math.log2(h.pipes[0]![0] / BUZZER.pipes[0]![0]));
