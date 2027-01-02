@@ -54,10 +54,10 @@ export const lossLine = (by: number, turn: number): string => pick(LOSSES[by < 2
 /** The same one for as long as `turn` stays the same. */
 export const pick = <T>(from: readonly T[], turn: number): T => from[Math.floor(turn) % from.length]!;
 
-/** What each line of the main menu is for, in a few words. Lines that explain themselves go without. */
+/** A nudge towards each line of the main menu. What it is for is clear from its name. Lines that explain themselves go without. */
 export const BLURBS: Record<string, string> = {
-  'CUP FINAL': 'ONE GAME FOR THE CUP', 'QUICK MATCH': 'ANY TEAM, ANY ICE', SHOOTOUT: 'JUST YOU AND THE GOALIE', '2 PLAYERS': 'SAME COUCH, SAME KEYS',
-  PRACTICE: 'THE ICE TO YOURSELF', CONTROLS: 'CHANGE ANY KEY', SOUND: 'HORNS, SKATES AND ORGAN',
+  'CUP FINAL': 'PLAYOFF BEARD REQUIRED', 'QUICK MATCH': 'SKATES ON, BRAIN OFF', SHOOTOUT: 'NO PRESSURE, HOTSHOT', '2 PLAYERS': 'STILL FRIENDS AFTER?',
+  PRACTICE: 'NOBODY SAW THAT MISS', CONTROLS: 'BLAME THE BUTTONS', SOUND: 'HORNS, SKATES AND ORGAN',
 };
 
 /** What runs along the bottom of the main menu: last night's scores, then the news. */
