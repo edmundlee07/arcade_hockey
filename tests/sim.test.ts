@@ -1,4 +1,4 @@
-import { HORNS, lengthOf } from '../src/audio/horns';
+import { BUZZER, HORNS, lengthOf } from '../src/audio/horns';
 import { make, rateOf, SAMPLE_NAMES } from '../src/audio/samples';
 import { BUILDS, GOALS, notesOf, LOSE, REST, RIFFS, STROLLS, THEME, WIN } from '../src/audio/music';
 import { canUse, changeKey, FIXED, isPassing, keyAt, keyLabel, MUTE, PLAYER_KEYS, resetKeys, squareOf } from '../src/input/keyboard';
@@ -417,6 +417,17 @@ describe('rink sounds', () => {
       expect(lengthOf(h.blasts)).toBeLessThan(3);
       expect(run('horn', i).length / rateOf('horn')).toBeCloseTo(lengthOf(h.blasts) + 0.25, 1);
     });
+  });
+
+  it('ends a period with one long blast that fits in the break and is nobody\'s goal', () => {
+    expect(BUZZER.blasts).toHaveLength(1);
+    expect(lengthOf(BUZZER.blasts)).toBeGreaterThan(2);
+    expect(lengthOf(BUZZER.blasts)).toBeLessThan(MATCH.breakTime);
+    for (const h of Object.values(HORNS)) {
+      // Nobody else has both one blast and anything like the same lowest note.
+      const apart = Math.abs(12 * Math.log2(h.pipes[0]![0] / BUZZER.pipes[0]![0]));
+      expect(h.blasts.length > 1 || apart > 5).toBe(true);
+    }
   });
 });
 

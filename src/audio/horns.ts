@@ -36,8 +36,12 @@ export const HORNS: Record<TeamId, Horn> = {
   beavers: { pipes: [[98, 0.8], [220, 0.9], [293.7, 1], [392, 0.6]], bright: 800, blasts: [[0, 0.7], [0.9, 1.7]], air: 1.5, climb: [0.1, 0.12], sag: 0.1 },
 };
 
-/** Belongs to the rink and not to a team: the end of a period. */
-export const BUZZER: Horn = { pipes: [[130.8, 0.8], [207.7, 1], [261.6, 0.9]], bright: 1000, blasts: [[0, 1.6]], air: 0.3, climb: [0.03, 0.05] };
+/**
+ * Belongs to the rink and not to a team: the end of a period. One long, flat
+ * blast from an old scoreboard, with two pipes rubbing against each other so
+ * that nobody takes it for a goal.
+ */
+export const BUZZER: Horn = { pipes: [[116.5, 0.8], [174.6, 1], [233.1, 0.9], [246.9, 0.75]], bright: 1300, blasts: [[0, 2.2]], air: 0.2, climb: [0.02, 0.03], sag: 0.05 };
 
 /** When the last blast is over. */
 export const lengthOf = (blasts: Horn['blasts']): number => Math.max(...blasts.map(([start, long]) => start + long));

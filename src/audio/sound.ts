@@ -737,14 +737,16 @@ export class Sound {
       case 'horn':
         this.side = 0;
         if (!this.full) {
-          // Nobody has a horn, but somebody has a whistle.
+          // Somebody has a whistle, and somebody else brought a can with a little horn on it.
           this.whistle(1.1);
+          if (p === 1) this.sample('horn', 0.26, { at: 0.32, wet: 0.3, side: -0.35, rate: 1.9, copy: TEAM_IDS.length });
           this.few('yeah', 0.6);
           break;
         }
-        this.sample('horn', 0.4, { wet: 0.5, copy: TEAM_IDS.length });
-        this.swell(0.45, 2);
-        this.sample('applause', 0.4, { at: 0.5, wet: 0.5 });
+        // Shorter when only one shot has run out of time.
+        this.sample('horn', p === 1 ? 0.6 : 0.34, { wet: 0.6, rate: p === 1 ? 1 : 1.5, copy: TEAM_IDS.length });
+        this.swell(0.45, p === 1 ? 2.6 : 1.5);
+        this.sample('applause', 0.4, { at: p === 1 ? 1.3 : 0.5, wet: 0.5 });
         break;
       case 'trip':
         // Wood on a boot, and somebody going down.

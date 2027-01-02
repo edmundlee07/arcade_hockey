@@ -1,7 +1,7 @@
 import { GOALS, LOSE, REST, RIFFS, THEME, WIN } from './audio/music';
 import { Sound } from './audio/sound';
 import type { SoundMode } from './audio/sound';
-import { HORNS, lengthOf } from './audio/horns';
+import { BUZZER, HORNS, lengthOf } from './audio/horns';
 import { seasonOf } from './data/cup';
 import { PLACE_IDS, PLACES } from './data/places';
 import type { Place } from './data/places';
@@ -1023,20 +1023,22 @@ function tick(): void {
 }
 
 /** A short buzz for the big moments, on phones that can. */
-const BUZZ: Record<string, number> = { penalty: 30, trip: 25, glass: 60, hot: 30, golden: 30, honk: 15, hit: 35, goal: 90, punch: 12, post: 20, gloves: 40 };
+const BUZZ: Record<string, number> = { penalty: 30, trip: 25, glass: 60, hot: 30, golden: 30, honk: 15, hit: 35, goal: 90, horn: 60, punch: 12, post: 20, gloves: 40 };
 
 /** The organ fills the gaps between plays. */
 function stoppage(before: World['phase']): void {
   if (world.phase === 'lineup') sound.slam();
   if (before === 'drop' && world.phase === 'play') renderer.faceWon(world);
   if (world.phase === 'break') say(`End of the ${['first', 'second', 'third'][match!.period - 1] ?? 'last'} period. ${scoreLine(teams, world.score)}.`);
-  if (world.phase === 'break') organ(REST);
+  // Everything waits for the horn to finish.
+  const horn = lengthOf(BUZZER.blasts);
+  if (world.phase === 'break') organ(REST, false, horn);
   // Nerves: no organ until it is all over.
   else if (match?.duel && world.phase !== 'over') return;
   else if (world.phase === 'lineup' && before !== 'break') organ(RIFFS[riff++ % RIFFS.length]!);
   else if (world.phase === 'over') {
     const won = mode === 'two' || world.score[0] > world.score[1];
-    sound.music(won ? WIN : LOSE, false, 0.9);
+    sound.music(won ? WIN : LOSE, false, before === 'play' && !match?.duel ? horn + 0.1 : 0.9);
     renderer.finale(world, won);
     sound.whoosh();
   }
