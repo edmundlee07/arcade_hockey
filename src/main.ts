@@ -18,8 +18,7 @@ import { Renderer, SOUND_TAP, squareName } from './render/renderer';
 import type { Overlay, Sweep } from './render/renderer';
 import { HONOURS, LASTS, LIFTED, LINEUPS, LIT, OPENING, STARS, THEIRS } from './render/ceremony';
 import type { SceneKind } from './render/ceremony';
-import { closet, loadPrizes, savePrizes, win } from './prizes';
-import type { Prize } from './prizes';
+import { closet, crown, loadChamps, saveChamps } from './prizes';
 import { Reel } from './reel';
 import { Replay, WIPE } from './replay';
 import { createMatch, isOvertime, passComing, stepMatch } from './sim/match';
@@ -68,11 +67,12 @@ let venue: Place = 'arena';
 let teams: [TeamId, TeamId] = ['privateers', 'owls'];
 let picks: [TeamId, TeamId] = [known(load('team')) ?? 'privateers', 'owls'];
 /** What has been won so far, and anything new still to be shown off. */
-let prizes = loadPrizes();
-let fresh: Prize[] = [];
+let champs = loadChamps();
+/** Who has just won it for the first time, until they have been shown what they get. */
+let crowned: TeamId | null = null;
 /** What a team can wear: the old sweater only once it has been won. */
 /** The sweaters asked for: yours, and the other team's. */
-let wears: [Wear, Wear] = [closet(prizes, picks[0]).find((w) => w === load('wear')) ?? 'home', 'home'];
+let wears: [Wear, Wear] = [closet(champs, picks[0]).find((w) => w === load('wear')) ?? 'home', 'home'];
 let match: Match | null = createMatch([false, false], 'normal', seed(), 'normal', ['privateers', 'owls']);
 let world: World = match!.world;
 const players: [Input, Input] = [blank(), blank()];
@@ -110,7 +110,7 @@ let looking = true;
 const overlay: Overlay = {
   screen: 'start', menu: null, touch: matchMedia('(pointer: coarse)').matches, hints: [null, null], soloSet: 0,
   loaded: 0, stats: null, held: new Set(), picks, wears, two: false, asking: null, clash: null, note: '', shot: null, cup: '', scene: null, place, pad: null, buttons: { b1: false, b2: false }, quiet: false, hear: 'ask', credit: 0,
-  retro: prizes.retro, secret: prizes.secret, prize: null,
+  champs, prize: null,
 };
 renderer.setTouch(overlay.touch);
 renderer.onBlade = (x, y, power, stopping, who) => {
@@ -230,7 +230,7 @@ function menuItems(screen = overlay.screen): Item[] {
         // Every jersey can be clicked too. Keys never land on these.
         ...([0, 1] as const).flatMap((side) => (side ? WEARS : ALL_WEARS).map((wear) => ({ text: '', step: (by: number) => changeWear(side, by), pick: () => {
           overlay.note = '';
-          if (side === 0 && !closet(prizes, picks[0]).includes(wear)) overlay.note = wear === 'secret' ? 'SECRET' : 'LOCKED';
+          if (side === 0 && !closet(champs, picks[0]).includes(wear)) overlay.note = 'LOCKED';
           else if (side === 0) wearMine(wear);
           else overlay.wears = wears = [wears[0], wear];
           // On a phone, the start button stays lit.
@@ -247,10 +247,10 @@ function menuItems(screen = overlay.screen): Item[] {
     ];
     case 'prize': return [
       { text: 'WEAR IT NEXT', main: true, pick: () => {
-        wearMine(overlay.prize?.kind ?? 'home');
-        showPrizes();
+        wearMine('champs');
+        showPrize();
       } },
-      { text: 'LATER', pick: showPrizes },
+      { text: 'LATER', pick: showPrize },
     ];
     case 'over': return [
       { text: 'REMATCH', main: true, pick: () => start(mode) },
@@ -431,9 +431,9 @@ function wearMine(wear: Wear): void {
   save('wear', wear);
 }
 
-/** Shows whatever was won with the cup, one thing at a time, and then the result. */
-function showPrizes(): void {
-  overlay.prize = fresh.shift() ?? null;
+/** Shows the sweater that came with the cup, if it is the team's first, and then the result. */
+function showPrize(): void {
+  [overlay.prize, crowned] = [crowned, null];
   if (!overlay.prize) return go('over');
   go('prize');
   sound.unlock();
@@ -441,16 +441,14 @@ function showPrizes(): void {
 
 /** The cup is won. */
 function collect(): void {
-  const won = win(prizes, teams[0], Math.random());
-  ({ prizes, fresh } = won);
-  savePrizes(prizes);
-  overlay.retro = prizes.retro;
-  overlay.secret = prizes.secret;
+  crowned = champs.includes(teams[0]) ? null : teams[0];
+  overlay.champs = champs = crown(champs, teams[0]);
+  saveChamps(champs);
 }
 
 function changeWear(side: Side, by: number): void {
   overlay.note = '';
-  const mine = closet(prizes, picks[0]);
+  const mine = closet(champs, picks[0]);
   if (side === 0) return wearMine(mine[(mine.indexOf(wears[0]) + by + mine.length) % mine.length]!);
   // The other team can only change into something that stands out from yours.
   const free = wearsFor(picks, wears[0]);
@@ -468,7 +466,7 @@ function changeTeam(side: Side, by: number): void {
   if (side !== 0) return;
   save('team', picks[0]);
   // Not every team has found its old ones yet.
-  if (!closet(prizes, picks[0]).includes(wears[0])) wearMine('home');
+  if (!closet(champs, picks[0]).includes(wears[0])) wearMine('home');
 }
 
 function changeLevel(by: number): void {
@@ -1014,7 +1012,7 @@ function tick(): void {
     if (overlay.cup) {
       const mine = world.score[0] > world.score[1];
       if (mine) collect();
-      playScenes(mine ? HONOURS : THEIRS, showPrizes);
+      playScenes(mine ? HONOURS : THEIRS, showPrize);
     }
     else if (PLACES[venue].full && !match.duel) playScenes(STARS, () => go('over'));
     else go('over');

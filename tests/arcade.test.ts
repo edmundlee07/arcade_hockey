@@ -2,8 +2,7 @@ import { describe, expect, it } from 'vitest';
 import { PLACE_IDS } from '../src/data/places';
 import { bulk, FLOOD, GOLDEN, MATCH, QUIRKS, RINK, SHOT, SKATER, STEP } from '../src/data/tuning';
 import { ALL_WEARS, kitsFor, TEAM_IDS, WEARS, wearsFor } from '../src/data/teams';
-import { closet, SECRET, win } from '../src/prizes';
-import type { Prizes } from '../src/prizes';
+import { closet, crown } from '../src/prizes';
 import { createFlood, stepFlood, swept } from '../src/sim/flood';
 import { createMatch, stepMatch } from '../src/sim/match';
 import type { Match } from '../src/sim/match';
@@ -309,49 +308,27 @@ describe('cleaning the ice', () => {
 });
 
 describe('prizes', () => {
-  const none = { retro: [], secret: [], tries: {} };
-  const [lucky, unlucky] = [0, 0.99];
-
-  it('gives a team its old jersey for winning the cup, once', () => {
-    const first = win(none, 'owls', unlucky);
-    expect(first.fresh).toEqual([{ kind: 'retro', team: 'owls' }]);
-    expect(first.prizes).toMatchObject({ retro: ['owls'], secret: [] });
-    expect(win(first.prizes, 'owls', unlucky).fresh).toEqual([]);
-    expect(win(first.prizes, 'hounds', unlucky).prizes.retro).toEqual(['hounds', 'owls']);
+  it('gives every team four jerseys, with only the championship one to be won', () => {
+    expect(ALL_WEARS).toEqual([...WEARS, 'champs']);
+    for (const id of TEAM_IDS) expect(closet([], id)).toEqual(WEARS);
+    const champs = crown([], 'owls');
+    expect(closet(champs, 'owls')).toEqual(ALL_WEARS);
+    expect(closet(champs, 'motors')).toEqual(WEARS);
+    expect(crown(champs, 'owls')).toEqual(['owls']);
+    expect(crown(champs, 'hounds')).toEqual(['hounds', 'owls']);
   });
 
-  it('turns up the secret jersey by luck, once, for the team that won', () => {
-    const { prizes, fresh } = win(none, 'motors', lucky);
-    expect(fresh).toEqual([{ kind: 'retro', team: 'motors' }, { kind: 'secret', team: 'motors' }]);
-    expect(closet(prizes, 'motors')).toEqual(ALL_WEARS);
-    expect(closet(prizes, 'owls')).toEqual(WEARS);
-    expect(win(prizes, 'motors', lucky).fresh).toEqual([]);
-  });
-
-  it('never keeps the secret jersey back for more than a few cups', () => {
-    let had: Prizes = none;
-    for (let n = 1; n <= SECRET.sure; n++) {
-      const won = win(had, 'pigeons', unlucky);
-      expect(won.fresh.some((f) => f.kind === 'secret')).toBe(n === SECRET.sure);
-      had = won.prizes;
-      // Cups won with somebody else don't count.
-      had = win(had, 'beavers', unlucky).prizes;
-    }
-  });
-
-  it('makes every jersey that is won its own, and always finds the visitors something to wear against it', () => {
+  it('makes every championship jersey its own, and always finds the visitors something to wear against it', () => {
     const part = (hex: string, i: number) => parseInt(hex.slice(i, i + 2), 16);
     for (const id of TEAM_IDS) {
       for (const other of TEAM_IDS.filter((t) => t !== id)) {
-        for (const mine of ['retro', 'secret'] as const) {
-          const free = wearsFor([id, other], mine);
-          expect(free.length, `${id} ${mine} ${other}`).toBeGreaterThan(0);
-          // The visitors never turn up in something they haven't won.
-          expect(WEARS).toEqual(expect.arrayContaining(free));
-        }
+        const free = wearsFor([id, other], 'champs');
+        expect(free.length, `${id} ${other}`).toBeGreaterThan(0);
+        // The visitors never turn up in something they haven't won.
+        expect(WEARS).toEqual(expect.arrayContaining(free));
       }
       const looks = ALL_WEARS.map((w) => kitsFor([id, id === 'owls' ? 'motors' : 'owls'], [w, 'home'])[0].jersey);
-      for (const won of [3, 4]) for (const j of looks.slice(0, won)) expect(Math.hypot(...[1, 3, 5].map((i) => part(j, i) - part(looks[won]!, i))), id).toBeGreaterThan(60);
+      for (const j of looks.slice(0, 3)) expect(Math.hypot(...[1, 3, 5].map((i) => part(j, i) - part(looks[3]!, i))), id).toBeGreaterThan(60);
     }
   });
 });

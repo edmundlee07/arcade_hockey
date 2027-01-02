@@ -76,67 +76,55 @@ export const isDark = (kit: Kit): boolean => kit.trim === '#101014';
 export const edgeOf = (kit: Kit): string => (isDark(kit) ? plate(kit) : kit.trim);
 
 export const WEARS = ['home', 'away', 'alternate'] as const;
-/** The ones everybody has, and two that have to be earned. */
-export const ALL_WEARS = [...WEARS, 'retro', 'secret'] as const;
+/** The ones everybody has, and the championship one, for winning the cup. */
+export const ALL_WEARS = [...WEARS, 'champs'] as const;
 export type Wear = (typeof ALL_WEARS)[number];
 type Uniform = Pick<Kit, 'jersey' | 'trim' | 'third' | 'cut' | 'pants' | 'helmet' | 'gloves' | 'ink'>;
 
 const WHITE = '#f4f4f8';
-/** The other sweaters of each team. The usual one is worn at home. The old one is from the attic. */
+/** The other sweaters of each team. The usual one is worn at home. The last one is for champions. */
 const UNIFORMS: Record<TeamId, Record<Exclude<Wear, 'home'>, Uniform>> = {
   privateers: {
     away: { jersey: WHITE, trim: '#f8b818', third: '#24242c', cut: 'yoke', pants: '#101014', helmet: WHITE, gloves: '#24242c' },
     // Treasure gold, with old leather.
     alternate: { jersey: '#eca820', trim: '#4c2c18', third: '#f4e8c8', cut: 'barber', pants: '#4c2c18', helmet: '#4c2c18', gloves: '#4c2c18', ink: ['#4c2c18', '#f4e8c8'] },
-    // What the dockers played in: rope, tar and tobacco.
-    retro: { jersey: '#6c4426', trim: '#f0c860', third: '#201814', cut: 'hoops', pants: '#c8a468', helmet: '#6c4426', gloves: '#c8a468', ink: ['#f8ecc8', '#201814'] },
     // A ship that went down with all hands, and still sails.
-    secret: { jersey: '#146870', trim: '#58f0c8', third: '#d8fff0', cut: 'sash', pants: '#081c24', helmet: '#146870', gloves: '#58f0c8', ink: ['#d8fff0', '#081c24'] },
+    champs: { jersey: '#146870', trim: '#58f0c8', third: '#d8fff0', cut: 'sash', pants: '#081c24', helmet: '#146870', gloves: '#58f0c8', ink: ['#d8fff0', '#081c24'] },
   },
   hounds: {
     away: { jersey: WHITE, trim: '#b80c20', third: '#101014', cut: 'shoulders', pants: '#101014', helmet: WHITE, gloves: '#b80c20' },
     // Out at midnight.
     alternate: { jersey: '#1c1c24', trim: '#c01024', third: '#e8dcb8', cut: 'chevron', pants: '#101014', helmet: '#1c1c24', gloves: '#c01024', ink: ['#e8dcb8', '#c01024'] },
-    // Striped like the pole outside a barber's.
-    retro: { jersey: '#e4cc98', trim: '#a01020', third: '#101014', cut: 'barber', pants: '#6c4426', helmet: '#a01020', gloves: '#8c5c34', ink: ['#101014', '#f4e8c8'] },
     // A hot dog with everything on it: relish, mustard and ketchup.
-    secret: { jersey: '#4c9c30', trim: '#f8c820', third: '#d83020', cut: 'racing', pants: '#a83c1c', helmet: '#f8c820', gloves: '#d83020', ink: ['#f8f0d0', '#1c3c14'] },
+    champs: { jersey: '#4c9c30', trim: '#f8c820', third: '#d83020', cut: 'racing', pants: '#a83c1c', helmet: '#f8c820', gloves: '#d83020', ink: ['#f8f0d0', '#1c3c14'] },
   },
   motors: {
     away: { jersey: WHITE, trim: '#e01828', third: '#20222c', cut: 'racing', pants: '#c01020', helmet: WHITE, gloves: '#e01828' },
     // Bare steel, before the paint goes on.
     alternate: { jersey: '#8c98a8', trim: '#20222c', third: '#e01828', cut: 'racing', pants: '#20222c', helmet: '#20222c', gloves: '#e01828', ink: ['#f4f4f0', '#20222c'] },
-    // The first one off the line.
-    retro: { jersey: '#e6d09a', trim: '#30343c', third: '#b01824', cut: 'hoops', pants: '#30343c', helmet: '#e6d09a', gloves: '#8c5c34', ink: ['#b01824', '#f0e4c4'] },
     // Downtown at two in the morning, with the windows down.
-    secret: { jersey: '#1c1838', trim: '#ff349c', third: '#28e0f0', cut: 'racing', pants: '#141028', helmet: '#1c1838', gloves: '#ff349c', ink: ['#28e0f0', '#141028'] },
+    champs: { jersey: '#1c1838', trim: '#ff349c', third: '#28e0f0', cut: 'racing', pants: '#141028', helmet: '#1c1838', gloves: '#ff349c', ink: ['#28e0f0', '#141028'] },
   },
   owls: {
     away: { jersey: WHITE, trim: '#d01830', third: '#2848b8', cut: 'plain', pants: '#182c80', helmet: WHITE, gloves: '#d01830', ink: ['#182c80', WHITE] },
     // A clear winter sky.
     alternate: { jersey: '#84b4e8', trim: '#d01830', third: '#f4f4f0', cut: 'barber', pants: '#182c80', helmet: '#84b4e8', gloves: '#d01830' },
-    // Knitted by somebody's aunt, in stripes.
-    retro: { jersey: '#24347c', trim: '#c82030', third: '#f0e8d0', cut: 'barber', pants: '#e8dcb8', helmet: '#24347c', gloves: '#8c5c34', ink: ['#f0e8d0', '#24347c'] },
     // The northern lights, which only owls are up for.
-    secret: { jersey: '#7838b8', trim: '#48f0a0', third: '#e0a0f8', cut: 'chevron', pants: '#241450', helmet: '#7838b8', gloves: '#48f0a0', ink: ['#f4f4f0', '#241450'] },
+    champs: { jersey: '#7838b8', trim: '#48f0a0', third: '#e0a0f8', cut: 'chevron', pants: '#241450', helmet: '#7838b8', gloves: '#48f0a0', ink: ['#f4f4f0', '#241450'] },
   },
   pigeons: {
     away: { jersey: WHITE, trim: '#1c4cc8', third: '#e02838', cut: 'sash', pants: '#1c4cc8', helmet: WHITE, gloves: '#1c4cc8', ink: ['#1c4cc8', WHITE] },
     // The green of an old copper statue.
     alternate: { jersey: '#349880', trim: '#142850', third: '#e8a060', cut: 'sash', pants: '#142850', helmet: '#142850', gloves: '#142850', ink: ['#f4f4f0', '#142850'] },
-    // Rooftops and rain.
-    retro: { jersey: '#7c848c', trim: '#c02838', third: '#f0e8d0', cut: 'chevron', pants: '#4c3828', helmet: '#7c848c', gloves: '#8c5c34', ink: ['#f0e8d0', '#30343c'] },
     // A cab stuck behind another cab.
-    secret: { jersey: '#f8c818', trim: '#101014', third: '#f4f4f0', cut: 'hoops', pants: '#101014', helmet: '#f8c818', gloves: '#101014', ink: ['#101014', '#fff0b0'] },
+    champs: { jersey: '#f8c818', trim: '#101014', third: '#f4f4f0', cut: 'hoops', pants: '#101014', helmet: '#f8c818', gloves: '#101014', ink: ['#101014', '#fff0b0'] },
   },
   beavers: {
     away: { jersey: WHITE, trim: '#14389c', third: '#90b0e0', cut: 'hoops', pants: '#14389c', helmet: WHITE, gloves: '#14389c' },
     // Deep woods and cut timber.
     alternate: { jersey: '#1c5c34', trim: '#ecdcb4', third: '#7c4c28', cut: 'chevron', pants: '#54341c', helmet: '#1c5c34', gloves: '#7c4c28' },
-    // A lumberjack's shirt.
-    retro: { jersey: '#a82c28', trim: '#1c1c20', third: '#f0e4c8', cut: 'hoops', pants: '#4c3420', helmet: '#1c1c20', gloves: '#8c5c34', ink: ['#f0e4c8', '#1c1c20'] },
     // Straight from the tree, over a stack of pancakes.
-    secret: { jersey: '#cc7820', trim: '#f8dca0', third: '#6c2c0c', cut: 'yoke', pants: '#6c2c0c', helmet: '#f8dca0', gloves: '#6c2c0c', ink: ['#fff4d8', '#6c2c0c'] },
+    champs: { jersey: '#cc7820', trim: '#f8dca0', third: '#6c2c0c', cut: 'yoke', pants: '#6c2c0c', helmet: '#f8dca0', gloves: '#6c2c0c', ink: ['#fff4d8', '#6c2c0c'] },
   },
 };
 

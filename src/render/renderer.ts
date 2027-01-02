@@ -7,7 +7,6 @@ import { ACTIONS, keyAt, keyLabel as label, MUTE, PLAYER_KEYS } from '../input/k
 import type { Action } from '../input/keyboard';
 import type { Touch } from '../input/touch';
 import { closet } from '../prizes';
-import type { Prize } from '../prizes';
 import { WIPE } from '../replay';
 import type { Replay } from '../replay';
 import type { Cast, Kind, Shot } from '../reel';
@@ -103,10 +102,9 @@ export interface Overlay {
   clash: number | null;
   note: string;
   /** Teams whose old sweaters have been earned, and something just won that is being shown off. */
-  retro: readonly TeamId[];
-  prize: Prize | null;
-  /** Teams whose secret ones have turned up. */
-  secret: readonly TeamId[];
+  champs: readonly TeamId[];
+  /** Whose championship jersey is being shown off. */
+  prize: TeamId | null;
   /** The highlight behind the first screens, or null for people who asked for less movement. */
   shot: Shot | null;
   /** The season, if this is the Cup Final, and the scene from it being shown. */
@@ -3653,7 +3651,7 @@ export class Renderer {
   /** The height of everything between them and the buttons, on an upright screen. */
   private needed(screen: 'teams' | 'jerseys'): number {
     if (screen === 'teams') return this.brief ? 98 : 136;
-    return this.brief ? 58 : this.touch ? Math.max(154, Math.ceil(42 * this.layout.unit) * 5 + 14) : 154;
+    return this.brief ? 58 : this.touch ? Math.max(154, Math.ceil(42 * this.layout.unit) * 4 + 14) : 154;
   }
   /** Asks for both pictures of a jersey, front and back. */
   private hurryJersey(kit: Kit, side: Side, o: Overlay): void {
@@ -3706,7 +3704,7 @@ export class Renderer {
     const scale = !upright && room >= 252 ? 1.5 : 1;
     const [pw, ph] = upright ? [168, Math.min(86, Math.floor((low - top - 40) / n) - 18)] : [Math.min(168 * scale, room), Math.round(86 * scale)];
     const w = upright ? Math.min(width - 24, 356) : pw + 8;
-    const h = upright ? ph + 8 : ph + 50;
+    const h = upright ? ph + 8 : ph + (this.tall ? 64 : 54);
     const block = upright ? n * (h + 10) - 10 : h;
     this.heading('PICK YOUR ICE', mid, top, 16);
     const from = Math.round(top + 34 + Math.max(4, (low - top - 34 - block) * (upright ? 0.4 : 0.5)));
@@ -3891,16 +3889,16 @@ export class Renderer {
     this.faceOff(o, o.two ? 'PICK YOUR JERSEYS' : 'PICK YOUR JERSEY', tip, kits, names, [o.two || !theirs, o.two || theirs], [this.screenAge, this.screenAge], (r) => {
       // Yours last, as what it takes to win one can be wider than it is.
       for (const side of [1, 0] as const) {
-        // Yours has two more jerseys in it.
+        // Yours has one more jersey in it.
         const mine = Math.floor(r.w * (upright ? 0.5 : 0.55)) - 3;
         const h = upright ? r.h : Math.min(r.h, 284);
-        this.locker({ x: r.x + side * (mine + 6), y: r.y, w: side ? r.w - mine - 6 : mine, h }, side, o, kits[side], worn[side], side ? free : closet(o, o.picks[0]));
+        this.locker({ x: r.x + side * (mine + 6), y: r.y, w: side ? r.w - mine - 6 : mine, h }, side, o, kits[side], worn[side], side ? free : closet(o.champs, o.picks[0]));
       }
     }, this.needed('jerseys'));
-    for (const side of [0, 1] as const) for (const wear of side ? free : closet(o, o.picks[0])) this.hurryJersey(dressed(o.picks[side], wear), side, o);
+    for (const side of [0, 1] as const) for (const wear of side ? free : closet(o.champs, o.picks[0])) this.hurryJersey(dressed(o.picks[side], wear), side, o);
   }
 
-  /** One team's jerseys: the one picked, from the back, and all of them to choose from. Yours has places for the two that are won, whether they have been or not. */
+  /** One team's jerseys: the one picked, from the back, and all of them to choose from. Yours has a place for the championship one, won or not. */
   private locker(r: Rect, side: Side, o: Overlay, kit: Kit, worn: Wear, free: readonly Wear[]): void {
     const { g } = this;
     const { upright } = this.layout;
@@ -3926,7 +3924,7 @@ export class Renderer {
     const all = side ? WEARS : ALL_WEARS;
     const n = all.length;
     all.forEach((wear, i) => {
-      // Side by side, in two rows where there are five, or one under the other.
+      // Side by side, in two rows where there are four, or one under the other.
       const rows = n > 3 || short ? 2 : 1;
       const wide = rows > 1 ? Math.ceil(n / 2) : n;
       const row = Math.floor(i / wide);
@@ -3953,7 +3951,7 @@ export class Renderer {
         icon(g, 'shirt', sx, sy, B.night, B.mid, 2);
         icon(g, 'lock', sx + 7, sy + 7, B.gold, B.ink);
       } else icon(g, 'shirt', sx, sy, jersey, trim, 2);
-      const label = locked && wear === 'retro' ? (beside ? 'WIN CUP' : 'WIN') : wear === 'alternate' ? 'ALT' : wear.toUpperCase();
+      const label = locked ? 'WIN CUP' : wear === 'alternate' ? 'ALT' : wear.toUpperCase();
       const color = on ? B.navy : locked ? B.gold : B.white;
       if (beside) drawText(g, label, tab.x + (n > 3 ? 32 : 38), tab.y + tab.h / 2 - 3, color);
       else drawText(g, label, tab.x + tab.w / 2 + 1, tab.y + tab.h / 2 + 10, color, { align: 0.5 });
@@ -3963,7 +3961,7 @@ export class Renderer {
     if (side || !o.note) return;
     // What it takes, for anyone who has tried to put it on.
     const at = brief ? r.y - 14 : r.y + 12;
-    const lines = ['WIN THE CUP FINAL', `WITH THE ${kitOf(o.picks[0]).name}`, ...(o.note === 'SECRET' ? ['AND GET LUCKY'] : [])];
+    const lines = ['WIN THE CUP FINAL', `WITH THE ${kitOf(o.picks[0]).name}`];
     const long = Math.max(...lines.map((l) => textWidth(l))) + 14;
     const left = Math.round(clamp(r.x + (upright ? r.w * 0.29 : r.w / 2) - long / 2, r.x + 2, 9999));
     tile(g, left, at, long, lines.length * 11 + 5, C.gold);
@@ -4071,12 +4069,12 @@ export class Renderer {
   }
 
   /** Something won with the cup, shown off under the lights. */
-  private drawPrize(prize: Prize, o: Overlay): void {
+  private drawPrize(team: TeamId, o: Overlay): void {
     const { g, layout } = this;
     const { width, height, inset, upright } = layout;
     const mid = Math.round(width / 2);
     this.dim(0.8);
-    const kit = dressed(prize.team, prize.kind);
+    const kit = dressed(team, 'champs');
     const menu = this.row + 4;
     const tall = clamp(height - inset.top - inset.bottom - menu - 92, 96, upright ? 250 : 220);
     const total = 50 + tall + 12 + menu;
@@ -4086,7 +4084,7 @@ export class Renderer {
     const y = top + 42;
     this.heading('UNLOCKED!', mid, top + 4, fitting('UNLOCKED!', 26, width - 60));
     board(g, x, y, wide, tall, 22, C.gold);
-    drawText(g, prize.kind === 'retro' ? 'FROM THE ATTIC' : 'SECRET', x + 14, y + 8, B.gold);
+    drawText(g, 'CUP CHAMPIONS', x + 14, y + 8, B.gold);
     // Beams of light, turning slowly behind it.
     const [cx, cy] = [x + Math.round(wide * 0.27), y + Math.round((tall + 22) / 2)];
     const r = { x: x + 8, y: y + 27, w: Math.round(wide * 0.5), h: tall - 35 };
@@ -4109,12 +4107,10 @@ export class Renderer {
     this.figure(kit, cx, r.y + r.h - 5, this.calm.matches ? 3 : Math.floor(this.menuClock * 7) % TURN, fine);
     g.restore();
     const [tx, room] = [x + Math.round(wide * 0.5) + 20, Math.round(wide * 0.5) - 34];
-    const name = JERSEYS[kit.name]![ALL_WEARS.indexOf(prize.kind)]!;
+    const name = JERSEYS[kit.name]![ALL_WEARS.indexOf('champs')]!;
     letter(g, name, tx, y + 36, fitting(name, 18, room), LOOK.prize);
-    [`THE ${kit.name}`, `${prize.kind.toUpperCase()} JERSEY`].forEach((l, i) => drawText(g, l, tx, y + 62 + i * 13, B.white));
+    [`THE ${kit.name}`, 'CHAMPIONSHIP JERSEY'].forEach((l, i) => drawText(g, l, tx, y + 62 + i * 13, B.white));
     if (tall > 110) ["IT'S WITH YOUR", 'OTHER JERSEYS'].forEach((l, i) => drawText(g, l, tx, y + 96 + i * 13, B.pale));
-    // What is still to be won.
-    if (!o.secret.includes(prize.team) && tall > 150) ['WIN IT AGAIN FOR', 'A SECRET JERSEY?'].forEach((l, i) => drawText(g, l, tx, y + tall - 36 + i * 13, B.gold));
     // The way on is the first in the menu, but on the right.
     const [left, right] = this.pair(x + 6, wide - 26);
     for (const [i, [at, w]] of [right, left].entries()) {
@@ -4248,14 +4244,14 @@ const CAPTIONS: Partial<Record<Kind, string>> = {
   goal: 'HE SHOOTS, HE SCORES', hit: 'KEEP YOUR HEAD UP', save: 'WHAT A SAVE', fight: "ROUGH 'EM UP", rush: 'GO ON THE ODD-MAN RUSH', teams: 'PICK A SIDE', jerseys: '18 UNIQUE JERSEYS',
   pond: 'OUT ON THE LAKE', classic: 'AND THE CROWD GOES WILD', shootout: '1 ON 1 SHOOTOUT', backyard: 'YOUR OWN BACKYARD RINK', cup: 'WIN THE CUP',
 };
-/** What each team calls its home, away, alternate, old and secret sweaters. */
-export const JERSEYS: Record<string, readonly [string, string, string, string, string]> = {
-  PRIVATEERS: ['HARBOR BLACK', 'ROAD WHITE', 'TREASURE GOLD', 'ROPE AND TAR', 'GHOST SHIP'],
-  HOUNDS: ['LAKEFRONT RED', 'ROAD WHITE', 'MIDNIGHT', 'BARBER SHOP', 'THE WORKS'],
-  MOTORS: ['FOUNDRY RED', 'ROAD WHITE', 'BARE STEEL', 'MODEL ONE', 'NIGHT DRIVE'],
-  OWLS: ['FORUM RED', 'ROAD WHITE', 'WINTER SKY', "AUNTIE'S KNIT", 'NORTHERN LIGHTS'],
-  PIGEONS: ['UPTOWN BLUE', 'ROAD WHITE', 'OLD COPPER', 'ROOFTOP GREY', 'RUSH HOUR'],
-  BEAVERS: ['SKYLINE BLUE', 'ROAD WHITE', 'DEEP WOODS', 'LUMBERJACK', 'MAPLE SYRUP'],
+/** What each team calls its home, away, alternate and championship sweaters. */
+export const JERSEYS: Record<string, readonly [string, string, string, string]> = {
+  PRIVATEERS: ['HARBOR BLACK', 'ROAD WHITE', 'TREASURE GOLD', 'GHOST SHIP'],
+  HOUNDS: ['LAKEFRONT RED', 'ROAD WHITE', 'MIDNIGHT', 'THE WORKS'],
+  MOTORS: ['FOUNDRY RED', 'ROAD WHITE', 'BARE STEEL', 'NIGHT DRIVE'],
+  OWLS: ['FORUM RED', 'ROAD WHITE', 'WINTER SKY', 'NORTHERN LIGHTS'],
+  PIGEONS: ['UPTOWN BLUE', 'ROAD WHITE', 'OLD COPPER', 'RUSH HOUR'],
+  BEAVERS: ['SKYLINE BLUE', 'ROAD WHITE', 'DEEP WOODS', 'MAPLE SYRUP'],
 };
 
 /** Size of the corner picture, in dots. */

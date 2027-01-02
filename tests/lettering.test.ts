@@ -2,6 +2,7 @@ import { describe, expect, it } from 'vitest';
 import { CREDIT } from '../src/render/credit';
 import { iconFor } from '../src/render/broadcast';
 import { fitting, LETTERS, wideAt } from '../src/render/lettering';
+import { textWidth } from '../src/render/text';
 import { PLACES } from '../src/data/places';
 import { TEAM_IDS, TEAMS } from '../src/data/teams';
 import { BLURBS, lossLine } from '../src/data/words';
@@ -24,6 +25,12 @@ describe('lettering', () => {
       const tall = fitting(title, 30, 200);
       if (tall > 7) expect(wideAt(title, tall)).toBeLessThanOrEqual(201);
     }
+  });
+});
+
+describe('places', () => {
+  it('are described in lines that fit on their cards', () => {
+    for (const { about } of Object.values(PLACES)) for (const line of about) expect(textWidth(line), line).toBeLessThanOrEqual(132);
   });
 });
 

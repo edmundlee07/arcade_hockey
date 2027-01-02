@@ -34,21 +34,19 @@ export function lineOf(o: Overlay, index: number): string {
     const { speed, shot, hits, goalie } = kitOf(id);
     return `${index ? 'Other team' : 'Your team'}: ${team(id)}. Speed ${speed}, shot ${shot}, hits ${hits}, goalie ${goalie} out of 5`;
   }
-  const jersey = (side: number, wear: Wear) => `${wear}, ${plain(JERSEYS[kitOf(o.picks[side]!).name]![ALL_WEARS.indexOf(wear)]!)}`;
+  const jersey = (side: number, wear: Wear) => `${wear === 'champs' ? 'championship' : wear}, ${plain(JERSEYS[kitOf(o.picks[side]!).name]![ALL_WEARS.indexOf(wear)]!)}`;
   if (o.screen === 'jerseys' && !text) {
     const free = wearsFor(o.picks, o.wears[0]);
     if (index < 2) return `${index ? 'Their jersey' : 'Your jersey'}: ${jersey(index, index && !free.includes(o.wears[1]) ? free[0]! : o.wears[index]!)}`;
     const side = index < 4 + ALL_WEARS.length ? 0 : 1;
     const wear = side ? WEARS[index - 4 - ALL_WEARS.length]! : ALL_WEARS[index - 4]!;
-    const locked = side ? !free.includes(wear) : !closet(o, o.picks[0]).includes(wear);
-    // What a secret one is called would give it away.
-    if (locked && wear === 'secret') return 'Your secret jersey, any cup final win might unlock it';
+    const locked = side ? !free.includes(wear) : !closet(o.champs, o.picks[0]).includes(wear);
     return `${side ? 'Their' : 'Your'} ${jersey(side, wear)}${locked ? side ? ', too much like yours' : ', win the cup final to unlock' : ''}`;
   }
   if (o.screen === 'keys' && index <= MUTE) {
     return `${index === MUTE ? '' : `${plain(KEY_SETS[index % 2]!)}, `}${plain(squareName(index)).replace(' / ', ' or ')}: ${spokenKey(keyAt(index))}`;
   }
-  if (o.screen === 'places' && index < PLACE_IDS.length) return `${plain(text)}. ${PLACES[PLACE_IDS[index]!].about.map(sentence).join(' ')}`;
+  if (o.screen === 'places' && index < PLACE_IDS.length) return `${plain(text)}. ${sentence(PLACES[PLACE_IDS[index]!].about.join(' '))}`;
   return plain(text.replace(/\s*< (.*) >$/, ': $1'));
 }
 
@@ -71,7 +69,7 @@ export function headingOf(o: Overlay, teams: readonly [TeamId, TeamId], score: r
     case 'play': return 'Playing.';
     case 'paused': return `Paused. ${scoreLine(teams, score)}.`;
     case 'keys': return 'Controls. Pick one to change its key.';
-    case 'prize': return `Unlocked: ${o.prize?.kind === 'secret' ? 'the secret' : 'an old'} jersey${o.prize ? ` for the ${team(o.prize.team)}` : ''}.`;
+    case 'prize': return `Unlocked: the championship jersey${o.prize ? ` for the ${team(o.prize)}` : ''}.`;
     case 'over': return `Final score: ${scoreLine(teams, score)}.`;
   }
 }
