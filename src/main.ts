@@ -593,7 +593,7 @@ function start(next: Mode, stay = false, quick = false): void {
 /** Shootouts have controls of their own. */
 const lesson = (): string => (mode === 'shootout' ? 'seen-shootout' : 'seen-controls');
 
-/** Nobody brings an organ to a pond. */
+/** The organ at full size. Nobody brings one to a pond, where there is only a radio during play. */
 function organ(...tune: Parameters<Sound['music']>): void {
   if (PLACES[venue].full) sound.music(...tune);
 }
@@ -1142,6 +1142,9 @@ function listen(dt: number): void {
   const away = Math.min(...([0, 1] as const).map((side) => Math.hypot(puck.x - CENTER_X, puck.y - goalLineY(side))));
   // Skating is heard from halfway between the puck and whoever is being played.
   sound.scene(dt, live && me.down <= 0 ? Math.hypot(me.vx, me.vy) : 0, live && match ? clamp(1 - (away - 60) / 200, 0, 1) : 0, (puck.x + me.x) / 2, (puck.y + me.y) / 2);
+  // Nobody plays through a shootout. It is too tense for that.
+  const ours = mode !== 'two' && world.skaters[puck.owner]?.side === 0;
+  sound.accompany(dt, live && !match?.duel, ours && !!match && puck.y - goalLineY(1) < 290);
 }
 
 /** Frames that took most of the time there is, and for how many seconds running that was a lot of them. */

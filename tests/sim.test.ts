@@ -1,6 +1,6 @@
 import { HORNS, lengthOf } from '../src/audio/horns';
 import { make, rateOf, SAMPLE_NAMES } from '../src/audio/samples';
-import { GOALS, notesOf, LOSE, REST, RIFFS, THEME, WIN } from '../src/audio/music';
+import { BUILDS, GOALS, notesOf, LOSE, REST, RIFFS, STROLLS, THEME, WIN } from '../src/audio/music';
 import { canUse, changeKey, FIXED, isPassing, keyAt, keyLabel, MUTE, PLAYER_KEYS, resetKeys, squareOf } from '../src/input/keyboard';
 import { Touch } from '../src/input/touch';
 import { kitOf, kitsFor, numberOf, plate, TEAM_IDS, TEAMS, WEARS, contrast, wearsFor } from '../src/data/teams';
@@ -366,11 +366,22 @@ describe('teams', () => {
 
 describe('music', () => {
   it('keeps the parts of each tune the same length', () => {
-    for (const tune of [THEME, REST, WIN, LOSE, ...RIFFS, ...GOALS]) {
+    for (const tune of [THEME, REST, WIN, LOSE, ...RIFFS, ...GOALS, ...STROLLS, ...BUILDS]) {
       const lengths = [tune.lead, tune.chords, tune.bass].filter((p) => p !== undefined).map((p) => p.split(' ').length);
       expect(new Set(lengths).size, tune.lead).toBe(1);
       const { notes } = notesOf(tune);
       expect(notes.every((n) => n.drum || (n.hertz > 50 && n.hertz < 2000))).toBe(true);
+    }
+  });
+
+  it('plays nothing behind the game that could be taken for a clock', () => {
+    for (const tune of [...STROLLS, ...BUILDS]) {
+      const { notes, seconds } = notesOf(tune);
+      expect(tune.beat).toBeUndefined();
+      expect(Math.min(...notes.map((n) => n.length))).toBeGreaterThan(0.1);
+      // Short enough for a few in a period, long enough to be a tune.
+      expect(seconds).toBeGreaterThan(5);
+      expect(seconds).toBeLessThan(20);
     }
   });
 });

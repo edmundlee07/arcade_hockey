@@ -171,6 +171,11 @@ Everything here is only for show. None of it can change how a match goes.
   hoo, hoo-hoo, hoooo. New York: an express train. Toronto: the steam whistle at
   the lumber mill. The other team's sounds from the far end of the building. The
   end of a period has a plain one that belongs to the rink.
+- **And of an old barn.** While the puck is in play the organist strolls along quietly underneath: a shuffle, a
+  skating waltz, a march and a blues, all our own, with long notes, a walking bass, the shiver of an old electric
+  organ, and a rest between them. With the puck in the other team's end it sometimes climbs, a step at a time. There are no
+  drums in any of it, as a light tick over and over sounds like a clock. It stops for whistles, goals and shootouts,
+  and the NO MUSIC setting turns it off. Outdoors without a crowd, it comes out of a little radio instead.
 - **And of an arcade.** Drums behind the organ, three goal songs, and a countdown
   for the last five seconds.
 - **Transitions.** Team colours before a match, frost between periods, a sweep
@@ -399,7 +404,7 @@ work the same everywhere.
 |---|---|---|
 | **Arena** | Two full decks, a big screen over center ice and one in each far corner with the live score, exits, catwalks, banners, home-made signs | True boards |
 | **Outdoor Classic** | A rink in the middle of a football field at dusk: a full stadium, floodlights, the city behind a giant live scoreboard, yard lines under the snow, a small rink for children, fireworks after goals | A little snow on the ice, so the boards are slightly slower. Crowd, organ and horns as in the arena, with a light wind |
-| **Pond** | A rink in the middle of a frozen mountain lake as the sun goes down: low wooden boards with local adverts, proper painted lines over ice with long cracks in it, floodlights on poles, two small stands, a swept path for skating round, islands, a log cabin and dock on the shore, and snowy mountains all the way round | Boards a little slower and a little crooked. No glass, no organ, just wind, skates and voices |
+| **Pond** | A rink in the middle of a frozen mountain lake as the sun goes down: low wooden boards with local adverts, proper painted lines over ice with long cracks in it, floodlights on poles, two small stands, a swept path for skating round, islands, a log cabin and dock on the shore, and snowy mountains all the way round | Boards a little slower and a little crooked. No glass and no organist, just wind, skates, voices and a little radio |
 | **Backyard** | Night: low wooden boards, string lights and work lamps, a house with every window lit, a garage with a hoop, a tree house, neighbors down the street, family and a dog watching | A proper rink: straight lines, and boards as true as the arena's |
 
 Every place has the same rink size and shape, so skating, passing and the

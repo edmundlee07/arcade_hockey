@@ -3,7 +3,7 @@ import type { Place } from '../data/places';
 import { RINK } from '../data/tuning';
 import { CENTER_X } from '../sim/rink';
 import type { GameEvent } from '../sim/types';
-import { notesOf } from './music';
+import { BUILDS, notesOf, STROLLS } from './music';
 import { TEAM_IDS } from '../data/teams';
 import type { TeamId } from '../data/teams';
 import type { Drum, Note, Tune } from './music';
@@ -46,7 +46,7 @@ export class Sound {
   mode: SoundMode = 'on';
   /** How loud the crowd is, against a usual night. */
   house = 1;
-  /** Outside there is no building to echo, no organ, and only a few people watching. */
+  /** Outside there is no building to echo, no organ but on the radio, and only a few people watching. */
   venue: Place = 'arena';
   /** Whether there is a real crowd, with everything that comes with it. */
   private get full(): boolean {
@@ -59,6 +59,19 @@ export class Sound {
   private noise!: AudioBuffer;
   private organ!: GainNode;
   private pipe!: PeriodicWave;
+  /** The same organ from further away, for during play: its filters, and how much of it is heard at once and off the walls. */
+  private loft!: GainNode;
+  private tin!: BiquadFilterNode;
+  private felt!: BiquadFilterNode;
+  private near!: GainNode;
+  private far!: GainNode;
+  /** Whether that is the one being played, how long until the next tune, and how long your side has been pressing. */
+  private behind = false;
+  private rest = 1;
+  private pushed = 0;
+  /** Seconds since it last built up, and the last quiet tune, so it isn't played twice running. */
+  private built = 16;
+  private lastTune: Tune | null = null;
   /** The empty space of the arena. */
   private hall!: ConvolverNode;
   private blades!: GainNode;
@@ -129,10 +142,8 @@ export class Sound {
     this.noise = ctx.createBuffer(1, this.hissing.length, ctx.sampleRate);
     this.noise.copyToChannel(this.hissing, 0);
 
-    this.organ = ctx.createGain();
-    this.organ.gain.value = 1;
-    this.organ.connect(this.master);
-    this.organ.connect(this.hall);
+    this.loft = this.rafters(ctx);
+    this.sit(false);
     // Organ pipes: the note, plus quieter octaves and fifths above it.
     this.pipe = ctx.createPeriodicWave(new Float32Array(9), new Float32Array([0, 1, 0.55, 0.3, 0.28, 0, 0.12, 0, 0.1]));
 
@@ -282,6 +293,37 @@ export class Sound {
     void this.ctx?.resume();
   }
 
+  /**
+   * Where the quiet music goes: some of the top and bottom taken off, and the
+   * slow shiver of an old electric organ, whose loudspeaker went round and round.
+   */
+  private rafters(ctx: AudioContext): GainNode {
+    const way = ctx.createGain();
+    this.tin = ctx.createBiquadFilter();
+    this.tin.type = 'highpass';
+    this.felt = ctx.createBiquadFilter();
+    this.felt.type = 'lowpass';
+    this.felt.Q.value = 0.5;
+    const shiver = ctx.createDelay(0.02);
+    shiver.delayTime.value = 0.004;
+    const beat = ctx.createGain();
+    beat.gain.value = 0.9;
+    const turning = ctx.createOscillator();
+    turning.frequency.value = 5.9;
+    for (const [amount, what] of [[0.00013, shiver.delayTime], [0.1, beat.gain]] as const) {
+      const share = ctx.createGain();
+      share.gain.value = amount;
+      turning.connect(share).connect(what);
+    }
+    turning.start();
+    this.near = ctx.createGain();
+    this.far = ctx.createGain();
+    way.connect(this.tin).connect(this.felt).connect(shiver).connect(beat);
+    beat.connect(this.near).connect(this.master);
+    beat.connect(this.far).connect(this.hall);
+    return way;
+  }
+
   get muted(): boolean {
     return this.mode === 'off';
   }
@@ -292,24 +334,73 @@ export class Sound {
     if (mode !== 'on') this.hush();
   }
 
-  /** Starts a tune after `wait` seconds, unless that same loop is already going. */
-  music(tune: Tune, loop = false, wait = 0.08): void {
+  /** Starts a tune after `wait` seconds, unless that same loop is already going. `under` is quietly, behind the play. */
+  music(tune: Tune, loop = false, wait = 0.08, under = false): void {
     if (!this.ctx || this.mode !== 'on' || this.ctx.state !== 'running') return;
     if (loop && this.playing?.tune === tune) return;
     this.hush();
+    if (under !== this.behind) {
+      this.organ.disconnect();
+      this.sit(under);
+    }
     this.playing = { tune, ...notesOf(tune), from: this.ctx.currentTime + wait, next: 0, loop };
   }
 
-  /** Stops the music, including notes already handed over. */
-  hush(): void {
+  /** A fresh organ, as the old one may still be dying away. */
+  private sit(under: boolean): void {
+    this.behind = under;
+    this.organ = this.ctx!.createGain();
+    if (under) this.organ.connect(this.loft);
+    else {
+      this.organ.connect(this.master);
+      this.organ.connect(this.hall);
+    }
+  }
+
+  /**
+   * The organist, while the puck is in play: a tune, a rest, and another one.
+   * `push` is whether your side is pressing at the other end, which is worth
+   * dropping everything for, now and then. Call every frame.
+   */
+  accompany(dt: number, live: boolean, push: boolean): void {
+    if (!this.ctx || this.mode !== 'on') return;
+    if (!live) {
+      if (this.playing && this.behind) this.hush(0.18);
+      this.rest = Math.max(this.rest, 0.9);
+      return;
+    }
+    this.built += dt;
+    this.pushed = push ? this.pushed + dt : 0;
+    const build = this.pushed > 0.7 && this.built > 16;
+    if (this.playing) {
+      if (build && this.behind) this.strike(BUILDS, 0.3);
+    } else if ((this.rest -= dt) <= 0) this.strike(build ? BUILDS : STROLLS, 0.05);
+  }
+
+  private strike(from: readonly Tune[], wait: number): void {
+    const fresh = from.filter((t) => t !== this.lastTune);
+    const tune = fresh[Math.floor(Math.random() * fresh.length)]!;
+    this.lastTune = tune;
+    if (from === BUILDS) this.built = 0;
+    this.rest = 1.6 + Math.random() * 2;
+    // Loud enough to fill the quiet parts, and still well under the crowd. Up in the rafters, or out of a little radio in the snow where there are none.
+    const { full } = this;
+    const t = this.ctx!.currentTime;
+    this.tin.frequency.value = full ? 60 : 420;
+    this.felt.frequency.value = full ? 2300 : 2900;
+    this.near.gain.setValueAtTime(full ? 0.4 : 0.22, t);
+    this.far.gain.setValueAtTime(full ? 0.5 : 0, t);
+    this.music(tune, false, wait, true);
+  }
+
+  /** Stops the music, including notes already handed over, in about three times `fade` seconds. */
+  hush(fade = 0.04): void {
     if (!this.ctx || !this.playing) return;
     this.playing = null;
     const old = this.organ;
-    old.gain.setTargetAtTime(0, this.ctx.currentTime, 0.04);
-    setTimeout(() => old.disconnect(), 400);
-    this.organ = this.ctx.createGain();
-    this.organ.connect(this.master);
-    this.organ.connect(this.hall);
+    old.gain.setTargetAtTime(0, this.ctx.currentTime, fade);
+    setTimeout(() => old.disconnect(), fade * 10000);
+    this.sit(false);
   }
 
   /** Call every frame, to keep the music going and finish making the sounds. */
@@ -358,8 +449,9 @@ export class Sound {
     else o.setPeriodicWave(this.pipe);
     o.frequency.value = n.hertz;
     g.gain.setValueAtTime(0, at);
-    g.gain.linearRampToValueAtTime(n.volume, at + 0.012);
-    g.gain.setValueAtTime(n.volume, at + Math.max(0.02, n.length - 0.04));
+    // Softly behind the play, as a hard start would click.
+    g.gain.linearRampToValueAtTime(n.volume, at + (this.behind ? 0.03 : 0.012));
+    g.gain.setValueAtTime(n.volume, at + Math.max(this.behind ? 0.04 : 0.02, n.length - 0.04));
     g.gain.linearRampToValueAtTime(0, at + n.length + 0.02);
     o.connect(g).connect(this.organ);
     o.start(at);
@@ -435,7 +527,11 @@ export class Sound {
     }
     if ((this.along -= dt) <= 0) {
       this.along = 16 + Math.random() * 14;
-      if (danger < 0.3 && full) this.clapAlong();
+      // Never over a tune, as they would keep different time.
+      if (danger < 0.3 && full && !this.playing) {
+        this.clapAlong();
+        this.rest = Math.max(this.rest, 6.6);
+      }
     }
   }
 

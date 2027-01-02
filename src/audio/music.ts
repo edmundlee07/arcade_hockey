@@ -84,6 +84,70 @@ export const LOSE: Tune = {
   bass: strip('A2 - . G+2 - . G2 - . F+2 - - - - -'),
 };
 
+/** Each note held for `n` steps, for a part that moves in even steps. */
+const even = (n: number, notes: string): string => strip(notes).split(' ').map((t) => [t, ...Array<string>(n - 2).fill(t === '.' ? '.' : '-'), '.'].join(' ')).join(' ');
+/** The left hand of a waltz: the second and third beat of every bar. */
+const waltz = (bars: string): string => strip(bars).split(' ').map((c) => `. . ${c} - ${c} -`).join(' ');
+
+/**
+ * What the organist plays quietly while the puck is in play, in the old way:
+ * long notes, a walking bass and no drums. A hat or a click would sound like a clock.
+ */
+export const STROLLS: readonly Tune[] = [
+  // A shuffle. Three steps to a beat, so that it swings.
+  { pace: 372,
+    lead: strip(`
+      G4 . A4 C5 . E5 G5 - - E5 . C5    A5 - - G5 . E5 C5 - - . . .
+      D5 . F5 A5 . F5 D5 - - F5 . E5    D5 - - B4 . D5 G4 - - . . .
+      G4 . A4 C5 . E5 G5 - - A5 . G5    A5 . C6 A5 . F5 C5 - - F5 . A5
+      G5 . F5 D5 . B4 G4 . A4 B4 . D5   C5 - - - - - . . . . . .`),
+    chords: even(6, `
+      G3+C4+E4 G3+C4+E4   A3+C4+E4 A3+C4+E4   A3+D4+F4 A3+D4+F4   G3+B3+D4 G3+B3+D4
+      G3+C4+E4 G3+C4+E4   A3+C4+F4 A3+C4+F4   F3+B3+D4 F3+B3+D4   G3+C4+E4 .`),
+    bass: even(3, 'C3 E3 G3 E3  A2 C3 E3 C3  D3 F3 A3 F3  G2 B2 D3 B2  C3 E3 G3 E3  F2 A2 C3 A2  G2 B2 D3 F3  C3 G2 C3 .') },
+  // A waltz for going round and round to.
+  { pace: 348,
+    lead: strip(`
+      C5 - - - A4 -    C5 - - - F5 -    E5 - - - D5 -    D5 - A+4 - - .
+      A+4 - - - G4 -   A+4 - - - D5 -   C5 - A+4 - G4 -  A4 - - - . .
+      C5 - - - A4 -    C5 - F5 - A5 -   G5 - - - F5 -    D5 - - - . .
+      C5 - D5 - E5 -   G5 - E5 - C5 -   F5 - - - - -     - - . . . .`),
+    chords: waltz('A3+C4 A3+C4 A+3+E4 A+3+E4 A+3+D4 A+3+D4 A+3+E4 A3+C4 A3+C4 A3+C4 A+3+D4 A+3+D4 A+3+E4 A+3+E4 A3+C4 A3+C4'),
+    bass: even(6, 'F2 C3 C3 G2 G2 D3 C3 F2 F2 C3 A+2 F2 G2 C3 F2 F2') },
+  // A march in a minor key, for a close one.
+  { pace: 352,
+    lead: strip(`
+      A4 - C5 . D5 - E5 .   E5 - D5 . C5 - A4 .   D5 - F5 . E5 - D5 .    C5 - E5 . A4 - . .
+      F5 - E5 . D5 - C5 .   B4 - D5 . G5 - F5 .   E5 - G+4 . B4 - D5 .   C5 - B4 . A4 - . .`),
+    chords: even(4, `
+      A3+C4+E4 A3+C4+E4   A3+C4+E4 A3+C4+E4   A3+D4+F4 A3+D4+F4   A3+C4+E4 A3+C4+E4
+      A3+C4+F4 A3+C4+F4   G3+B3+D4 G3+B3+D4   G+3+B3+E4 G+3+B3+E4   A3+C4+E4 A3+C4+E4`),
+    bass: even(4, 'A2 E3  A2 E3  D3 A2  A2 E3  F2 C3  G2 D3  E2 B2  A2 A2') },
+  // Something bluesy from the back of the rink.
+  { pace: 340,
+    lead: strip(`
+      G4 . B4 D5 . E5 D5 - - B4 . G4     A4 . A+4 B4 - - . . . . . .
+      C5 . E5 G5 . A5 G5 - - E5 . C5     D5 . E5 D5 - - B4 - - . . .
+      F+5 . E5 D5 . C5 A4 - - C5 . D5    E5 . D5 C5 . A4 G4 - - A4 . A+4
+      B4 . D5 E5 . D5 B4 . G4 A4 . B4    G4 - - - - - . . . . . .`),
+    chords: even(6, `
+      G3+B3+D4 G3+B3+D4   F3+B3+D4 F3+B3+D4   G3+C4+E4 G3+C4+E4   G3+B3+D4 G3+B3+D4
+      F+3+A3+C4 F+3+A3+C4   G3+C4+E4 G3+C4+E4   G3+B3+D4 F+3+A3+C4   G3+B3+D4 .`),
+    bass: even(3, 'G2 B2 D3 E3  G2 B2 D3 B2  C3 E3 G3 E3  G2 B2 D3 B2  D3 F+3 A3 F+3  C3 E3 G3 E3  G2 B2 D3 D3  G2 D3 G2 .') },
+];
+
+/** And when your side has the puck in the other end: the same thing again and again, each time a step higher. */
+export const BUILDS: readonly Tune[] = [
+  { pace: 420,
+    lead: ['C4+E4+G4', 'C+4+F4+G+4', 'D4+F+4+A4', 'D+4+G4+A+4', 'E4+G+4+B4', 'F4+A4+C5'].map((c) => `${c} - . ${c} - . ${c} .`).join(' ') + ' G4+B4+D5+G5 - - - - - - .',
+    bass: even(8, 'C3 C+3 D3 D+3 E3 F3 G2') },
+  { pace: 440,
+    lead: strip(`
+      A4 - C5 - E5 - C5 -   A+4 - C+5 - F5 - C+5 -   B4 - D5 - F+5 - D5 -
+      C5 - D+5 - G5 - D+5 -   C+5 - E5 - G+5 - E5 -   E5 - G+5 - B5 - - .`),
+    bass: even(8, 'A2 A+2 B2 C3 C+3 E3') },
+];
+
 const STEPS: Record<string, number> = { C: 0, D: 2, E: 4, F: 5, G: 7, A: 9, B: 11 };
 
 export type Drum = 'k' | 's' | 'h' | 'c';
