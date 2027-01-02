@@ -30,22 +30,19 @@ about 3 minutes in real time, plus the replays and ceremonies.
 
 ## How it plays
 
-### Controls: move plus three buttons
+### Controls: move plus two buttons
 
-NHL '94 on the Genesis put nearly everything on two buttons, and so did we at first. But poking and switching
-player shared one, and which of them it did depended on how close the puck was. So switching has its own, which
-only matters without the puck.
+NHL '94 on the Genesis put nearly everything on two buttons, and we do the same.
 
 | | You have the puck | You don't have the puck |
 |---|---|---|
-| **Button 1** | Tap to pass to the teammate you're facing. Hold to aim: a dashed line shows the way the puck will go, off the boards too, and it leaves when you let go | Poke at the puck. From behind it may get their skates, which is tripping |
+| **Button 1** | Tap to pass to the teammate you're facing. Hold to aim: a dashed line shows the way the puck will go, off the boards too, and it leaves when you let go | Switch to the skater nearest the puck, and poke at it if close. It never switches by itself, except to a teammate who has the puck. During a pass you keep steering the passer until it is caught |
 | **Button 2** | Tap for a quick shot, hold for a slap shot | Burst of speed that becomes a body check on contact |
-| **Button 3** | Nothing | Switch to the skater nearest the puck. It never switches by itself, except to a teammate who has the puck. During a pass you keep steering the passer until it is caught |
 
-| | Move | Button 1 | Button 2 | Button 3 |
-|---|---|---|---|---|
-| Player 1 | W A S D | N | Space | B |
-| Player 2 | Arrow keys | K | L | J |
+| | Move | Button 1 | Button 2 |
+|---|---|---|---|
+| Player 1 | W A S D | N | Space |
+| Player 2 | Arrow keys | K | L |
 
 - **Solo:** both sets of keys work, so people can use whichever hand position
   they like.

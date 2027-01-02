@@ -42,7 +42,7 @@ const LEVEL_IDS = Object.keys(LEVEL_NAMES) as Level[];
 const SOUND_MODES: readonly SoundMode[] = ['on', 'effects', 'off'];
 
 const seed = (): number => (Math.random() * 2 ** 32) >>> 0;
-const blank = (): Input => ({ x: 0, y: 0, b1: false, b2: false, b3: false });
+const blank = (): Input => ({ x: 0, y: 0, b1: false, b2: false });
 const anyTeam = (not?: TeamId): TeamId => {
   const list = TEAM_IDS.filter((t) => t !== not);
   return list[Math.floor(Math.random() * list.length)]!;
@@ -109,7 +109,7 @@ let looking = true;
 
 const overlay: Overlay = {
   screen: 'start', menu: null, touch: matchMedia('(pointer: coarse)').matches, hints: [null, null], soloSet: 0,
-  loaded: 0, stats: null, held: new Set(), picks, wears, two: false, asking: null, clash: null, note: '', shot: null, cup: '', scene: null, place, pad: null, buttons: { b1: false, b2: false, b3: false }, quiet: false, hear: 'ask', credit: 0,
+  loaded: 0, stats: null, held: new Set(), picks, wears, two: false, asking: null, clash: null, note: '', shot: null, cup: '', scene: null, place, pad: null, buttons: { b1: false, b2: false }, quiet: false, hear: 'ask', credit: 0,
   champs, prize: null,
 };
 renderer.setTouch(overlay.touch);
@@ -957,7 +957,6 @@ function tick(): void {
     keys.read([PLAYER_KEYS[1]], players[1]);
   } else if (mode !== 'demo') {
     keys.read(PLAYER_KEYS, players[0]);
-    touch.swaps = !!match && !match.duel && !match.flood && world.phase !== 'fight';
     touch.read(players[0]);
     if (looking) pads.read(players[0]);
   }
@@ -1045,7 +1044,7 @@ function stoppage(before: World['phase']): void {
 
 /** Whether anybody here has ever aimed a pass. */
 let aimedOnce: 'no' | 'soon' | 'yes' = load('aimed') === 'yes' ? 'yes' : 'no';
-/** Shows what the buttons do, until each has been used once. */
+/** Shows what the two buttons do, until each has been used once. */
 function teach(): void {
   for (const side of [0, 1] as const) {
     const me = match ? match.control[side] : side === 0 ? 0 : -1;
@@ -1056,14 +1055,14 @@ function teach(): void {
       continue;
     }
     const k = PLAYER_KEYS[mode === 'two' ? side : overlay.soloSet];
-    const [b1, b2, b3] = (['b1', 'b2', 'b3'] as const).map((b) => (overlay.pad ? PADS[overlay.pad][b] : keyLabel(k[b])));
+    const [b1, b2] = overlay.pad ? [PADS[overlay.pad].b1, PADS[overlay.pad].b2] : [keyLabel(k.b1), keyLabel(k.b2)];
     const has = world.puck.owner === me;
     const passing = passComing(world, side);
     const alone = !match || !!match.duel;
     let tip: string | null = null;
     if (world.phase === 'play') {
       if (has && input.b2) used.puck = true;
-      if (!has && !passing && !alone && input.b3) used.chase = true;
+      if (!has && !passing && !alone && input.b1) used.chase = true;
       // How to aim a pass is only explained until somebody has done it once.
       const aiming = has ? world.skaters[me]!.aim : -1;
       if (aimedOnce === 'soon' && aiming < 0) save('aimed', (aimedOnce = 'yes'));
@@ -1075,7 +1074,7 @@ function teach(): void {
         }
       } else if (has && used.puck && aimedOnce === 'no') tip = `HOLD ${overlay.touch ? 'PASS' : b1} TO AIM A PASS`;
       else if (has && !used.puck) tip = overlay.touch ? 'HOLD SHOOT FOR POWER' : !alone ? `${b2} SHOOT   ${b1} PASS` : `${b2} SHOOT - HOLD FOR POWER`;
-      else if (!has && !passing && !alone && !used.chase && !overlay.touch) tip = `${b2} HIT   ${b1} POKE   ${b3} SWAP PLAYER`;
+      else if (!has && !passing && !alone && !used.chase && !overlay.touch) tip = `${b1} SWITCH PLAYER   ${b2} HIT`;
     }
     overlay.hints = overlay.hints.with(side, tip) as [string | null, string | null];
   }

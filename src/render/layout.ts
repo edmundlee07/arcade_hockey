@@ -4,7 +4,7 @@ export interface Circle { x: number; y: number; r: number }
 export interface Insets { top: number; right: number; bottom: number; left: number }
 
 /** Where the thumb controls sit, in game pixels. */
-export interface Pads { stick: Circle; b1: Circle; b2: Circle; b3: Circle; pause: Rect }
+export interface Pads { stick: Circle; b1: Circle; b2: Circle; pause: Rect }
 
 export interface Layout {
   /** Size of the picture in game pixels. */
@@ -80,8 +80,6 @@ function padsFor(width: number, height: number, unit: number, upright: boolean, 
     stick: { x: inset.left + u(84), y: floor - u(upright ? 82 : 96), r: u(48) },
     b2: { x: right - u(58), y: floor - u(upright ? 96 : 118), r: u(43) },
     b1: { x: right - u(148), y: floor - u(upright ? 58 : 64), r: u(38) },
-    // A smaller one above the first, which still stays below the rink on an upright phone.
-    b3: { x: right - u(upright ? 152 : 158), y: floor - u(upright ? 128 : 136), r: u(28) },
     pause: { x: right - pause, y: inset.top, w: pause, h: pause },
   };
 }

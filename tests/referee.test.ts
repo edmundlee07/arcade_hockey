@@ -8,7 +8,7 @@ import { CENTER_X, CENTER_Y, collideBoards, goalLineY } from '../src/sim/rink';
 import { startDuel } from '../src/sim/shootout';
 import type { Input } from '../src/sim/types';
 
-const still = (): Input => ({ x: 0, y: 0, b1: false, b2: false, b3: false });
+const still = (): Input => ({ x: 0, y: 0, b1: false, b2: false });
 const game = (seed: number): Match => createMatch([false, false], 'normal', seed, 'normal', ['owls', 'motors']);
 const step = (m: Match): void => stepMatch(m, [still(), still()]);
 const until = (m: Match, phase: string): void => {

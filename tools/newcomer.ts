@@ -12,7 +12,7 @@ import { CENTER_X, goalLineY } from '../src/sim/rink';
 import type { Input } from '../src/sim/types';
 
 const GAMES = 40;
-const idle = { x: 0, y: 0, b1: false, b2: false, b3: false };
+const idle = { x: 0, y: 0, b1: false, b2: false };
 /** Eight directions, like a keyboard. */
 const snap = (v: number) => (Math.abs(v) < 8 ? 0 : Math.sign(v));
 
@@ -23,8 +23,7 @@ function newcomer(m: Match, t: number): Input {
   return {
     x: snap((mine ? CENTER_X : puck.x) - me.x),
     y: snap((mine ? goalLineY(1) + 30 : puck.y) - me.y),
-    b1: !mine && t % 50 < 6 && Math.hypot(puck.x - me.x, puck.y - me.y) < 40,
-    b3: !mine && t % 50 < 6 && Math.hypot(puck.x - me.x, puck.y - me.y) >= 40,
+    b1: !mine && t % 50 < 6,
     b2: m.world.phase === 'fight' ? t % 12 < 6 : mine && me.y - goalLineY(1) < 100 && t % 20 < 10,
   };
 }
@@ -43,19 +42,19 @@ function regular(m: Match, t: number): Input {
     const near = Math.hypot(puck.x - me.x, puck.y - me.y);
     return {
       x: snap(puck.x + puck.vx * 0.2 - me.x), y: snap(puck.y + puck.vy * 0.2 - me.y),
-      b1: near < 34 && t % 40 < 5, b3: near > 90 && t % 40 < 5, b2: !!carrier && near < 60 && t % 60 < 8,
+      b1: near > 90 && t % 40 < 5, b2: !!carrier && near < 60 && t % 60 < 8,
     };
   }
   const close = me.y - line;
   const goalie = goalies[1]!;
   if (close < 95 && Math.abs(me.x - CENTER_X) < 90) {
     // Hold for a moment, then let go towards the open side.
-    return { x: goalie.x > CENTER_X ? -1 : 1, y: 0, b1: false, b2: t % 24 < 14, b3: false };
+    return { x: goalie.x > CENTER_X ? -1 : 1, y: 0, b1: false, b2: t % 24 < 14 };
   }
   const block = foes.find((s) => me.y - s.y > 0 && me.y - s.y < 70 && Math.abs(s.x - me.x) < 34);
   const mate = skaters.some((s) => s.side === 0 && s !== me && s.y < me.y - 40);
-  if (block && mate && t % 90 < 6) return { x: 0, y: -1, b1: true, b2: false, b3: false };
-  return { x: block ? (block.x > me.x ? -1 : 1) : snap(CENTER_X - me.x), y: -1, b1: false, b2: false, b3: false };
+  if (block && mate && t % 90 < 6) return { x: 0, y: -1, b1: true, b2: false };
+  return { x: block ? (block.x > me.x ? -1 : 1) : snap(CENTER_X - me.x), y: -1, b1: false, b2: false };
 }
 
 const only = process.argv[2] as Level | undefined;

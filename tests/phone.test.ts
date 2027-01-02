@@ -3,7 +3,7 @@ import { bulk, enlarge, GOALIE, NET, ON_PHONES, RINK } from '../src/data/tuning'
 import { createMatch, stepMatch } from '../src/sim/match';
 import type { Input } from '../src/sim/types';
 
-const still = (): Input => ({ x: 0, y: 0, b1: false, b2: false, b3: false });
+const still = (): Input => ({ x: 0, y: 0, b1: false, b2: false });
 
 /** Goals and shots over a few matches between computer players. */
 const play = (matches: number) => {

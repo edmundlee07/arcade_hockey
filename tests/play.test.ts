@@ -7,7 +7,7 @@ import { createMatch, stepMatch } from '../src/sim/match';
 import type { Match } from '../src/sim/match';
 import type { GameEvent, Input, Side } from '../src/sim/types';
 
-const still = (): Input => ({ x: 0, y: 0, b1: false, b2: false, b3: false });
+const still = (): Input => ({ x: 0, y: 0, b1: false, b2: false });
 const game = (seed: number, teams: [TeamId, TeamId] = ['owls', 'motors'], people: [boolean, boolean] = [false, false]): Match =>
   createMatch(people, 'normal', seed, 'normal', teams);
 const go = (m: Match, seconds: number, each: (e: GameEvent) => void = () => {}): void => {

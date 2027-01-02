@@ -8,7 +8,7 @@ const make = (id = 'Xbox Wireless Controller') => {
   const pads = new Gamepads((p) => said.push(p), () => [null, pad]);
   const press = (i: number, on = true) => (pad.buttons[i] = { pressed: on, value: on ? 1 : 0 });
   const read = () => {
-    const out = { x: 0, y: 0, b1: false, b2: false, b3: false };
+    const out = { x: 0, y: 0, b1: false, b2: false };
     pads.read(out);
     return out;
   };
@@ -52,16 +52,6 @@ describe('game controllers', () => {
     expect(read().b2).toBe(true);
     pads.endStep();
     expect(read().b2).toBe(false);
-  });
-
-  it('has a button each for passing, shooting and switching player', () => {
-    for (const [i, want] of [[0, 'b1'], [1, 'b2'], [2, 'b3'], [3, 'b3'], [4, 'b3'], [5, 'b2'], [6, 'b1'], [7, 'b2']] as const) {
-      const { pads, press, read } = make();
-      press(i);
-      pads.poll(0.016);
-      const out = read();
-      expect((['b1', 'b2', 'b3'] as const).filter((b) => out[b]), `button ${i}`).toEqual([want]);
-    }
   });
 
   it('moves one line at a time through menus, then repeats', () => {

@@ -6,7 +6,7 @@ import { isAlone, wrongWith } from '../src/sim/penalties';
 import { CENTER_Y } from '../src/sim/rink';
 import type { Input } from '../src/sim/types';
 
-const still = (): Input => ({ x: 0, y: 0, b1: false, b2: false, b3: false });
+const still = (): Input => ({ x: 0, y: 0, b1: false, b2: false });
 const step = (m: Match, me: Input = still()): void => stepMatch(m, [me, still()]);
 
 /** A strict match in the middle of play, with everybody well out of the way. */

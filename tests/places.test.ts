@@ -5,7 +5,7 @@ import { createMatch, stepMatch } from '../src/sim/match';
 import type { Input } from '../src/sim/types';
 import { createWorld, step } from '../src/sim/world';
 
-const still = (): Input => ({ x: 0, y: 0, b1: false, b2: false, b3: false });
+const still = (): Input => ({ x: 0, y: 0, b1: false, b2: false });
 
 /** Enough to notice a puck getting stuck, without holding everything up. */
 const MATCHES = 4;

@@ -3,7 +3,7 @@ import { Reel } from '../src/reel';
 import type { Kind } from '../src/reel';
 import { stepMatch } from '../src/sim/match';
 
-const idle = [{ x: 0, y: 0, b1: false, b2: false, b3: false }, { x: 0, y: 0, b1: false, b2: false, b3: false }] as const;
+const idle = [{ x: 0, y: 0, b1: false, b2: false }, { x: 0, y: 0, b1: false, b2: false }] as const;
 
 describe('the highlight reel', () => {
   const reel = new Reel('owls');
