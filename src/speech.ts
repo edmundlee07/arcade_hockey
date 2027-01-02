@@ -58,7 +58,7 @@ export function headingOf(o: Overlay, teams: readonly [TeamId, TeamId], score: r
   switch (o.screen) {
     case 'start': return `Ed's Studio presents Coast to Coast, an arcade hockey game. ${o.touch ? 'Tap' : 'Press any key'} to start.`;
     case 'title': return 'Main menu.';
-    case 'places': return 'Pick your ice.';
+    case 'places': return 'Pick your rink.';
     case 'teams': return 'Pick your team. Left and right change it.';
     case 'jerseys': return 'Pick your jersey. Left and right change it.';
     case 'loading': if (duel) return `Shootout. ${teams.map(team).join(' against ')}. ${o.touch ? 'Steer with your left thumb, and press on the right to shoot, or to dive when you are in goal.' : `Skate with ${skate}. ${spokenKey(keys.b2)} shoots, or dives when you are in goal.`}${press}`;

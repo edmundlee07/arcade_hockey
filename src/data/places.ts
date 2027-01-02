@@ -15,7 +15,7 @@ export const PLACES: Record<Place, {
   full?: boolean;
 }> = {
   arena: { name: 'ARENA', at: '', about: ['PACKED TO THE RAFTERS,', 'WITH BRIGHT LIGHTS AND', 'THE CROWD ROARING.'], boards: { bounce: PUCK.boardBounce, rough: 0 }, full: true },
-  classic: { name: 'CLASSIC', at: 'OUTDOOR CLASSIC', about: ['UNDER THE FLOODLIGHTS', 'IN A SNOWY, SOLD-OUT', 'FOOTBALL STADIUM.'], boards: { bounce: PUCK.boardBounce * 0.94, rough: 0.12 }, full: true },
+  classic: { name: 'WINTER CLASSIC', at: 'WINTER CLASSIC', about: ['UNDER THE FLOODLIGHTS', 'IN A SNOWY, SOLD-OUT', 'FOOTBALL STADIUM.'], boards: { bounce: PUCK.boardBounce * 0.94, rough: 0.12 }, full: true },
   pond: { name: 'POND', at: 'LOON LAKE', about: ['SKATE A FROZEN LAKE AS', 'THE SUN DROPS BEHIND', 'SNOWY MOUNTAINS.'], boards: { bounce: PUCK.boardBounce * 0.9, rough: 0.08 } },
   backyard: { name: 'BACKYARD', at: 'THE BACK YARD', about: ['HOCKEY AFTER DARK,', 'UNDER STRING LIGHTS,', 'WITH A DOG ON THE ICE.'], boards: { bounce: PUCK.boardBounce, rough: 0 } },
 };

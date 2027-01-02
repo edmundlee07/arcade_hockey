@@ -408,6 +408,11 @@ export class Renderer {
     return this.sooner.length > 0;
   }
 
+  /** As part of a sentence. */
+  private get atRink(): string {
+    return `AT ${this.place === 'classic' ? 'THE ' : ''}${this.rinkName}`;
+  }
+
   /** What the building is called, or the place, if there isn't one. */
   private get rinkName(): string {
     return PLACES[this.place].at || this.kits[0].rink;
@@ -1912,7 +1917,7 @@ export class Renderer {
     if (m.world.squall.thick > 0) return 'SNOW SQUALL';
     if (m.fresh > 0 && m.clock > MATCH.periodTime - 12) return `FRESH ICE: +${Math.round(m.fresh * 100)}% SPEED`;
     if (m.duel?.award) return 'PENALTY SHOT';
-    if (m.duel) return `SHOOTOUT AT ${this.rinkName}`;
+    if (m.duel) return `SHOOTOUT ${this.atRink}`;
     return this.place === 'arena' ? `${home.rink}, ${home.city}` : this.rinkName;
   }
 
@@ -3188,7 +3193,7 @@ export class Renderer {
     y += 58;
     if (!short) {
       tile(g, left + 10, y, wide - 20, under - 4);
-      drawText(g, `${o.cup ? `${o.cup} CUP FINAL AT` : m.duel ? 'SHOOTOUT AT' : 'AT'} ${this.rinkName}`, mid, y + 4, C.white, { align: 0.5 });
+      drawText(g, `${o.cup ? `${o.cup} CUP FINAL ` : m.duel ? 'SHOOTOUT ' : ''}${this.atRink}`, mid, y + 4, C.white, { align: 0.5 });
     }
     y += under + (short ? 2 : 10);
 
@@ -3706,7 +3711,7 @@ export class Renderer {
     const w = upright ? Math.min(width - 24, 356) : pw + 8;
     const h = upright ? ph + 8 : ph + (this.tall ? 64 : 54);
     const block = upright ? n * (h + 10) - 10 : h;
-    this.heading('PICK YOUR ICE', mid, top, 16);
+    this.heading('PICK YOUR RINK', mid, top, 16);
     const from = Math.round(top + 34 + Math.max(4, (low - top - 34 - block) * (upright ? 0.4 : 0.5)));
     PLACE_IDS.forEach((id, i) => {
       const on = o.menu!.index === i || (o.menu!.index === n && o.place === id);
