@@ -16,7 +16,7 @@ import { Touch } from './input/touch';
 import { CLEAR, HIT, ROLL } from './render/credit';
 import { Renderer, SOUND_TAP, squareName } from './render/renderer';
 import type { Overlay, Sweep } from './render/renderer';
-import { HONOURS, LASTS, LIFTED, LINEUPS, LIT, OPENING, STARS, THEIRS } from './render/ceremony';
+import { HONOURS, LASTS, LIFTED, LINEUPS, LIT, OPENING, SHAKES, STARS, THEIRS } from './render/ceremony';
 import type { SceneKind } from './render/ceremony';
 import { closet, crown, loadChamps, saveChamps } from './prizes';
 import { Reel } from './reel';
@@ -665,6 +665,7 @@ function runScene(dt: number): void {
     sound.spotlight();
     if (scene.kind === 'stars' && scene.stars?.[2 - i]) sound.roar();
   }
+  if (scene.kind === 'shake' && SHAKES.some((at) => before < at && scene.age >= at)) sound.clasp();
   if (scene.kind === 'lift' && before < LIFTED && scene.age >= LIFTED) {
     renderer.cupUp(scene);
     if (scene.mine) {

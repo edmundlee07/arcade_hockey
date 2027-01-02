@@ -1,6 +1,6 @@
 import { plate } from '../data/teams';
 import type { Kit } from '../data/teams';
-import { BODY, drawBench, drawBottle, drawChampion, drawCup, drawDog, drawFighter, drawFolk, drawGoalie, drawHalf, drawOctopus, drawPuck, drawSkater, drawStaff, drawTable, drawThrown, drawThrownGlove, Gait, Glory, M, MATERIALS, Mold, Pose, Save, SEAT } from './body';
+import { BODY, drawBench, drawBottle, drawChampion, drawCup, drawDog, drawFighter, drawFolk, drawGoalie, drawGreeter, drawHalf, drawOctopus, drawPuck, drawSkater, drawStaff, drawTable, drawThrown, drawThrownGlove, Gait, Glory, GREETS, M, MATERIALS, Mold, Pose, Save, SEAT } from './body';
 import type { Frame } from './body';
 import { HEAD, headOf, headPaint, HELMET, helmetMesh, helmetPaint, PAINT } from './head';
 import type { Grid, Surface } from './head';
@@ -18,7 +18,7 @@ import { GEAR, PER, SHIRT, Weave } from './weave';
 import type { Body } from './weave';
 
 export { BODY, M, MATERIALS, Pose, rgb, SEAT };
-export { Brawl, CARRY, Gait, Glory, Save } from './body';
+export { Brawl, CARRY, CLASP, Gait, Glory, GREETS, Save } from './body';
 export type { Frame };
 
 /**
@@ -43,7 +43,7 @@ export interface Shape { first: number; count: number; chest: Frame; head: Frame
 export class Figures {
   data: Float32Array;
   /** Only there once `honour` has been called. */
-  glory!: { cup: Shape; table: Shape; sticks: Shape[]; gloves: Shape[]; people: Shape[][] };
+  glory!: { cup: Shape; table: Shape; sticks: Shape[]; gloves: Shape[]; people: Shape[][]; greeters: readonly [skater: Shape[], goalie: Shape[]] };
   /** At rest, and the two beats of banging on the boards. */
   readonly benches: readonly Shape[];
   /** Whoever is in the penalty box. */
@@ -127,9 +127,10 @@ export class Figures {
       table: once((s) => drawTable(s), 0.3),
       sticks: [0, 1, 2, 3].map((i) => once((s) => drawThrown(s, i), 0.45, false, true)),
       gloves: [0, 1, 2, 3].map((i) => once((s) => drawThrownGlove(s, i), 0.45, false, true)),
-      // Nobody skates while they hold it in front, or shake hands.
-      people: Object.values(Glory).map((way) => Array.from({ length: way === Glory.Hold || way >= Glory.Shake ? 1 : 1 + TURNS }, (_, i) =>
+      // Nobody skates while they hold it in front.
+      people: Object.values(Glory).map((way) => Array.from({ length: way === Glory.Hold ? 1 : 1 + TURNS }, (_, i) =>
         once((s) => drawChampion(s, way, i ? (i - 1) / TURNS : -1), 0.45, true, true))),
+      greeters: [GREETS.map((_, i) => once((s) => drawGreeter(s, i), 0.45, true, true)), GREETS.map((_, i) => once((s) => drawGoalie(s, Save.Tall, i), 0.45, true, true))],
     };
     const more = new Float32Array(this.data.length + all.length);
     more.set(this.data);

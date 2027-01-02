@@ -516,7 +516,7 @@ void main() {
 }`;
 
 /** Most body meshes kept at once, at under half a megabyte each. */
-const BODIES = 170;
+const BODIES = 184;
 
 /** Bodies, clothes and equipment up close are meshes too, wrapped in the pictures of fabric.ts. */
 const BODY_VS = `#version 300 es
@@ -1205,6 +1205,8 @@ export class Stage {
     this.waiting.push(this.meeting(2, REFEREE.who, Mood.Calm, REFEREE.look));
     poses(this.figures.usual);
     for (const mood of [1, 2, 3]) faces(mood);
+    // Two hands only meet if everybody is in the right pose at the right time.
+    if (this.figures.glory) poses(this.figures.glory.greeters.flat());
     this.picture(this.outfits, this.pictures.outfits);
     const look = lookFor(colours, season);
     this.colours = colours;

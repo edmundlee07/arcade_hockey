@@ -14,7 +14,7 @@ import { describe, expect, it } from 'vitest';
 import { bodyOf } from '../src/render/figure';
 import { PER, SHIRT } from '../src/render/weave';
 import { withoutHidden } from '../src/render/hidden';
-import { BLADE, Brawl, drawBench, drawChampion, drawDog, drawFighter, drawFolk, drawGoalie, drawSkater, drawStaff, Gait, Glory, joint, LIE, M, Mold, Pose, Save, SHAFT, SHIN, SKATER, stickAt, THIGH } from '../src/render/body';
+import { BLADE, Brawl, drawBench, drawChampion, drawDog, drawFighter, drawFolk, drawGoalie, drawGreeter, drawSkater, drawStaff, Gait, Glory, GREETS, joint, LIE, M, Mold, Pose, Save, SHAFT, SHIN, SKATER, stickAt, THIGH } from '../src/render/body';
 import { SHORTS, SLEEVE } from '../src/render/player';
 import type { P3 } from '../src/render/body';
 import { DUEL, GOAL_PAUSE, HAT_PAUSE, LEVEL_NAMES, LEVELS, MATCH, NET, PUCK, RINK, STEP } from '../src/data/tuning';
@@ -784,6 +784,7 @@ describe('skating stance', () => {
       ...Object.values(Save).map((p) => [`save ${p}`, (s: Mold) => drawGoalie(s, p)] as [string, (s: Mold) => void]),
       ...Object.values(Brawl).map((p) => [`fight ${p}`, (s: Mold) => drawFighter(s, p)] as [string, (s: Mold) => void]),
       ...Object.values(Glory).map((p) => [`glory ${p}`, (s: Mold) => drawChampion(s, p, -1)] as [string, (s: Mold) => void]),
+      ...GREETS.flatMap((_, i) => [[`greeting ${i}`, (s: Mold) => drawGreeter(s, i)], [`goalie greeting ${i}`, (s: Mold) => drawGoalie(s, Save.Tall, i)]] as [string, (s: Mold) => void][]),
       ['bench', drawBench], ['alone in the box', (s) => drawBench(s, 0, true)], ['coach', (s) => drawStaff(s, false)], ['timekeeper', (s) => drawStaff(s, true)],
       ['onlooker', (s) => drawFolk(s, 'cheer')], ['dog', (s) => drawDog(s, true)],
     ];

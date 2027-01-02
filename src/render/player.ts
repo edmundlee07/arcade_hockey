@@ -67,7 +67,7 @@ export interface Hold {
   lap?: number;
 }
 /** Where the joints are. `up`, `side` and `ahead` belong to the chest. */
-interface Skeleton { hold: Hold; build: Build; way: number; chest: P3; up: P3; side: P3; ahead: P3; hips: P3; nape: P3; head: P3; shoulders: readonly [left: P3, right: P3] }
+export interface Skeleton { hold: Hold; build: Build; way: number; chest: P3; up: P3; side: P3; ahead: P3; hips: P3; nape: P3; head: P3; shoulders: readonly [left: P3, right: P3] }
 
 export function skeleton(hold: Hold, build: Build = SKATER): Skeleton {
   const { hip, lean, square = 0, twist = 0, way = (square + twist) / 2, dip = 0, crane = 0.6 } = hold;

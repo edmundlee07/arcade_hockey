@@ -976,8 +976,12 @@ export class Sound {
   respect(): void {
     if (!this.ctx || this.muted) return;
     this.sample('applause', 0.5, { wet: 0.5, side: -0.2 });
-    this.sample('applause', 0.4, { at: 1.6, wet: 0.5, side: 0.25, rate: 0.96 });
+    for (const [i, at] of [1.6, 3.3, 4.9].entries()) this.sample('applause', 0.4, { at, wet: 0.5, side: i % 2 ? -0.25 : 0.25, rate: 0.96 });
     this.bench(16, 0.24, 0.4);
+  }
+  /** Two bare hands. */
+  clasp(): void {
+    if (this.ctx && !this.muted) this.sample('clap', 0.13, { side: 0, rate: 0.62 });
   }
 
   /** A small tick for moving through menus. */

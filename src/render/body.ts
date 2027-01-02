@@ -7,7 +7,7 @@ import { weaveBigStick, weaveBlocker, weaveMitt, weavePad } from './goalie';
 import type { Hoop } from './gear';
 import { bent, Gear, square, Weave } from './weave';
 import type { Ring } from './weave';
-import type { Foot, Hold } from './player';
+import type { Foot, Hold, Skeleton } from './player';
 
 export { joint, M, MATERIALS, Mold } from './mold';
 export type { Frame, P3 } from './mold';
@@ -26,7 +26,7 @@ export const Gait = { Both: 0, Free: 1, Left: 2, Right: 3, Back: 4 } as const;
 /** Close-up fighters: bare-headed and bare-handed. */
 export const Brawl = { Guard: 0, Left: 1, Right: 2, Hurt: 3, Beaten: 4, Win: 5 } as const;
 /** Winners with empty hands: at ease, holding the cup in front, holding it up, or with both arms in the air. */
-export const Glory = { Easy: 0, Hold: 1, Lift: 2, Joy: 3, Shake: 4, Meet: 5 } as const;
+export const Glory = { Easy: 0, Hold: 1, Lift: 2, Joy: 3 } as const;
 export const Save = { Ready: 0, Shuffle: 1, Butterfly: 2, Left: 3, Right: 4, Hold: 5, Tall: 6, Beaten: 7, Raise: 8, Slam: 9, Drink: 10 } as const;
 
 const smooth = (t: number): number => t * t * (3 - 2 * t);
@@ -200,22 +200,71 @@ export function drawSkater(s: Mold, pose: number, gait: number = Gait.Both): voi
   top(s, k, true, pose === Pose.Slump ? [0.45, 0, 0.9] : [0, 0, 1]);
 }
 
-/** Somebody without a stick. In the handshake line, `Shake` has an arm half out and `Meet` has it in somebody's hand. `t` is how far through a stride, from 0 to 1, or below 0 to stand. */
+/** Somebody without a stick. `t` is how far through a stride, from 0 to 1, or below 0 to stand. */
 export function drawChampion(s: Mold, way: number, t: number): void {
   const over = t < 0 ? 0 : Math.sin(t * Math.PI * 2);
   const k = skeleton(t < 0 ? { hip: [-0.7, 0, 23], lean: 0.03 } : { hip: [-1.6, -1.4 * over, 20.8], lean: way === Glory.Easy ? 0.52 : 0.22 });
-  const shaking = way === Glory.Shake || way === Glory.Meet;
   legs(s, k, t < 0 ? [{ at: [0.6, -4, 3], turn: -0.25 }, { at: [0, 4, 3], turn: 0.25 }] : [stride(t + 0.5, -1), stride(t, 1)]);
   sweater(s, k);
   for (const [i, side] of [[0, -1], [1, 1]] as const) {
     const swing = t < 0 ? 0 : side * over * 4.6;
-    const hand: P3 = shaking ? (side > 0 ? [way === Glory.Meet ? 10.4 : 8.4, 7.2, way === Glory.Meet ? 24.4 : 22.6] : add(k.chest, 1.2, side * 6.4, -11.4)) : way === Glory.Easy ? add(k.chest, 1.8 + swing, side * 6.4, -11.6)
+    const hand: P3 = way === Glory.Easy ? add(k.chest, 1.8 + swing, side * 6.4, -11.6)
       : way === Glory.Hold ? [8.6, side * 4.6, 25]
         : way === Glory.Lift ? add(k.chest, 2.2 - k.up[0] * 2, side * 4.7, 12.4) : add(k.chest, 1.6, side * 9, 10.2);
-    arm(s, k, i, hand, shaking ? [-0.8, side, -0.5] : way === Glory.Easy ? [-1, side * 0.6, 0] : way === Glory.Hold ? [-0.4, side, -0.8] : [0.2, side, -0.1]);
+    arm(s, k, i, hand, way === Glory.Easy ? [-1, side * 0.6, 0] : way === Glory.Hold ? [-0.4, side, -0.8] : [0.2, side, -0.1]);
   }
   // Chin up, to look at the cup.
   top(s, k, true, way === Glory.Lift || way === Glory.Joy ? [-0.12, 0, 1] : [0, 0, 1]);
+}
+
+/** How far out the arm is, and how high the hands have been pumped, in each step of shaking somebody's hand. */
+export const GREETS: readonly (readonly [reach: number, lift: number])[] = [[0, 0], [0.25, 0], [0.5, 0], [0.75, 0], [1, 0], [1, 1.5], [1, -1.5]];
+/** Where the two palms touch, for the one shaking hands. Both stand so that this is the same place. */
+export const CLASP: P3 = [10.4, 5.4, 26];
+
+/** An open right hand with the thumb on top, closing round somebody else's as `reach` gets to 1. `hand` is the middle of the palm. */
+function palm(s: Mold, hand: P3, elbow: P3, reach: number): void {
+  const out = unit(mix(unit(sub(hand, elbow)), [1, 0, 0], reach));
+  const inward = unit(cross(out, [0, 0, 1]));
+  const over = cross(inward, out);
+  const [facing, curl]: [P3, number] = [inward[1] < 0 ? inward : along([0, 0, 0], [inward, -1]), 0.25 + 0.75 * reach];
+  const at = (o: number, u: number, n: number): P3 => along(hand, [out, o], [over, u], [facing, n]);
+  for (const u of [-0.55, 0.5]) s.limb(at(-1.3, u * 0.8, 0), at(1, u, 0), 0.72, 0.72, M.Skin);
+  for (const [i, u] of [0.9, 0.32, -0.26, -0.8].entries()) {
+    const long = [1, 1.1, 1.04, 0.86][i]!;
+    s.limb(at(0.9, u, 0), at(1.5 + long * 0.5, u * 0.95, 0.35 * curl), 0.36, 0.34, M.Skin);
+    s.limb(at(1.5 + long * 0.5, u * 0.95, 0.35 * curl), at(1.9 + long * (1 - curl * 0.7), u * 0.9, 1.5 * curl), 0.34, 0.3, M.Skin);
+  }
+  s.limb(at(-0.8, 0.9, 0.1), at(0.7, 1.5, 0.4 * curl), 0.42, 0.36, M.Skin);
+  s.limb(at(0.7, 1.5, 0.4 * curl), at(1.3, 1.25, 1.25 * curl), 0.36, 0.3, M.Skin);
+}
+
+/** Both arms of somebody in the handshake line, with their gloves off. The left one hangs by their side. */
+function greeting(s: Mold, k: Skeleton, step: number): void {
+  const [reach, lift] = GREETS[step]!;
+  const { upper, fore } = k.build;
+  for (const i of [0, 1] as const) {
+    const side = i * 2 - 1;
+    const rest = add(k.chest, 1.4, side * (k.build.shoulders + 2.4), -11.2);
+    // It comes up in front of the hip, not straight across.
+    const ahead: P3 = [CLASP[0] - 0.5, CLASP[1] + 0.75, CLASP[2] + lift];
+    const hand = i ? add(mix(rest, ahead, reach), Math.sin(reach * Math.PI) * 0.8, 0, -Math.sin(reach * Math.PI) * 1.2) : rest;
+    const elbow = joint(k.shoulders[i], hand, upper, fore, [-1, side * 0.7, -0.4]);
+    sleeve(s, k, i, elbow, mix(elbow, hand, 0.68));
+    s.limb(mix(elbow, hand, 0.6), mix(elbow, hand, 0.86), 1.1, 0.92, M.Skin);
+    if (i) palm(s, hand, elbow, reach);
+    else fist(s, hand, elbow, 1.55, M.Skin);
+  }
+}
+
+/** Somebody in the handshake line, `step` being one of `GREETS`. They lean in to shake, and shift their feet as they go. */
+export function drawGreeter(s: Mold, step: number): void {
+  const [reach] = GREETS[step]!;
+  const k = skeleton({ hip: [-0.9 + reach * 0.5, 0, 22.6], lean: 0.06 + reach * 0.1 });
+  legs(s, k, [{ at: [2 - reach * 2.6, -3.9, 3], turn: -0.18 }, { at: [-1.6 + reach * 3.2, 3.9, 3], turn: 0.18 }]);
+  sweater(s, k);
+  greeting(s, k, step);
+  top(s, k, true, [0.05 + reach * 0.06, 0, 1]);
 }
 
 /** The cup, about as tall as a player's leg: a lidded silver bowl with two gold handles, on a dark wooden foot. */
@@ -374,7 +423,8 @@ function blocker(s: Mold, hand: P3, elbow: P3, shaft: P3): void {
 /** Long enough for the reach in every save. */
 const ARM = [7.8, 7.8] as const;
 
-export function drawGoalie(s: Mold, pose: number): void {
+/** `shaking` is a step of `GREETS`, for a goalie who has left everything they hold on the ice. */
+export function drawGoalie(s: Mold, pose: number, shaking = -1): void {
   const [raised, slam, drink] = [pose === Save.Raise, pose === Save.Slam, pose === Save.Drink];
   const [tall, sad] = [pose === Save.Tall || raised || drink, pose === Save.Beaten];
   const reach = pose === Save.Left ? -1 : pose === Save.Right ? 1 : 0;
@@ -416,25 +466,27 @@ export function drawGoalie(s: Mold, pose: number): void {
 
   for (let r = -2.8; r <= 2.8; r += 1.4) s.weave ? s.ball(add(hip, 0.8, r * 0.8, -1.8), 2.9, M.Pants) : s.ball(add(hip, 0, r, 0), 3.7, M.Pants);
   sweater(s, k);
-  const [left, right] = k.shoulders;
-
-  // Catching glove on one hand, blocker and stick on the other. The hand that
-  // holds the stick stays at one height, so the blade is always flat on the ice.
-  const mitt: P3 = drink ? [8.6, -8.2, 39.4] : pose === Save.Left ? [6.4, -18.6, 19.5] : pose === Save.Hold ? [10.4, -1.5, 13.4] : sad ? [9.6, -8.4, 10.4] : reach ? [9, -9.5, 15.5] : tall ? [7.4, -10.6, 18] : [9, -13, 18.6 - down * 0.4];
-  // Over the shoulder, and then flat out onto the ice.
-  const block: P3 = raised ? [3, 11.5, 37] : slam ? [13.5, 6, 11] : pose === Save.Right ? [7, 17.4, 15] : pose === Save.Hold ? [8.5, 8.5, 14] : tall ? [6.6, 10.4, 14] : [9, 11.5, 14];
-  const dir = raised ? unit([-0.75, 0.25, 0.7]) : slam ? unit([0.8, -0.3, -0.62]) : unit([0.22, -0.5, -0.95]);
-  const heel = along(block, [dir, 15]);
-  const catching = joint(left, mitt, ...ARM, [-0.4, -1, -0.5]);
-  const blocking = joint(right, block, ...ARM, [-0.6, 1, -0.4]);
-  for (const [i, elbow, hand] of [[0, catching, mitt], [1, blocking, block]] as const) sleeve(s, k, i, elbow, mix(elbow, hand, i || !s.weave ? 0.6 : 0.33));
-  trapper(s, mitt, catching);
-  blocker(s, block, blocking, dir);
-  goalieStick(s, along(block, [dir, -9]), block, heel, dir);
-  // Tipped up over the mask, with the last of it on the way down.
-  if (drink) {
-    squirter(s, [7.8, -5.4, 43.4], unit([-0.5, 0.62, -0.5]));
-    s.limb([5, -1.6, 39.6], [4, -0.2, 37.8], 0.4, 0.3, M.White);
+  if (shaking >= 0) greeting(s, k, shaking);
+  else {
+    const [left, right] = k.shoulders;
+    // Catching glove on one hand, blocker and stick on the other. The hand that
+    // holds the stick stays at one height, so the blade is always flat on the ice.
+    const mitt: P3 = drink ? [8.6, -8.2, 39.4] : pose === Save.Left ? [6.4, -18.6, 19.5] : pose === Save.Hold ? [10.4, -1.5, 13.4] : sad ? [9.6, -8.4, 10.4] : reach ? [9, -9.5, 15.5] : tall ? [7.4, -10.6, 18] : [9, -13, 18.6 - down * 0.4];
+    // Over the shoulder, and then flat out onto the ice.
+    const block: P3 = raised ? [3, 11.5, 37] : slam ? [13.5, 6, 11] : pose === Save.Right ? [7, 17.4, 15] : pose === Save.Hold ? [8.5, 8.5, 14] : tall ? [6.6, 10.4, 14] : [9, 11.5, 14];
+    const dir = raised ? unit([-0.75, 0.25, 0.7]) : slam ? unit([0.8, -0.3, -0.62]) : unit([0.22, -0.5, -0.95]);
+    const heel = along(block, [dir, 15]);
+    const catching = joint(left, mitt, ...ARM, [-0.4, -1, -0.5]);
+    const blocking = joint(right, block, ...ARM, [-0.6, 1, -0.4]);
+    for (const [i, elbow, hand] of [[0, catching, mitt], [1, blocking, block]] as const) sleeve(s, k, i, elbow, mix(elbow, hand, i || !s.weave ? 0.6 : 0.33));
+    trapper(s, mitt, catching);
+    blocker(s, block, blocking, dir);
+    goalieStick(s, along(block, [dir, -9]), block, heel, dir);
+    // Tipped up over the mask, with the last of it on the way down.
+    if (drink) {
+      squirter(s, [7.8, -5.4, 43.4], unit([-0.5, 0.62, -0.5]));
+      s.limb([5, -1.6, 39.6], [4, -0.2, 37.8], 0.4, 0.3, M.White);
+    }
   }
 
   const { head, nape, build: { head: size } } = k;
